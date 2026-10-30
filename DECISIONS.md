@@ -20888,3 +20888,166 @@ path AND the provider's time to headers below about 0.9 s. Nothing measured here
 - **Next:** the instruction rebuild's shadow step.
 
 ---
+
+## DEC-161 (2026-10-30) — **FIVE RULINGS AFTER SHADOW STEP 1: REASONING EFFORT STAYS `high` · SHORT BY DEFAULT, LONG ONLY ON REQUEST, «خذ وقتك» ONE-SHOT · A THREE-MODEL COMPARISON, SPEED FIRST — AND ON THIS DAY'S SPEED STAGE GPT-6 LUNA IS NOT CLEARLY FASTER, WHILE HAIKU 5.5 WAS NOT MEASURED: THE ACCOUNT'S KEY IS REFUSED · v4 TURBO NOT PURSUED · THE SIX EXECUTE-FIRST CLAUSES CITE THE PRIORITY ORDER'S EXECUTION TIER.** DEC-103's gate recorded as satisfied · one test may read the ledger's HEADINGS · two premises narrowed: "DEC-156 ③" is that entry's FILES section — the priority order is its ruling ③, recorded at ① and ④ — and ⑤ does not leave every law with a ruling: five designed laws restate no ruling · shadow step 2 STOPPED on ambiguity, as the brief requires — RULED (Sultan), RECORDED; **`src/` untouched: the probe is a script, and nothing of the second registry is built**
+
+Sultan approved shadow step 1 (`b0ec58d`) and the round's two script additions (`1df74fd`). Both were
+pushed after the standing scan (control 12 of 12; 3,384 objects; one distinct value, the test canary):
+`81ef260..1df74fd`, confirmed by `git ls-remote`. This entry records his five rulings, the speed stage
+he ordered, and why the second registry was not built. Suite 2,576 green, single process.
+
+---
+
+## ① THE RULINGS, VERBATIM
+
+> ① Reasoning effort stays high for every turn — DEC-160 measured no speed from low or medium.
+
+> ② Short by default; long only on explicit request. «خذ وقتك» applies to that question only — one-shot, never sticky. The existing sticky DETAILED mode is reconciled in the new architecture.
+
+> ③ A three-model comparison: gpt-5.6-luna (baseline) · GPT-6 Luna · Claude Haiku 5.5. If a candidate is clearly faster with equal or better accuracy and tool use, adopt it; otherwise stay on luna. Two stages: speed now; accuracy and tool use through the behaviour harness on the NEW instructions — fair, because each model resolves conflicting instructions differently, and attributable, one variable at a time. The provider-echo mechanism is built before that comparison, as DEC-155’s enforced precondition requires.
+
+> ④ v4 Turbo is not pursued now — not faster, needs a new adapter; revisit if ElevenLabs offers it on the standard socket.
+
+> ⑤ The six execute-first clauses cite the priority-order ruling (DEC-156 ③ — verify) — its execution tier — so no law in the new architecture stands without a ruling.
+
+**Also in the same brief, to be recorded:** "Both accounts are already in use, so DEC-103’s data-policy gate is satisfied — record it."
+
+**The guard the same brief set for shadow step 2 — the decision the design page left open ("only
+headings are read"):** "every manifest row cites a DEC heading that exists — one test reads the ledger’s headings, so no law can exist without a recorded ruling"
+
+**The rule it set for that step:** "THE RULE GOVERNING THIS STEP: the new registry describes only behaviour the kernel has TODAY. Laws for unbuilt behaviour — search without approval, the kernel’s «جاري البحث» — are written and held as PENDING until their builds land. The four clauses designed to move into the kernel stay as model text until their kernel builds exist. Every entry deleted “because the kernel enforces it” names the test proving that enforcement; if no such test exists, the entry is kept."
+
+**The law content it specified for that step:** "the brevity law — one or two sentences by default; a pointing answer in one sentence; a code explanation as a short summary with an offer to go on; long only on explicit request, «خذ وقتك» for that question only" · "the code-on-screen scope — explain from the screen when the code is visible; read the file only when its full path is visible or spoken; never ask the user for a path when the screen suffices"
+
+## ② PREMISES CHECKED
+
+- **① "DEC-160 measured no speed from low or medium": holds.** DEC-160 ⑤ (A), repetitions 2–10: `low`
+  2,605 ms and `medium` 2,475 against `high` 2,562, inside its spread; only `none` was faster (295 ms), and
+  it is neither. **Its reach:** the effort is luna's `REASONING_EFFORT` (`luna_agent.py:90`, sent at
+  `:183`). The Claude path sends no effort and no thinking parameter (`claude_agent.py:209-216`); on Claude
+  Haiku 5.5 that runs adaptive thinking ON at the model's default effort, `medium` (Anthropic's model
+  documentation). So "the Claude path's production settings" on that model are not ①'s `high` — recorded,
+  not ruled. Under ① the default depth DEC-160 ⑧ left open is `high`, and its per-mode effort binding has
+  nothing to bind.
+- **② answers DEC-160 ⑧'s open question:** one-shot, not sticky. Today the kernel holds no «خذ وقتك»
+  (`kernel/verbosity.py:84-113`), and SHORT and DETAILED are sticky (`:17-19`, kept at `end_turn`,
+  `:191-193`): DETAILED's directive asks every later turn to exceed the brevity limit until the reset
+  phrase. That is what "reconciled in the new architecture" will have to meet.
+- **③ The ids, from the accounts' own lists, 2026-10-30.** OpenAI's list (134 models) carries
+  `gpt-5.6-luna` and `gpt-6-luna`. **Anthropic's list could not be read:** `GET /v1/models` answered 401
+  `invalid x-api-key` for the key in `.env` (present and well-formed; no base-URL override in the
+  environment), and so did every Haiku call. `claude-haiku-5-5` therefore rests on Anthropic's
+  documentation, not on the account's list. The rule the brief cites as DEC-11 is DEC-88's practice ("Model
+  chosen by Sultan from the account's own model list", `DECISIONS.md:9454-9455`) and DEC-143's plan, step 2
+  (`:18133-18136`), which cites DEC-11 for verifying a name live; DEC-11 itself rules the `__` separator.
+- **"DEC-155's enforced precondition": holds in the tree, not in the ledger.** DEC-155 ⑤ says "Nothing
+  enforces the precondition yet" (`DECISIONS.md:19996`). Since `85df9ee` the harness does:
+  `cross_model_refusal` (`scripts/harness/config.py:137`), called by the CLI (`cli.py:70`) and the self-test
+  (`selftest.py:150`). That sentence of DEC-155 ⑤ is superseded by this note. It binds the harness; the
+  speed stage is a standalone script, and ③ orders it first.
+- **DEC-103, "both accounts are already in use": holds for OpenAI**, the app's reasoner
+  (`MUTHIS_REASONER=luna`). Anthropic's terms were accepted while Claude was the app's reasoner (DEC-134 and
+  DEC-135 ran it live); its key is refused today. The gate's reasoning is DEC-143's plan, step 1: an id
+  from the same account's list is the same provider family, whose data terms are accepted. **Recorded as
+  satisfied, as ruled.**
+- **④ "not faster": holds — ElevenLabs' figures are EQUAL.** Its models page, read 2026-10-30: Flash v2.5
+  "a median latency of ~100ms†", Eleven v4 Turbo "~100ms", both "excluding application & network latency";
+  the "~75 ms" for Flash in the previous brief is not on the page. v4 Turbo is documented on the Text to
+  Dialogue websocket only.
+- **⑤ "DEC-156 ③": the content holds; the citation needs its form.** The priority order is Sultan's ruling
+  ③, quoted at DEC-156 ① and recorded as DEC-156 ④ "THE PRIORITY ORDER"; DEC-156's own section ③ is
+  "FILES — LOOK-ONLY STANDS". DEC-157 ⑥ already cites it as "DEC-156 ③" (`DECISIONS.md:20247`). Its
+  execution tier, "execution (do the task, don’t describe it)", is what C072's heading says («نفّذ أول»).
+  **The six (C072–C077) cite DEC-156 ④, ruling ③.**
+- **⑤ "so no law in the new architecture stands without a ruling": does not hold alone.** Step 1's manifest
+  has 38 rows that are pre-ledger with no DEC. Mapped through the design page's fates, nine of its 27 laws
+  draw only on such clauses. Four restate a later ruling and can cite it — P0 and V1 the priority order
+  (DEC-156 ④), S3 LOOK-only (DEC-156 ③), X3 this brief's code-on-screen scope with DEC-160 ④. **Five restate
+  none:** L0.2 the spoken medium (C002–C007), L0.3 system lines (C039), L0.4 the coordinate space
+  (C010–C012), X5 the stale frame (half of C015), V2 which drawing and how (C021–C026, C028, C031). And B2 is
+  new, with no clause and no ruling (Q1, also new, restates the priority order's critique tier). The ledger
+  names those five laws' topics only in passing (DEC-9, DEC-20, DEC-31, DEC-57, DEC-72, DEC-110, DEC-142),
+  never as a ruling of their text. ⑤'s substance is unchanged; the next step's citation guard depends on this.
+- **"today's 15,926 characters": holds** at 1280×720 and 1280×800 (15,927 at 1920×1080: the dims clause).
+- **"the Claude path's 1280-px width, derived from Sonnet": holds.** `vision/downscale.py:6-14` derives it
+  from `claude-sonnet-4-6`'s ~1,568 px / ~1.15 MP resize threshold (DEC-134, `DECISIONS.md:16355`).
+
+## ③ THE SPEED STAGE — MEASURED (`scripts/measure_models.py`, `7be21de`)
+
+DEC-160's reasoner probe in app shape with the model as the only variable: the real agent, the
+production persona at 1280×720, the pinned v8 catalogue (12 tools), DEC-98's desktop shot through the
+app's downscale, a new connection per call, a fresh image per call, each agent at the app's own max
+output. Two scenarios on that one frame: B0's tool-free phrase, timed to the first event; and DEC-74's
+target #11 — the brief named `editor_save`, which was never captured (its MANIFEST sha256 is null) and of
+which B0 kept no frame — timed to the completed tool call, its box scored by DEC-74's own `classify`. One
+cold call, then ten warm, round-robin; every call keeps the model id the PROVIDER wrote into its stream.
+
+**Three runs.** The third (`models-20261030T131744Z`) is the clean record. The first had fresh images but
+no echo: the tee kept 16 KB, and luna's first event repeats the ~30 KB instructions before `"model"`. The
+second had the echo, but restarted the pixel counter and re-sent the first run's images inside the
+provider's cache window (8,948 cached tokens, not 7,831). Both defects are fixed and pinned in `7be21de`.
+
+| run 3, ms | `gpt-5.6-luna` | `gpt-6-luna` |
+|---|---|---|
+| tool-free: first token, warm median (min–max) | 4,834 (3,391–22,465) | 5,358 (3,597–18,376) |
+| — server · stream · connect | 3,421 · 805 · 377 | 4,133 · 949 · 257 |
+| — paired, repetition by repetition | GPT-6 Luna faster in 7 of 10, median −481 | |
+| pointing: completed tool call, warm median (min–max) | 6,263 (4,374–11,865) | 6,129 (4,645–32,929) |
+| — server · stream | 3,645 · 1,590 | 3,183 · 2,002 |
+| — paired | luna faster in 7 of 10, median +798 | |
+| cold: tool-free · pointing | 8,342 · 12,996 | 11,310 · 9,521 |
+| prompt tokens (cached) | 8,951 (7,831) | 8,951 (7,831) |
+| output tokens, median: tool-free · pointing | 38 · 130 | 16 · 150 |
+| price per call, warm median: tool-free · pointing | $0.00043 · $0.00054 | $0.00020 · $0.00027 |
+| pointing box (indicative) | HIT 11 of 11 | HIT 11 of 11 |
+| the provider's echo | `gpt-5.6-luna` | `gpt-6-luna` |
+
+- **Across the three runs, paired:** on the tool-free turn luna was faster in 16 of 30 repetitions, on the
+  pointing call in 24 of 30. Both hit the target 33 of 33 — one medium-sized icon, so indicative only.
+- **This day's provider is slower than DEC-160's for both models:** luna's warm server-phase medians were 2.7–3.6 s
+  here against 1.5 s at DEC-160, on the same frame and request, with first tokens past 20 s. The models were
+  interleaved, so the comparison is paired; the absolute figures belong to this day.
+- **By ③'s condition, GPT-6 Luna is not "clearly faster"** on this measurement: the tool-free turn splits
+  across runs, and luna was faster on the pointing call in 24 of 30. GPT-6 Luna costs half as much per call.
+- **Claude Haiku 5.5 was not measured:** its first call in every run was refused, 401, at no cost.
+- **Haiku 5.5's image limits** (Anthropic's vision page): Claude 4.7 and later models are its
+  high-resolution tier, 2,576 px on the long edge and 4,784 visual tokens; the standard tier (Sonnet 4.6) is
+  1,568 px and 1,568 tokens. A 1280×720 frame is ⌈1280/28⌉ × ⌈720/28⌉ = 1,196 visual tokens, under both, so
+  neither model resizes it and coordinates come back in the sent space. **1280 is not Haiku 5.5's limit:**
+  it would take frames up to 2,576 px unresized; whether a larger frame changes pointing or speed is
+  unmeasured.
+- **Two adoption preconditions found.** `pricing.py` has no row for `gpt-6-luna` or `claude-haiku-5-5`, and
+  both cost functions fall back silently to $3 / $15 per MTok (`cloud/pricing.py:141`, `:176`) — thirty times
+  GPT-6 Luna's published input price; during the run the agent logged "no cached-input price for model
+  'gpt-6-luna'". DEC-93: priced by measurement before adoption. And DEC-160's probe sent a max output of
+  1,024 where the app sends `.env`'s 4,096; its docstring said otherwise, corrected in `7be21de`. Its effect on
+  the first token is unmeasured.
+- **Spend:** $0.0427 over the three runs, plus one diagnostic call of 16 output tokens, against the $1.00
+  stop. The durable log was unchanged by every run.
+
+## ④ SHADOW STEP 2 — NOT BUILT: STOPPED ON AMBIGUITY, AS THE BRIEF REQUIRES
+
+Five questions, each Sultan's; nothing of the second registry is written, and step 1 is unchanged:
+
+1. **Which ruling do the five pre-ledger laws cite** (②, ⑤)? The heading guard cannot be met for them
+   without one, and choosing a DEC for them would be choosing their ruling.
+2. **B2 ("when detail is truly needed")** gives length without a request; ② says long only on explicit
+   request. Dropped, or kept and bounded?
+3. **«خذ وقتك»:** a live law the model reads from the transcript, or PENDING until the kernel detects it, as
+   DEC-160 ③'s principle has it? Until DETAILED is reconciled, the kernel's sticky directive keeps asking
+   later turns to run long.
+4. **The search announcement:** with S4 PENDING, C047 stays as model text by the rule, and K3 and C047's
+   missing exception lose the resolution the design gave them through the kernel. The persona-side answer
+   on record is DEC-145's option (c), "announce only a search sent in the same reply" — one of five options
+   left UNRULED, and measure-before-adoption.
+5. **Does the heading guard cover step 1's manifest too?** Its 38 pre-ledger rows cite no DEC.
+
+## THE STATE THIS LEAVES
+
+- **Ruled and recorded:** ① – ⑤, DEC-103's gate, the heading guard, and the rule for shadow step 2.
+- **Measured:** the speed stage for two of the three models.
+- **Sultan's:** the five questions; the refused Anthropic key; whether this speed stage settles ③ for GPT-6
+  Luna; the by-ear number test.
+- **Next:** shadow step 2, once the five questions are answered.
+
+---
