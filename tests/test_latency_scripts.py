@@ -12,7 +12,10 @@ digits, words); and a TTS generation counts what it sends and sends the end of
 stream only after the first audio. Added with the eleven_v4_turbo probe and the
 transcripts command: each round's shares fit that round's caps; the model override
 changes the URI and nothing else; a refused handshake keeps the provider's reason
-and bills nothing; and the transcripts record keeps no words.
+and bills nothing; and the transcripts record keeps no words. Added with the
+three-model speed probe (DEC-161): the provider's own model id is read from the
+response bytes, plain or gzipped, without changing them; and a price counts luna's
+cached tokens INSIDE its input and Claude's beside it.
 """
 
 from __future__ import annotations
@@ -45,6 +48,7 @@ stt = _load("measure_stt")
 reasoner = _load("measure_reasoner")
 voice = _load("measure_voice_start")
 numbers = _load("tts_numbers_ab")
+models = _load("measure_models")
 
 
 # ─── Spend ────────────────────────────────────────────────────────────────────
@@ -75,6 +79,7 @@ def test_each_projection_fits_its_share():
     assert reasoner.plan()["expected_usd"] <= lc.SHARES["reasoner"][0]
     assert stt.plan()["projected_usd"] <= lc.SHARES["stt"][0]
     assert voice.plan()["projected_chars"] <= lc.SHARES["voice_start"][1]
+    assert models.plan()["worst_usd"] <= lc.SHARES["models"][0]
 
 
 # ─── Transcription: the class, never the words ────────────────────────────────
@@ -234,6 +239,43 @@ def test_the_transcripts_record_keeps_no_words(monkeypatch, tmp_path):
     assert asyncio.run(stt.transcripts()) == 0
     record = (tmp_path / "transcripts.json").read_text(encoding="utf-8")
     assert SECRET not in record and '"match": "miss"' in record
+
+
+def test_the_echo_is_read_from_the_provider_bytes_plain_or_gzipped(monkeypatch):
+    import gzip
+    import httpx
+    body = (b'event: response.created\ndata: {"response":{"instructions":"' + b"x" * 30_000
+            + b'","model":"gpt-6-luna-2026-10-01"}}\n\n')   # luna echoes ~30 KB of persona first
+
+    class Chunks(httpx.AsyncByteStream):       # the network's small pieces, not one body
+        def __init__(self, data):
+            self.data = data
+
+        async def __aiter__(self):
+            for i in range(0, len(self.data), 4_096):
+                yield self.data[i:i + 4_096]
+    for encoding, raw in (("", body), ("gzip", gzip.compress(body))):
+        async def fake(self, request, raw=raw, encoding=encoding):
+            return httpx.Response(200, headers={"content-encoding": encoding} if encoding else {},
+                                  stream=Chunks(raw))
+        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", fake)
+        head = bytearray()
+
+        async def fetch():
+            async with httpx.AsyncClient(transport=models.echo_transport(head)) as client:
+                return (await client.get("https://x")).content
+        assert asyncio.run(fetch()) == body, "the tee changed what the agent reads"
+        assert models.provider_echo(head) == "gpt-6-luna-2026-10-01"
+    assert models.provider_echo(bytearray(b"no id here")) is None
+
+
+def test_a_price_counts_luna_cached_tokens_inside_its_input_and_claude_beside_it():
+    expected = (1_000 * 0.10 + 8_000 * 0.01 + 100 * 0.50) / 1e6
+    luna = models.price_usd("gpt-6-luna", {"input_tokens": 9_000, "cached_tokens": 8_000, "output_tokens": 100})
+    haiku = models.price_usd("claude-haiku-5-5", {"input_tokens": 1_000, "cached_tokens": 8_000,
+                                                  "cache_write_tokens": 0, "output_tokens": 100})
+    assert round(luna, 9) == round(haiku, 9) == round(expected, 9)
+    assert models.price_usd("an-unpriced-model", {"input_tokens": 1}) is None
 
 
 def test_results_never_land_inside_the_repository():

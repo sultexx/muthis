@@ -9,7 +9,9 @@ APP SHAPE: the real `LunaAgent` with the production persona at the sent size
 (`harness.config.production_persona`), the pinned v8 catalogue (the harness
 self-test proves a real router hands the model exactly it), the app's own
 downscale of a 1920x1080 screen to 1280x720, B0's tool-free phrase, an empty
-history, `tool_choice="auto"` and the app's max_output_tokens. The screen is
+history, `tool_choice="auto"` and the MODULE default max_output_tokens, 1,024 — NOT
+the app's: the app loads `.env` first and sends its 4,096 (`main.py:53`); this script
+never loads it (corrected at DEC-161; `measure_models.py` reads it). The screen is
 DEC-98's desktop shot, so this sits beside that probe's 1.90 s. A NEW client per
 run: the app warms TLS once at startup (`main.py:182`), and httpx keeps an idle
 connection 5 s, so in normal use a turn's first request opens a new one.

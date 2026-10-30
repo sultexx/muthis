@@ -175,10 +175,12 @@ async def probe_only() -> int:
 
 if __name__ == "__main__":
     command = sys.argv[1:2]
-    if command == ["plan"]:
-        for digits, words in SENTENCES:
-            print(f"{digits}  |  {to_indic(digits)}  |  {words}")
-        print(json.dumps(plan(), indent=1))
+    if command == ["plan"]:   # the table also goes to a UTF-8 file: a console shows Arabic out of order
+        table = "\n".join(f"{digits}  |  {to_indic(digits)}  |  {words}" for digits, words in SENTENCES)
+        out = lc.voice_drive._outside_repo(lc.voice_drive.CLIP_HOME / "numbers_plan.txt")
+        out.write_text(table + "\n", encoding="utf-8")
+        sys.stdout.reconfigure(errors="replace")      # a piped console's code page lacks ٠-٩
+        print(f"{table}\n{json.dumps(plan(), indent=1)}\nthe table, to read in Notepad: {out}")
         sys.exit(0)
     runner = {"probe": probe_only, "run": run}.get(command[0] if command else "")
     sys.exit(asyncio.run(runner()) if runner else print(__doc__) or 2)

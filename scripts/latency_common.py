@@ -15,7 +15,8 @@ THE CAPS ARE THE BRIEF'S, SPLIT IN ADVANCE (DEC-160): $0.50 of provider spend an
 holds its own SHARE, and a call is refused BEFORE it is made when its worst case
 would cross the share — so the round can stop short, and can never overspend.
 A later round adds its own caps to ROUNDS and its shares beside them: the
-eleven_v4_turbo probe (6,000 characters) and the B0 transcripts.
+eleven_v4_turbo probe (6,000 characters), the B0 transcripts, and the
+three-model speed probe ($1.00).
 """
 
 from __future__ import annotations
@@ -43,11 +44,13 @@ SHARES = {  # usd, ElevenLabs characters — sums: $0.49 ≤ $0.50, 4,200 ≤ 15
     "numbers_probe": (0.01, 200),
     "v4_turbo": (0.24, 6_000),            # the eleven_v4_turbo round: its own 6,000-character STOP
     "transcripts": (0.01, 0),             # one realtime + one batch transcription per B0 clip
+    "models": (1.00, 0),                  # the three-model speed probe (DEC-161): its own $1.00 STOP
 }
 ROUNDS = {  # each round's caps, and the shares split from them in advance
     "DEC-160": ((0.50, 15_000), ("reasoner", "stt", "voice_start", "numbers_probe")),
     "v4_turbo": ((0.24, 6_000), ("v4_turbo",)),
     "transcripts": ((0.01, 0), ("transcripts",)),
+    "DEC-161": ((1.00, 0), ("models",)),
 }
 TTS_USD_PER_CHAR = 0.04 / 1000            # Flash/Turbo v2.5 AND v4 Turbo: ElevenLabs API pricing 2026-10-29
 V4_TURBO = "eleven_v4_turbo"              # documented on the Text to Dialogue websocket only (models page)
