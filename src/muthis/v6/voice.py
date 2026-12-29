@@ -14,10 +14,12 @@ from typing import Any, Callable, Optional
 from ..tts_diacritics import apply_diacritics
 from ..tts_session import SpeechSession
 from .numbers import speak_numbers
+from .player import Player
 
 logger = logging.getLogger("muthis.v6.voice")
 
-BYTES_PER_S = 2 * 22050
+RATE = 22050
+BYTES_PER_S = 2 * RATE
 CHARS_PER_S = 10.87             # measured in October; used only until the provider sends real times
 POLL_S = 0.02
 OPEN_LIMIT_S = 4.0
@@ -36,9 +38,10 @@ class Sentence:
 
 
 class TimedSession(SpeechSession):
-    """The reused session, asked for character times (`sync_alignment`)."""
+    """The reused session, asked for character times (`sync_alignment`), with v6's own player."""
 
     def __init__(self, *, on_times: Callable[[list[str], list[int], list[int]], None], **kwargs: Any) -> None:
+        kwargs.setdefault("player_factory", lambda: Player(RATE))
         super().__init__(**kwargs)
         self._uri += "&sync_alignment=true"
         self._on_times = on_times
@@ -68,6 +71,12 @@ class TimedSession(SpeechSession):
                 self._player.feed(pcm)
             if data.get("isFinal"):
                 return
+
+    async def abort(self) -> None:
+        """The sound stops first. Saying goodbye to the provider takes up to two seconds and comes after it."""
+        if self._player is not None:
+            await self._player.abort()
+        await super().abort()
 
     @property
     def audio_ms(self) -> int:

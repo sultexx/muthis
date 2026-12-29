@@ -139,6 +139,26 @@ async def test_the_times_of_the_provider_are_used():
     assert times and times[0][1][0] == 0 and times[0][1] == sorted(times[0][1])
 
 
+async def test_the_sound_stops_before_the_provider_is_told():
+    """Closing the connection took 1.8 s in the first live run, and the voice went on meanwhile."""
+    order = []
+
+    class SlowGoodbye(TtsSocket):
+        async def __aexit__(self, *a):
+            await asyncio.sleep(0.3)
+            order.append("connection")
+
+    class Loud(QuietPlayer):
+        async def abort(self):
+            order.append("sound")
+    session = TimedSession(on_times=lambda *a: None, api_key="k", voice_id="v", model_id="m",
+                           ws_connect=lambda *a, **k: SlowGoodbye(), player_factory=Loud)
+    await session.open()
+    await session.feed("أهلا يا سلطان.", flush=True)
+    await session.abort()
+    assert order[0] == "sound" and "connection" in order
+
+
 # ── hearing ──
 
 class SttSocket:
