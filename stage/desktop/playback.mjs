@@ -47,6 +47,7 @@ export class Player {
   advance(ms, step = false) {
     // Single-step lands on the next message, even when two share a timestamp.
     const next = this.rows[this.index];
+    if (step && !next && !Number.isFinite(this.end)) { this.playing=false; return; }
     const stop = step ? (next?.at ?? this.end) : Math.min(this.end,this.time+ms*this.rate);
     const move = to => {
       while (this.time<to) {

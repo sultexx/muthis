@@ -1,0 +1,8 @@
+[
+  {"service":"mic","ok":true,"hint":"اضغط F9 باستمرار وأنت تتكلم."},
+  {"service":"voice","ok":true,"hint":"غيّر سرعة الصوت من الإعدادات."},
+  {"service":"model","ok":true,"hint":"اسأل عن شيء ظاهر على الشاشة."},
+  {"service":"search","ok":false,"hint":"تحقق من الاتصال ثم أعد المحاولة."},
+  {"service":"docker","ok":false,"hint":"افتح Docker ثم أعد تشغيل الكود."},
+  {"service":"documents","ok":true,"hint":"افتح المستند قبل سؤالك عنه."}
+]

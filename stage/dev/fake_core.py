@@ -1,9 +1,11 @@
 """Play five invented 1920 x 1080 screens over the real v1 loopback connection."""
 
 import asyncio
+import json
 import os
 from pathlib import Path
 import sys
+import time
 
 STAGE = Path(__file__).resolve().parents[1]
 EXAMPLES = STAGE.parent / "examples" / "v6_messages"
@@ -12,6 +14,31 @@ sys.path.insert(0, str(STAGE.parent / "src"))
 from muthis.v6 import contract
 from muthis.v6.hub import Hub
 from muthis.v6.stage_server import StageServer
+
+
+class DemoHub(Hub):
+    """A simulated initial check. The real v1 contract is unchanged."""
+
+    def full_state(self):
+        rows = json.loads((STAGE / "dev/status.json").read_text(encoding="utf-8"))
+        stamp = int(time.time() * 1000)
+        return super().full_state() + [
+            ("health", dict(row, checked_ms=stamp)) for row in rows
+        ] + [("setting", {"key": "answers", "value": "short"})]
+
+
+class DemoServer(StageServer):
+    def _receive(self, link, raw):
+        # Accept the proposed preference on the demo socket only.
+        try:
+            m = contract.unpack(raw, {"setting": {
+                "key": (contract.one_of("corner", "size", "pace", "voice", "answers"), True),
+                "value": (contract.simple, True),
+            }})
+        except contract.Bad:
+            return super()._receive(link, raw)
+        if m.seq == link.seen + 1:
+            link.seen = m.seq
 
 
 def screen_size():
@@ -69,8 +96,8 @@ async def replay(hub, size, sleep=asyncio.sleep):
 
 
 async def run(electron):
-    hub = Hub()
-    server = StageServer(hub)
+    hub = DemoHub()
+    server = DemoServer(hub)
     await server.start()
     # Pass the secret only through the child environment. The server owns packing and sequencing.
     window = await asyncio.create_subprocess_exec(

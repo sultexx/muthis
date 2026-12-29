@@ -1,6 +1,7 @@
 const { app } = require('electron');
 const { Session, endpoint } = require('./session.cjs');
 const { localOnly, overlay, studio } = require('./window.cjs');
+const { quiet } = require('./quiet.cjs');
 const url = process.env.MUTHIS_STAGE_URL;
 delete process.env.MUTHIS_STAGE_URL;
 
@@ -27,11 +28,13 @@ async function run() {
   const socket = new WebSocket(url);
   const link = new Session(raw => {
     if (socket.readyState === WebSocket.OPEN) socket.send(raw);
-  }, display.draw);
+  }, m=>['health','setting'].includes(m.t)?windows.receive(m):display.draw(m));
+  const windows=quiet({draw:display.draw,send:(t,fields)=>link.send(t,fields),demo:process.argv.includes('--demo')});
   socket.onopen = () => link.start();
   socket.onmessage = event => link.read(event.data);
   socket.onerror = fail;
   socket.onclose = () => app.quit();
+  await windows.first();
 }
 function fail() {
   console.error('Stage could not open the local connection.');

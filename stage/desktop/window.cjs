@@ -12,7 +12,7 @@ const policy = "default-src 'none'; script-src 'self' 'sha256-" + hash +
 const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.html': 'text/html' };
 const allowed = [
   /^\/tags\.css$/,
-  /^\/desktop\/(ink|scene|studio)\.(html|mjs|css)$/,
+  /^\/desktop\/(ink|scene|studio|quiet)\.(html|mjs|css)$/,
   /^\/desktop\/((motion|playback|preview|tools)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc)|sketch|styles|talk|tags)\.js$/,
@@ -175,6 +175,13 @@ async function overlay(report) {
   };
   return { win, pen, draw, get scene() { return scene; } };
 }
+async function ordinary(page) {
+  const win=new BrowserWindow({...frameless,skipTaskbar:false,movable:true,width:455,height:528,webPreferences});
+  win.setContentProtection(true);
+  win.setMenu(null);
+  await load(win.webContents,page);
+  return win;
+}
 async function studio() {
   const win = new BrowserWindow({ width: 1260, height: 780, minWidth: 820, minHeight: 570,
     show: false, backgroundColor: '#0d2226', webPreferences });
@@ -186,8 +193,9 @@ async function studio() {
     return raw.trim().split(/\r?\n/).map(line => JSON.parse(line));
   }));
   await load(win.webContents, 'studio');
-  win.webContents.send('message', { t:'recordings', turns });
+  const checks=require('../dev/status.json').map(row=>({...row,checked_ms:Date.now()}));
+  win.webContents.send('message', { t:'recordings', turns, checks, values:require('./preferences.cjs').settings() });
   win.show();
   return win;
 }
-module.exports = { localOnly, overlay, studio };
+module.exports = { localOnly, overlay, studio, ordinary };

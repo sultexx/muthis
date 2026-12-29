@@ -1,6 +1,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Clock, Player, timeline } = require('../desktop/playback.mjs');
+test('a static window needs no playback messages',()=>{
+  const player=new Player(()=>assert.fail(),()=>{});
+  player.load([],Infinity);
+  player.advance(60);
+  player.advance(0,true);
+  assert.equal(player.playing,false);
+  assert.equal(player.time,60);
+});
 test('single step, pause, half speed and repeat keep the caption clock in sync',()=>{
   const clock = new Clock(), log=[];
   const player = new Player(m=>log.push([m.t,clock.now()]),dt=>clock.tick(dt));

@@ -1,6 +1,7 @@
 """Exercise the real one-use socket and both directions of the v1 contract."""
 
 import asyncio
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -12,6 +13,20 @@ from websockets.exceptions import InvalidStatus
 
 
 class Replay(unittest.IsolatedAsyncioTestCase):
+    async def test_demo_checks(self):
+        hub = fake.DemoHub()
+        server = fake.DemoServer(hub)
+        await server.start()
+        self.addAsyncCleanup(server.close)
+        async with connect(server.url, proxy=None) as ws:
+            rows = [json.loads(await asyncio.wait_for(ws.recv(), 2)) for _ in range(8)]
+            self.assertEqual({m["service"] for m in rows if m["t"] == "health"},
+                             {"mic", "model", "voice", "docker", "search", "documents"})
+            self.assertEqual(rows[-1]["t"], "setting")
+            await ws.send(fake.contract.pack("setting", 0, 1, {"key": "voice", "value": 1.2}))
+            await ws.send(fake.contract.pack("sync", 0, 2, {}))
+            self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 2))["t"], "turn.start")
+
     @unittest.skipUnless(sys.platform == "win32", "Windows display coordinates")
     def test_physical_desktop(self):
         import ctypes

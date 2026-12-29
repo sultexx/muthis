@@ -7,7 +7,8 @@ const catalog = {
   marks: ['العلامات','رسم بالريشة',{circle:'دائرة',underline:'خط تحت الكلمة',arrow:'سهم',point:'نقطة',
     box:'إطار',bracket:'قوس وملاحظة',correct:'تصحيح',number:'ترتيب الخطوات'}],
   scenes: ['المشاهد','المجسّمات',{engine:'محرك',gears:'ترسان',circuit:'دائرة كهربائية',rc:'شحن المكثّف',cpu:'معالج'}],
-  turns: ['الأدوار','تسجيلات تجريبية',{course:'موعد التسليم',editor:'المحرر',route:'خريطة المعرض',interrupt:'مقاطعة الشرح',engine:'شرح المحرك'}]
+  turns: ['الأدوار','تسجيلات تجريبية',{course:'موعد التسليم',editor:'المحرر',route:'خريطة المعرض',interrupt:'مقاطعة الشرح',engine:'شرح المحرك'}],
+  windows: ['النوافذ','معاينة محلية',{welcome:'دليل F9',settings:'الإعدادات',status:'قبل الفحص',demo:'فحص تجريبي'}]
 };
 const styles = {ink:'حبر',plan:'مخطط',real:'واقعي',xray:'أشعة'};
 const tools = {
@@ -19,6 +20,7 @@ const tools = {
 const icons = {cut:'listening',search:'search',open_page:'open',run_code:'run',read_file:'read',ask_document:'read',
   look:'look',build:'build',failed:'trouble',pair:'search',unknown:'idle'};
 let group='states', pick='pointing', style='ink', recordings, scene, queue, last;
+let preferences, checks;
 const surface = $('surface'), desk = $('desk');
 function icon(node, name) {
   const svg = node.id==='logo' ? node : el('svg',{viewBox:'-62 -62 124 124'},node);
@@ -72,6 +74,11 @@ window.previewReport = (_turn, fields) => {
   if (scene) { scene.dataset.name=fields.scene; scene.dataset.style=fields.state.style; }
 };
 window.previewAction = (type,b) => {
+  if ($('quiet')) {
+    if (type==='setting') { preferences[b.key]=b.value; ink({t:'preferences',values:preferences}); }
+    if (type==='close' || type==='done') $('quiet').remove();
+    return;
+  }
   if (!scene) return;
   if (type==='close') close();
   if (type==='pin') scene.pinned=b;
@@ -137,8 +144,9 @@ function sample(rows) {
 }
 function start() {
   close();
+  $('quiet')?.remove();
   const turn=group==='turns';
-  $('editor').hidden=turn || group==='scenes' || (group==='tools' && pick==='pair');
+  $('editor').hidden=turn || group==='scenes' || group==='windows' || (group==='tools' && pick==='pair');
   $('sample').hidden=!turn || pick==='engine';
   ink({t:'turn.start'});
   if (turn) {
@@ -147,6 +155,14 @@ function start() {
     player.load(timeline(rows));
   } else {
     const rows=[], add=(at,t,m={})=>rows.push({at,m:{t,...m}});
+    if (group==='windows') {
+      const frame=document.createElement('iframe');
+      frame.id='quiet'; frame.title=catalog.windows[2][pick];
+      frame.onload=()=>frame.contentWindow.previewMessage({t:'window',page:pick==='demo'?'status':pick,
+        values:preferences,checks:pick==='demo'?checks:{},demo:pick==='demo'});
+      frame.src='quiet.html';
+      desk.append(frame);
+    }
     const mark=(kind,at=0)=>add(at,'mark',{id:1,kind,box:box('typo')});
     if (group==='scenes') add(0,'scene.open',{scene:pick,set:{style}});
     if (group==='marks') {
@@ -172,8 +188,7 @@ function start() {
         add(2200+id*600,'tool',{name,id,state:pick==='failed'?'failed':'finished',detail:pick==='failed'?'failed':end,ms:2200+id*600});
       });
     }
-    player.load(rows.sort((a,b)=>a.at-b.at),null);
-    player.end=Infinity;
+    player.load(rows.sort((a,b)=>a.at-b.at),Infinity);
   }
   last=performance.now(); status();
 }
@@ -226,6 +241,8 @@ addEventListener('keydown',e=>{
 window.stage.receive(async m=>{
   if (m.t!=='recordings') return;
   recordings=m.turns;
+  preferences=m.values;
+  checks=Object.fromEntries(m.checks.map(item=>[item.service,item]));
   menu();
   await document.fonts.ready;
   surface.onload=()=>{start();requestAnimationFrame(frame);};

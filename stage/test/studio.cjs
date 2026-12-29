@@ -64,6 +64,13 @@ async function test() {
   await choose('items','open_page');
   await wait(880);
   await shot('page');
+  await choose('tabs','windows');
+  for (const key of ['welcome','settings','status','demo']) {
+    await choose('items',key);
+    await until('document.querySelector("#quiet")?.contentDocument?.title.length > 5');
+    await wait(160);
+    await shot(key);
+  }
   await click('#theme');
   await choose('tabs','turns');
   await wait(350);
