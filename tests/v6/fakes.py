@@ -72,6 +72,8 @@ class FakeSession:
             raise RuntimeError("closed")
         self.fed.append((text, flush))
         self.log.append(("audio", text))
+        if self.fail == "silent":
+            return                    # accepted, and never a sound
         if self.started_at is None:
             await asyncio.sleep(self.first_delay)
             if self.aborted:
@@ -103,12 +105,18 @@ class FakeSession:
 class FakeThought:
     def __init__(self, brain, history):
         self.brain, self.history, self.contexts, self.asked, self.results = brain, history, [], None, []
-        self.closed, self.extra_cost = False, 0.0
+        self.closed, self.running, self.final = False, False, []
+
+    @property
+    def extra_cost(self):
+        """Like the real ones: an estimate for a request that was cut."""
+        return 0.0004 if self.running else 0.0
 
     def prepare(self, context, *, early=True):
         self.contexts.append(context)
 
     async def _play(self, script):
+        self.running = True
         for step in script:
             if isinstance(step, (int, float)):
                 await asyncio.sleep(step)
@@ -119,14 +127,16 @@ class FakeThought:
                 raise step
             else:
                 yield step
+        self.running = False
         yield Finished(0.001, "fake")
 
     def ask(self, words):
         self.asked = words
         return self._play(self.brain.script.pop(0))
 
-    def answer_tools(self, results):
+    def answer_tools(self, results, *, final=False):
         self.results.append(results)
+        self.final.append(final)
         return self._play(self.brain.script.pop(0))
 
     async def close(self):

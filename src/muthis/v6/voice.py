@@ -20,6 +20,8 @@ logger = logging.getLogger("muthis.v6.voice")
 BYTES_PER_S = 2 * 22050
 CHARS_PER_S = 10.87             # measured in October; used only until the provider sends real times
 POLL_S = 0.02
+OPEN_LIMIT_S = 4.0
+SOUND_LIMIT_S = 4.0            # from the first words sent to the first sound
 
 
 @dataclass
@@ -30,6 +32,7 @@ class Sentence:
     start_ms: Optional[int] = None
     end_ms: Optional[int] = None
     announced: bool = False
+    kept: bool = True            # False for a fixed line, which never reaches the memory
 
 
 class TimedSession(SpeechSession):
@@ -91,6 +94,7 @@ class Voice:
         self.complete = False        # no more sentences will come
         self.failed = ""
         self.first_audio_at: Optional[float] = None
+        self._fed_at: Optional[float] = None
         self._watch: Optional[asyncio.Task] = None
         self.characters = 0          # for the bill
 
@@ -100,7 +104,7 @@ class Voice:
 
     async def _open(self) -> bool:
         try:
-            await self._session.open()
+            await asyncio.wait_for(self._session.open(), OPEN_LIMIT_S)
         except Exception as error:  # noqa: BLE001
             self.failed = type(error).__name__
             logger.warning("[voice] could not open (%s)", self.failed)
@@ -111,20 +115,21 @@ class Voice:
         self._watch = asyncio.ensure_future(self._announce())
         return True
 
-    async def speak(self, text: str, *, flush: bool = False) -> Optional[Sentence]:
+    async def speak(self, text: str, *, flush: bool = False, kept: bool = True) -> Optional[Sentence]:
         """Queue one piece. The voice gets words for the digits; the sentence keeps the digits."""
         if self.dead or not re.search(r"\w", text):
             return None
         spoken = speak_numbers(text)
         size = len(re.sub(r"\s", "", apply_diacritics(spoken)))
-        sentence = Sentence(len(self.sentences) + 1, text, (self._letters, self._letters + size))
+        sentence = Sentence(len(self.sentences) + 1, text, (self._letters, self._letters + size), kept=kept)
         self._letters += size
         self.sentences.append(sentence)
         if self._opening is None:
             self.open()
-        if not await asyncio.shield(self._opening) or self.dead:
+        if not await asyncio.shield(self._opening) or self.dead or self.failed:
             self._problem()
             return sentence
+        self._fed_at = self._fed_at or time.monotonic()
         try:
             await self._session.feed(spoken, flush=flush)
             self.characters += len(spoken)
@@ -175,6 +180,11 @@ class Voice:
         while not self.dead:
             if self.started and self.first_audio_at is None:
                 self.first_audio_at = time.monotonic() - self._session.played_seconds()
+            if not self.started and self._fed_at and time.monotonic() - self._fed_at > SOUND_LIMIT_S:
+                self.failed = "no sound"
+                self._problem()
+                await self._session.abort()           # also frees whoever waits in finish()
+                return
             for sentence in self.sentences:
                 if sentence.announced:
                     continue
@@ -204,6 +214,8 @@ class Voice:
             start, length = self._guess(sentence)
             if now <= start or not self.started:
                 break
+            if not sentence.kept:
+                continue
             if now >= start + length:
                 out.append(sentence.text)
                 continue
@@ -231,7 +243,7 @@ class Voice:
         if not self.sentences:
             await self.abort()
             return
-        if self._opening is None or not await asyncio.shield(self._opening) or self.dead:
+        if self._opening is None or not await asyncio.shield(self._opening) or self.dead or self.failed:
             self._problem()
             return
         try:

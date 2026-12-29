@@ -18,6 +18,7 @@ from .. import file_reader_notes as file_notes
 from ..broker.net import address_guard, transport
 from ..broker.net import extract as net_extract
 from ..broker.net import fetcher as net_fetcher
+from ..broker.search.protocol import NO_RESULTS_AR
 from ..file_reader import MAX_FILE_BYTES, FileReader, _blocked_name, stage_file_gate
 from . import front_file
 from .vendors.base import ToolCall, ToolResult
@@ -28,6 +29,7 @@ PAGE_CHARS = 9000
 PASSAGES = 4
 PASSAGE_CHARS = 1600
 OUTPUT_CHARS = 4000
+LIMIT_S = 45.0                     # for one tool; most have a shorter limit of their own
 _DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)
 _HEADER = re.compile(r"^محتوى الملف .+ \(الأسطر (\d+)-(\d+) من (\d+)\):\n")
 
@@ -40,6 +42,7 @@ class TurnView:
     title: Callable[[], str]
     look: Callable[[], Awaitable[Optional[ToolResult]]]
     report: Report = lambda **fields: None
+    spend: Callable[[float], None] = lambda usd: None       # called when the money is spent, not when it is known
 
 
 @dataclass
@@ -101,9 +104,12 @@ class Toolbox:
             subject = site(str(call.args.get("url") or ""))
         report("started", subject)
         try:
-            result, seen = await work(call.args, view)
+            async with asyncio.timeout(LIMIT_S):
+                result, seen = await work(call.args, view)
         except asyncio.CancelledError:
             raise
+        except TimeoutError:
+            result, seen = ToolResult("timeout"), ""
         except Exception as error:  # noqa: BLE001 - a tool must not cost the turn
             logger.warning("[tools] %s broke (%s)", call.name, type(error).__name__)
             result, seen = ToolResult("failed", type(error).__name__), ""
@@ -119,14 +125,16 @@ class Toolbox:
         query = str(args.get("query") or "").strip()
         if not query or self._search is None:
             return ToolResult("failed", "no query" if not query else "no search provider"), ""
+        price = getattr(self._search, "cost_per_query_usd", 0.0)
+        view.spend(price)                      # a search that is cut is paid for too
         answer = await self._search.search(query)
-        if not answer.ok:
-            return ToolResult("failed", "the search service did not answer", cost_usd=answer.cost_usd or 0.0), ""
+        view.spend((answer.cost_usd or 0.0) - price)
         if not answer.results:
-            return ToolResult("empty", cost_usd=answer.cost_usd or 0.0), ""
+            nothing = answer.ok or answer.text_ar == NO_RESULTS_AR
+            return (ToolResult("empty") if nothing else ToolResult("failed", "the search service did not answer")), ""
         self.session.links |= {same_link(r.url) for r in answer.results}
         data = "\n\n".join(f"{i}. {r.title}\n{r.url}\n{r.snippet}" for i, r in enumerate(answer.results, 1))
-        return ToolResult("ok", data, cost_usd=answer.cost_usd or 0.0), site(answer.results[0].url)
+        return ToolResult("ok", data), site(answer.results[0].url)
 
     def may_open(self, url: str) -> bool:
         """A link from this session's results, or a site whose address he said."""

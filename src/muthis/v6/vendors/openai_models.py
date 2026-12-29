@@ -14,7 +14,7 @@ import logging
 from typing import Any, AsyncIterator, Optional
 
 from ..prompt import SYSTEM, TOOLS
-from .base import Context, Event, Finished, ModelFailed, Price, Setting, TextDelta, ToolCall, ToolResult
+from .base import Context, Event, Finished, Meter, ModelFailed, Price, Progress, Setting, TextDelta, ToolCall, ToolResult
 
 logger = logging.getLogger("muthis.v6.openai")
 
@@ -25,8 +25,10 @@ SETTINGS = {f"{model}/{effort}": Setting("openai", model, effort, price)
             for model, price in (("gpt-6-luna", LUNA), ("gpt-6.1-terra", TERRA)) for effort in ("none", "low")}
 
 MAX_OUTPUT = 2000
-EVENT_LIMIT_S = 30.0
+EVENT_LIMIT_S = 10.0              # between two events of an answer that has begun
+SOCKET_LIMIT_S = 3.5              # a socket that says nothing for so long is left for a plain request
 PREPARE_GRACE_S = 0.35            # how long a release waits for a preparation that is still running
+PICTURE_TOKENS = 1500             # for the estimate of a cut request only
 
 
 def tool_list() -> list[dict]:
@@ -55,7 +57,8 @@ class OpenAIBrain:
 
     def base(self) -> dict:
         return {"model": self.setting.model, "instructions": SYSTEM, "tools": tool_list(), "store": False,
-                "reasoning": {"effort": self.setting.thinking}, "max_output_tokens": MAX_OUTPUT}
+                "reasoning": {"effort": self.setting.thinking}, "max_output_tokens": MAX_OUTPUT,
+                "include": ["reasoning.encrypted_content"]}
 
     async def _connect(self):
         manager = self.client.responses.connect(max_retries=0)
@@ -110,12 +113,19 @@ class OpenAITurn:
         self._last_id = ""                 # what the next request on this socket continues from
         self._full: list[dict] = []         # the whole request, for the plain way
         self._live = True                  # False after the socket broke: use plain requests
-        self.extra_cost = 0.0
+        self._asked = False
+        self._meter = Meter(brain.setting.price, PICTURE_TOKENS)
         self.prepared = False
+
+    @property
+    def extra_cost(self) -> float:
+        return self._meter.unreported
 
     # ── before the release ──
 
     def prepare(self, context: Context, *, early: bool = True) -> None:
+        if self._asked:
+            return                         # a second reader on the socket would take events of the answer
         self._context, self._stale = context, not early
         if early:
             self._preparing = asyncio.ensure_future(self._prepare(context, self._preparing))
@@ -131,7 +141,7 @@ class OpenAITurn:
                 event = await asyncio.wait_for(socket.recv(), EVENT_LIMIT_S)
                 if event.type == "response.completed":
                     # Bills nothing visible today: usage is empty for a preparation.
-                    self.extra_cost += self._usage(event.response).cost_usd
+                    self._meter.prepared(self._usage(event.response).cost_usd)
                     return event.response.id
                 if event.type in ("error", "response.failed", "response.incomplete"):
                     raise ModelFailed(event.type)
@@ -144,6 +154,7 @@ class OpenAITurn:
     # ── after the release ──
 
     async def ask(self, words: str) -> AsyncIterator[Event]:
+        self._asked = True
         said = {"role": "user", "content": [{"type": "input_text", "text": words}]}
         before = [*self._items, *([_context(self._context)] if self._context else [])]
         self._full = [*before, said]
@@ -160,7 +171,8 @@ class OpenAITurn:
         async for event in self._run([said] if ready else self._full):
             yield event
 
-    async def answer_tools(self, results: list[tuple[ToolCall, ToolResult]]) -> AsyncIterator[Event]:
+    async def answer_tools(self, results: list[tuple[ToolCall, ToolResult]], *,
+                           final: bool = False) -> AsyncIterator[Event]:
         items = []
         for call, result in results:
             output: Any = result.text
@@ -168,17 +180,21 @@ class OpenAITurn:
                 output = [{"type": "input_text", "text": result.text}, _picture(result.image, result.media)]
             items.append({"type": "function_call_output", "call_id": call.id, "output": output})
         self._full += items
-        async for event in self._run(items if self._last_id else self._full):
+        async for event in self._run(items if self._last_id else self._full, final=final):
             yield event
 
-    async def _run(self, items: list[dict]) -> AsyncIterator[Event]:
+    async def _run(self, items: list[dict], *, final: bool = False) -> AsyncIterator[Event]:
+        base = {**self._brain.base(), **({"tool_choice": "none"} if final else {})}
         if self._live:
             said_something = False
             try:
-                _, socket = await asyncio.wait_for(asyncio.shield(self._line), 6.0)
+                clock = asyncio.get_running_loop().time
+                by = clock() + SOCKET_LIMIT_S
+                _, socket = await asyncio.wait_for(asyncio.shield(self._line), SOCKET_LIMIT_S)
                 more = {"previous_response_id": self._last_id} if self._last_id else {}
-                await socket.response.create(**self._brain.base(), input=items, **more)
-                async for event in self._read(self._from_socket(socket)):
+                self._meter.asked(SYSTEM, tool_list(), self._full)
+                await socket.response.create(**base, input=items, **more)
+                async for event in self._read(self._from_socket(socket, max(0.5, by - clock()))):
                     said_something = said_something or not isinstance(event, Finished)
                     yield event
                 return
@@ -190,8 +206,8 @@ class OpenAITurn:
                     raise ModelFailed(type(error).__name__) from None
                 logger.warning("[openai] socket lost (%s), sending a plain request", type(error).__name__)
         try:
-            stream = await self._brain.client.responses.create(**self._brain.base(), input=self._full, stream=True,
-                                                               include=["reasoning.encrypted_content"])
+            self._meter.asked(SYSTEM, tool_list(), self._full)
+            stream = await self._brain.client.responses.create(**base, input=self._full, stream=True)
             async with stream:
                 async for event in self._read(stream):
                     yield event
@@ -200,18 +216,26 @@ class OpenAITurn:
         except ModelFailed:
             raise
         except Exception as error:  # noqa: BLE001
+            if getattr(error, "status_code", None):
+                self._meter.reported()               # refused, so nothing was charged
             raise ModelFailed(f"{type(error).__name__} {getattr(error, 'status_code', '')}".strip()) from None
 
     @staticmethod
-    async def _from_socket(socket) -> AsyncIterator[Any]:
+    async def _from_socket(socket, first_s: float) -> AsyncIterator[Any]:
+        limit = first_s
         while True:
-            yield await asyncio.wait_for(socket.recv(), EVENT_LIMIT_S)
+            yield await asyncio.wait_for(socket.recv(), limit)
+            limit = EVENT_LIMIT_S
 
     async def _read(self, events) -> AsyncIterator[Event]:
         async for event in events:
             kind = event.type
             if kind == "response.output_text.delta":
+                self._meter.heard(event.delta)
                 yield TextDelta(event.delta)
+            elif kind == "response.function_call_arguments.delta":
+                self._meter.heard(event.delta)
+                yield Progress()
             elif kind == "response.output_item.done" and event.item.type == "function_call":
                 try:
                     args = json.loads(event.item.arguments or "{}")
@@ -221,10 +245,12 @@ class OpenAITurn:
             elif kind in ("response.completed", "response.incomplete"):
                 self._last_id = event.response.id if self._live else ""
                 self._full += [_echo(item) for item in event.response.output]
+                self._meter.reported()
                 yield self._usage(event.response)
                 return
             elif kind in ("error", "response.failed"):
-                raise ModelFailed(kind)
+                self._meter.reported()
+                raise ModelFailed(f"{kind} {_reason(event)}".strip())
 
     def _usage(self, response: Any) -> Finished:
         usage = getattr(response, "usage", None)
@@ -243,6 +269,12 @@ class OpenAITurn:
         if self._preparing is not None and not self._preparing.done():
             self._preparing.cancel()
         await _hang_up(self._line)
+
+
+def _reason(event: Any) -> str:
+    """The provider's short code for an error, never its message."""
+    error = getattr(getattr(event, "response", None), "error", None) or getattr(event, "error", None) or event
+    return str(getattr(error, "code", "") or "")[:60]
 
 
 def _echo(item: Any) -> dict:

@@ -155,3 +155,30 @@ async def test_a_gap_in_seq_asks_for_sync_and_sync_gets_the_full_state():
     task.cancel()
     await stage.socket.close()
     await server.close()
+
+
+def test_a_look_for_one_part_travels_from_the_model_to_the_stage_and_back():
+    from muthis.v6.marks import MarkReader, SceneChange
+    hub, stage = Hub(), Recorder()
+    hub.add(stage)
+    hub.begin(1, cancelled=False)
+    hub.receive(contract.Message("hello", {"scenes": [{"name": "engine", "about": ""}]}))
+    hub.change_scene(1, "open", "engine", {})
+    reader = MarkReader()
+    pieces = reader.feed('[[set {"look":{"cover":"xray","rotor":"glass"}}]] شف الداخل.') + reader.finish()
+    change = next(p for p in pieces if isinstance(p, SceneChange))
+    assert hub.change_scene(1, change.op, change.scene, change.values) == ["look.rotor"]
+    assert stage.of("scene.set") == [{"scene": "engine", "set": {"look": {"cover": "xray"}}}]
+    back = contract.unpack('{"v":1,"turn":1,"seq":1,"t":"scene.state","scene":"engine",'
+                           '"state":{"style":"real","look":{"cover":"xray"}},"keys":["style"]}')
+    assert back.fields["state"]["look"] == {"cover": "xray"} and back.dropped == ()
+    hub.receive(back)
+    assert hub.scene_state["state"]["look"] == {"cover": "xray"}
+
+
+def test_an_empty_look_resets_and_a_bad_one_never_does():
+    assert contract.scene_values({"look": {}}) == ({"look": {}}, [])
+    for bad in ("xray", ["cover"], {"cover": 1}, {"<b>": "xray"}):
+        clean, dropped = contract.scene_values({"look": bad})
+        assert "look" not in clean and dropped
+    assert len(contract.scene_values({"look": {f"p{i}": "ink" for i in range(500)}})[0]["look"]) == 64

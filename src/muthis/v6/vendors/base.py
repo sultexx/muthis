@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import math
+from dataclasses import dataclass
 from typing import Any, AsyncIterator, Optional, Protocol, Union
 
 
@@ -52,7 +53,12 @@ class Finished:
     stop: str = ""
 
 
-Event = Union[TextDelta, ToolCall, Finished]
+@dataclass(frozen=True)
+class Progress:
+    """The model is working on something that cannot be shown yet, such as the code of a tool call."""
+
+
+Event = Union[TextDelta, ToolCall, Finished, Progress]
 
 
 @dataclass(frozen=True)
@@ -62,7 +68,6 @@ class ToolResult:
     data: str = ""
     image: Optional[bytes] = None
     media: str = "image/jpeg"
-    cost_usd: float = 0.0
 
     @property
     def text(self) -> str:
@@ -77,15 +82,65 @@ class Context:
     media: str = "image/jpeg"
 
 
+class Meter:
+    """The part of a turn's bill that no `Finished` reports: preparations, and requests that were cut.
+
+    A provider bills a cut request and never says how much. It is estimated, rather too high than too low:
+    all input at the full price, and every character that arrived."""
+
+    def __init__(self, price: Price, picture_tokens: int) -> None:
+        self._price, self._picture = price, picture_tokens
+        self._known = 0.0
+        self._waiting = [0.0, 0.0]            # tokens in and out of the request that is still running
+
+    def asked(self, *request: Any) -> None:
+        """A request went out. One that was still running is counted as cut."""
+        self._known, self._waiting = self.unreported, [self._weigh(list(request)), 0.0]
+
+    def _weigh(self, part: Any) -> float:
+        if isinstance(part, str):
+            return tokens(part)
+        if isinstance(part, dict):
+            if part.get("type") in ("input_image", "image"):
+                return self._picture
+            return sum(self._weigh(v) for k, v in part.items() if k not in ("encrypted_content", "signature"))
+        return sum(map(self._weigh, part)) if isinstance(part, list) else 0.0
+
+    def heard(self, text: str) -> None:
+        self._waiting[1] += tokens(text)
+
+    def reported(self) -> None:
+        """The provider said what it cost."""
+        self._waiting = [0.0, 0.0]
+
+    def prepared(self, cost_usd: float) -> None:
+        self._known += cost_usd
+
+    @property
+    def unreported(self) -> float:
+        fresh, out = (math.ceil(n) for n in self._waiting)
+        return self._known + self._price.cost(fresh=fresh, cached=0, written=0, out=out)
+
+
+def tokens(text: str) -> float:
+    """A rough count, on the high side: four Latin characters or two Arabic ones for a token."""
+    plain = sum(c.isascii() for c in text)
+    return plain / 4 + (len(text) - plain) / 2
+
+
 class BrainTurn(Protocol):
     """One turn. `prepare` may be called again when the screen changes; the last one counts.
-    With `early=False` the context is only kept, and travels with the question."""
+    With `early=False` the context is only kept, and travels with the question. Once the question
+    was asked it does nothing: the answer has the connection for itself.
+    `final=True` takes the tools away, so that the model has to answer.
+    `extra_cost` is what no `Finished` reported, at any moment."""
 
     def prepare(self, context: Context, *, early: bool = True) -> None: ...
     def ask(self, words: str) -> AsyncIterator[Event]: ...
-    def answer_tools(self, results: list[tuple[ToolCall, ToolResult]]) -> AsyncIterator[Event]: ...
+    def answer_tools(self, results: list[tuple[ToolCall, ToolResult]], *, final: bool = False) -> AsyncIterator[Event]: ...
     async def close(self) -> None: ...
-    extra_cost: float
+    @property
+    def extra_cost(self) -> float: ...
 
 
 class Brain(Protocol):
@@ -100,5 +155,5 @@ class ModelFailed(RuntimeError):
     """The provider refused or broke. The message is a short reason without private data."""
 
 
-__all__ = ["Any", "Brain", "BrainTurn", "Context", "Event", "Finished", "ModelFailed", "Price", "Setting", "TextDelta",
-           "ToolCall", "ToolResult", "field"]
+__all__ = ["Brain", "BrainTurn", "Context", "Event", "Finished", "Meter", "ModelFailed", "Price", "Progress", "Setting",
+           "TextDelta", "ToolCall", "ToolResult", "tokens"]

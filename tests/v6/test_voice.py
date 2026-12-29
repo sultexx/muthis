@@ -119,6 +119,10 @@ class QuietPlayer:
 
     async def drain(self): pass
 
+    async def finish(self): pass
+
+    async def abort(self): pass
+
     def __getattr__(self, name): return lambda *a, **k: None
 
 

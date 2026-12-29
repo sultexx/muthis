@@ -18,6 +18,8 @@ STATES = ("idle", "listening", "thinking", "speaking")
 KINDS = ("circle", "underline", "arrow", "point")
 TOOL_STATES = ("started", "finished", "failed")
 STYLES = ("ink", "plan", "real", "xray")
+LOOKS = ("ink", "line", "real", "xray", "off")      # what one part can wear
+MAX_PARTS = 64
 MAX_BYTES = 64 * 1024
 _NAME = re.compile(r"^[A-Za-z][\w.-]{0,39}$")
 _PATH = re.compile(r"(?:[A-Za-z]:|\\\\|(?<![\w:/])/|~)[\\/]?(?:[^\\/\s\"'<>|]+[\\/])+([^\\/\s\"'<>|]*)")
@@ -103,10 +105,27 @@ def simple(value: Any) -> Any:
     raise Bad("value")
 
 
+def looks(value: Any) -> dict:
+    """`look`: a flat map from part names to looks. An empty map gives every part the look of the scene."""
+    return _looks(value)[0]
+
+
+def _looks(value: Any) -> tuple[dict, list[str]]:
+    """The usable entries, and the names of the others. Bad when nothing can be used."""
+    if not isinstance(value, dict):
+        raise Bad("look")
+    good = {part: worn for part, worn in value.items()
+            if isinstance(part, str) and _NAME.match(part) and isinstance(worn, str) and worn in LOOKS}
+    good = dict(list(good.items())[:MAX_PARTS])
+    if value and not good:
+        raise Bad("look")
+    return good, [f"look.{str(part)[:30]}" for part in value if part not in good]
+
+
 # Keys every scene shares. Pause is speed 0.
 SHARED: dict[str, Check] = {
     "style": one_of(*STYLES), "sel": simple, "speed": number(0, 4), "explode": number(0, 1),
-    "iso": simple, "look": simple, "cam": simple, "step": number(0, 999, whole=True),
+    "iso": simple, "look": looks, "cam": simple, "step": number(0, 999, whole=True),
 }
 
 
@@ -121,6 +140,10 @@ def scene_values(value: Any, known: Optional[set[str]] = None) -> tuple[dict, li
         try:
             if check is None:
                 raise Bad("key")
+            if check is looks:
+                clean[key], lost = _looks(item)
+                dropped += lost
+                continue
             clean[key] = check(item)
             if clean[key] != item and isinstance(item, (int, float)) and not isinstance(item, bool):
                 dropped.append(f"{key}: clamped to {clean[key]}")
@@ -225,5 +248,5 @@ def unpack(raw: str | bytes, table: dict[str, Fields] = STAGE_TO_CORE) -> Messag
     return Message(t, clean, turn, seq, tuple(dropped))
 
 
-__all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "Message", "SHARED", "STAGE_TO_CORE", "STATES", "TOOL_STATES", "VERSION",
+__all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "LOOKS", "Message", "SHARED", "STAGE_TO_CORE", "STATES", "TOOL_STATES", "VERSION",
            "check", "pack", "plain_text", "scene_values", "unpack"]

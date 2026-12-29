@@ -12,7 +12,7 @@ import logging
 from typing import Any, AsyncIterator, Optional
 
 from ..prompt import SYSTEM, TOOLS
-from .base import Context, Event, Finished, ModelFailed, Price, Setting, TextDelta, ToolCall, ToolResult
+from .base import Context, Event, Finished, Meter, ModelFailed, Price, Progress, Setting, TextDelta, ToolCall, ToolResult
 
 logger = logging.getLogger("muthis.v6.anthropic")
 
@@ -25,8 +25,9 @@ SETTINGS = {
 }
 
 MAX_OUTPUT = 2000
-TIMEOUT_S = 30.0
+TIMEOUT_S = 10.0
 PREPARE_GRACE_S = 0.35
+PICTURE_TOKENS = 1500            # for the estimate of a cut request only
 _CACHE = {"type": "ephemeral"}
 
 
@@ -79,10 +80,17 @@ class AnthropicTurn:
         self._context: list[dict] = []
         self._preparing: Optional[asyncio.Task] = None
         self._reply: list[dict] = []
-        self.extra_cost = 0.0
+        self._asked = False
+        self._meter = Meter(brain.setting.price, PICTURE_TOKENS)
         self.prepared = False
 
+    @property
+    def extra_cost(self) -> float:
+        return self._meter.unreported
+
     def prepare(self, context: Context, *, early: bool = True) -> None:
+        if self._asked:
+            return
         self._context = [*([_picture(context.image, context.media)] if context.image else []),
                          {"type": "text", "text": context.text, "cache_control": _CACHE}]
         if self._preparing is not None:
@@ -94,7 +102,7 @@ class AnthropicTurn:
             reply = await self._brain.client.messages.create(
                 **self._brain.base(), max_tokens=0,
                 messages=[*self._messages, {"role": "user", "content": [*context, {"type": "text", "text": "."}]}])
-            self.extra_cost += self._usage(reply.usage, reply.model, "").cost_usd
+            self._meter.prepared(self._usage(reply.usage, reply.model, "").cost_usd)
             return True
         except asyncio.CancelledError:
             raise
@@ -103,6 +111,7 @@ class AnthropicTurn:
             return False
 
     async def ask(self, words: str) -> AsyncIterator[Event]:
+        self._asked = True
         if self._preparing is not None:
             done, _ = await asyncio.wait({self._preparing}, timeout=PREPARE_GRACE_S)
             self.prepared = bool(done) and not self._preparing.cancelled() and self._preparing.result()
@@ -110,33 +119,45 @@ class AnthropicTurn:
         async for event in self._run():
             yield event
 
-    async def answer_tools(self, results: list[tuple[ToolCall, ToolResult]]) -> AsyncIterator[Event]:
+    async def answer_tools(self, results: list[tuple[ToolCall, ToolResult]], *,
+                           final: bool = False) -> AsyncIterator[Event]:
         self._messages.append({"role": "assistant", "content": self._reply})
         self._messages.append({"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": call.id,
              "content": [{"type": "text", "text": result.text},
                          *([_picture(result.image, result.media)] if result.image else [])]}
             for call, result in results]})
-        async for event in self._run():
+        async for event in self._run(final=final):
             yield event
 
-    async def _run(self) -> AsyncIterator[Event]:
+    async def _run(self, *, final: bool = False) -> AsyncIterator[Event]:
+        choice = {"tool_choice": {"type": "none"}} if final else {}
+        self._meter.asked(SYSTEM, tool_list(), self._messages)
         try:
-            async with self._brain.client.messages.stream(**self._brain.base(), max_tokens=MAX_OUTPUT,
+            async with self._brain.client.messages.stream(**self._brain.base(), **choice, max_tokens=MAX_OUTPUT,
                                                           messages=self._messages) as stream:
                 async for event in stream:
                     if event.type == "text":
+                        self._meter.heard(event.text)
                         yield TextDelta(event.text)
+                    elif event.type == "input_json":
+                        self._meter.heard(event.partial_json)
+                        yield Progress()
+                    elif event.type == "thinking":
+                        yield Progress()
                     elif event.type == "content_block_stop" and event.content_block.type == "tool_use":
                         block = event.content_block
                         yield ToolCall(block.id, block.name, block.input if isinstance(block.input, dict) else {})
-                final = await stream.get_final_message()
+                whole = await stream.get_final_message()
             # Thinking blocks go back exactly as they came, or the next call is refused.
-            self._reply = [block.to_dict() for block in final.content]
-            yield self._usage(final.usage, final.model, final.stop_reason or "")
+            self._reply = [block.to_dict() for block in whole.content]
+            self._meter.reported()
+            yield self._usage(whole.usage, whole.model, whole.stop_reason or "")
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001
+            if getattr(error, "status_code", None):
+                self._meter.reported()               # refused, so nothing was charged
             raise ModelFailed(f"{type(error).__name__} {getattr(error, 'status_code', '')}".strip()) from None
 
     def _usage(self, usage: Any, served: str, stop: str) -> Finished:

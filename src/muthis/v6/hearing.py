@@ -17,7 +17,7 @@ MODELS = ("scribe_v3_live", "scribe_v2_realtime")
 LANGUAGE = "ar"
 RATE = 16000
 CHUNK_BYTES = RATE * 2 // 10           # 100 ms
-COMMIT_LIMIT_S = 3.0
+COMMIT_LIMIT_S = 2.0                 # 0.43 s measured
 # English words he says inside Arabic. At most 50, each under 20 characters.
 KEY_TERMS = ("Python", "JavaScript", "VS Code", "GitHub", "Docker", "Arduino", "ESP32", "Raspberry Pi", "PlatformIO",
              "print", "import", "function", "class", "loop", "error", "bug", "commit", "branch", "terminal", "Chrome",

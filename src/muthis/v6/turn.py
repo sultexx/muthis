@@ -7,6 +7,9 @@ stream. A second model call happens only when a tool result is needed.
 
 Every press has a number. Whatever belongs to an old number is dropped at three doors: the hub
 (screen), the voice object of that turn (audio) and `Turn.live` (memory).
+
+After the release he always gets an answer, or one short line that says what went wrong. Everything
+that can end a turn goes through `Turn._answer`, so there is one place to keep that promise.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from typing import Any, Callable, Optional
+from typing import Any, AsyncIterator, Callable, Optional
 
 from . import prompt
 from .clauses import ClauseCutter
@@ -30,7 +33,9 @@ from .voice import Sentence, Voice
 
 logger = logging.getLogger("muthis.v6.turn")
 
-MAX_CALLS = 6                    # model calls in one turn
+MAX_CALLS = 6                    # model calls in one turn; the last one gets no tools
+HEAR_LIMIT_S = 8.0               # from the release to his words, all ways of transcribing together
+SILENCE_LIMIT_S = 8.0            # a model that sends nothing for so long is left
 MAX_MARKS = 3                    # the instructions ask for up to three
 MAX_EARLY = 3                    # pictures sent before the release
 FRAME_LIMIT_S = 0.6              # how long a release waits for a frame that is still being taken
@@ -41,6 +46,18 @@ MIC_LINE = "المايك ما يشتغل عندي، تأكد إنه موصول."
 MODEL_LINE = "ما قدرت أوصل للخدمة، جرّب بعد شوي."
 BUDGET_LINE = "وصلنا حد الصرف حق اليوم."
 UNHEARD_LINE = "ما سمعتك زين، عيدها."
+HEARING_LINE = "ما وصلني كلامك، الخدمة بطيئة. عيدها."
+EMPTY_LINE = "ما طلع عندي جواب، اسألني بطريقة ثانية."
+BROKEN_LINE = "صار عندي خطأ، عيد سؤالك."
+STOPPED_LINE = "وانقطع الرد عندي هنا."
+
+
+class NoAnswer(Exception):
+    """The turn ends with one of the lines above."""
+
+    def __init__(self, line: str) -> None:
+        super().__init__(line)
+        self.line = line
 
 
 class Core:
@@ -141,6 +158,9 @@ class Turn:
         self._cutter = ClauseCutter()
         self._speaking = False
         self._caption_only = False
+        self._asked = False              # the question was sent
+        self._answered = False           # he got words, a mark or a scene since the last tool
+        self._line = ""                  # the fixed line of this turn; it never reaches the memory
         self._began = core.clock()
 
     # ── while F9 is held ──
@@ -163,13 +183,17 @@ class Turn:
 
     def _use(self, frame: Frame) -> None:
         """A new picture of the screen: give it to the model now, before he has finished talking."""
-        if not self.live:
-            return
+        if not self.live or (self._asked and self.frame is not None):
+            return                                           # the numbers in the answer belong to the older picture
         self.frame, self._pictures = frame, self._pictures + 1
+        if self._asked:
+            return                                           # too late for the model, still good for the marks
         # A screen that never rests (a film) is sent early only a few times; the last picture goes at the end.
+        # After the release nothing is sent early: the preparation would stand in front of the question.
+        early = self._pictures <= MAX_EARLY and self.time.released is None
         self.thought.prepare(Context(
             prompt.context_text(frame.elements_text(), frame.pointer_text(), prompt.scenes_text(self.core.hub.scenes)),
-            frame.image.sent_bytes, frame.media), early=self._pictures <= MAX_EARLY)
+            frame.image.sent_bytes, frame.media), early=early)
 
     # ── after the release ──
 
@@ -178,48 +202,60 @@ class Turn:
         self.task = asyncio.ensure_future(self._answer())
 
     async def _answer(self) -> None:
+        """Every ending of a turn that was not cut."""
+        line = ""
         try:
-            if await self._hear():
+            try:
+                if not await self._hear():
+                    return                                   # a tap only stops the voice
                 await self._think()
-                await self._finish_speaking()
-                self._remember(cut=False)
-        except asyncio.CancelledError:
-            raise
-        except ModelFailed as problem:
-            logger.warning("[turn %d] the model failed: %s", self.number, problem)
-            if not self.reply:
-                await self._fixed_line(MODEL_LINE)
-            else:
-                await self._finish_speaking()
+                await self._drawn()
+                if not self._answered:
+                    raise NoAnswer(EMPTY_LINE)
+            except NoAnswer as end:
+                line = end.line
+            except ModelFailed as problem:
+                logger.warning("[turn %d] the model failed: %s", self.number, problem)
+                for clause in self._cutter.finish():         # what already arrived is still his
+                    await self._speak(clause)
+                line = STOPPED_LINE if self._answered else MODEL_LINE
+            except Exception:  # noqa: BLE001 - one bad turn must not stop the app, and must not be silent
+                logger.exception("[turn %d] broke", self.number)
+                line = BROKEN_LINE
+            if line:
+                logger.info("[turn %d] ends with a fixed line: %s", self.number, _NAMES.get(line, ""))
+            await self._finish_speaking(line)
             self._remember(cut=False)
-        except Exception:  # noqa: BLE001 - one bad turn must not stop the app
-            logger.exception("[turn %d] broke", self.number)
+        except Exception:  # noqa: BLE001 - even the ending broke: the line is still shown
+            logger.exception("[turn %d] ended badly", self.number)
+            self._caption(line or BROKEN_LINE)
+            await asyncio.sleep(2.0)
         finally:
             if self.live:
                 self._close()
 
     async def _hear(self) -> bool:
-        """Commit the recording. False when there is nothing to answer."""
+        """Commit the recording and get his words. False for a tap; NoAnswer when there is nothing to answer."""
         wav = await self.core.mic.stop()
         for task in self._listening[1:]:
             task.cancel()
         if wav is None:
-            await self._fixed_line(MIC_LINE)
-            return False
+            raise NoAnswer(MIC_LINE)
         if self.time.released - self._began < MIN_HOLD_S:
-            return False                                     # a tap only stops the voice
-        self.words = await self.transcriber.finish(wav)
+            return False
+        try:
+            self.words = await asyncio.wait_for(self.transcriber.finish(wav), HEAR_LIMIT_S)
+        except Exception as error:  # noqa: BLE001 - every way of transcribing failed
+            logger.warning("[turn %d] no transcript (%s)", self.number, type(error).__name__)
+            raise NoAnswer(HEARING_LINE) from None
         self.time.mark("transcript")
         if not self.words:
-            self._caption(UNHEARD_LINE)
-            await asyncio.sleep(1.5)
-            return False
+            raise NoAnswer(UNHEARD_LINE)
         self._send("heard", text=self.words)
         self._send("state", value="thinking")
         self.core.toolbox.heard(self.words)
         if self.core.budget is not None and not self.core.budget.can_afford():
-            await self._fixed_line(BUDGET_LINE)
-            return False
+            raise NoAnswer(BUDGET_LINE)
         if not self._first_frame.done():
             await asyncio.wait({self._first_frame}, timeout=FRAME_LIMIT_S)
         return True
@@ -231,15 +267,16 @@ class Turn:
         if self.frame is not None and self.frame.snapshot.mouse and mouse and \
                 sum(abs(a - b) for a, b in zip(mouse, self.frame.snapshot.mouse)) > 12:
             pointer = self.frame.pointer_text(mouse)
+        self._asked = True
         stream = self.thought.ask(prompt.ask_text(self.words, pointer=pointer, scene=self._scene()))
-        for _ in range(MAX_CALLS):
+        for left in range(MAX_CALLS - 1, -1, -1):
             self.time.model_calls += 1
-            running = await self._read(stream)
+            running = await self._read(stream, tools=left > 0)
             if not running:
                 return
             results = [(call, await task) for call, task in running]
-            self.time.cost_usd += sum(r.cost_usd for _, r in results)
-            stream = self.thought.answer_tools(results)
+            self._answered = False                           # «لحظة أشوف» before a tool is not an answer
+            stream = self.thought.answer_tools(results, final=left == 1)
 
     def _scene(self) -> Optional[dict]:
         state = self.core.hub.scene_state
@@ -248,17 +285,29 @@ class Turn:
         refused, self.core.refused = self.core.refused, []
         return {**state, **({"refused": refused} if refused else {})}
 
-    async def _read(self, stream: Any) -> list[tuple[ToolCall, asyncio.Task]]:
+    @staticmethod
+    async def _alive(stream: Any) -> AsyncIterator[Any]:
+        """The events of a model that keeps talking. One that hangs is left, whatever its own module waits for."""
+        while True:
+            try:
+                event = await asyncio.wait_for(anext(stream), SILENCE_LIMIT_S)
+            except StopAsyncIteration:
+                return
+            except TimeoutError:
+                raise ModelFailed("silent for too long") from None
+            yield event
+
+    async def _read(self, stream: Any, *, tools: bool = True) -> list[tuple[ToolCall, asyncio.Task]]:
         """Speak and draw one model answer as it arrives. Tools start the moment they are asked for."""
         reader = MarkReader()
         running: list[tuple[ToolCall, asyncio.Task]] = []
         try:
-            async for event in stream:
+            async for event in self._alive(stream):
                 if isinstance(event, TextDelta):
                     self.time.mark("first_token")
                     for piece in reader.feed(event.text):
                         await self._piece(piece)
-                elif isinstance(event, ToolCall):
+                elif isinstance(event, ToolCall) and tools:
                     self.time.mark("first_token")
                     self.time.tools.append(event.name)
                     running.append((event, asyncio.ensure_future(self.core.toolbox.run(event, self._view()))))
@@ -288,7 +337,9 @@ class Turn:
                 # Words that still wait in the cutter belong to the same sentence as the mark.
                 self._later(self._draw(piece, len(self.voice.sentences) + 1))
         elif isinstance(piece, SceneChange):
-            self.core.refused += self.core.hub.change_scene(self.number, piece.op, piece.scene, piece.values)
+            refused = self.core.hub.change_scene(self.number, piece.op, piece.scene, piece.values)
+            self.core.refused += refused
+            self._answered = self._answered or (self.core.hub.stage_ready and not refused)
 
     # ── voice ──
 
@@ -296,7 +347,7 @@ class Turn:
         if not self.live:
             return
         first = not self.reply
-        self.reply = f"{self.reply} {text}".strip()
+        self.reply, self._answered = f"{self.reply} {text}".strip(), True
         self.time.mark("first_clause")
         # The first clause is sent on its own so that the sound starts without waiting for more text.
         await self.voice.speak(text, flush=flush or first)
@@ -321,19 +372,25 @@ class Turn:
         if self.live and not self._caption_only:
             self._caption_only = True
             logger.warning("[turn %d] no voice (%s), captions only", self.number, reason)
-            self._caption(self.reply)
+            self._caption(self._written())
+
+    def _written(self) -> str:
+        return f"{self.reply} {self._line}".strip()
 
     def _caption(self, text: str) -> None:
         if text:
             self._send("say", id=0, text=text, at_ms=0, dur_ms=4000)
 
-    async def _fixed_line(self, text: str) -> None:
-        await self.voice.speak(text, flush=True)
-        if self.voice.failed:
-            self._caption(text)
-        await self.voice.finish()
+    async def _drawn(self) -> None:
+        """Marks that do not wait for the voice are on the screen, or were not found."""
+        if self._drawing and not self._answered:
+            await asyncio.wait(set(self._drawing), timeout=2.0)
 
-    async def _finish_speaking(self) -> None:
+    async def _finish_speaking(self, line: str = "") -> None:
+        """Wait until everything was heard. `line` is said at the end; without a voice it is shown."""
+        if line:
+            self._line = line
+            await self.voice.speak(line, flush=True, kept=False)
         await self.voice.finish()
         if self._drawing:
             await asyncio.wait(set(self._drawing), timeout=2.0)
@@ -342,7 +399,8 @@ class Turn:
             self.time.mark("first_word", first)
             self._mark_useful_word(first)
         if self._caption_only:
-            await asyncio.sleep(min(6.0, 1.0 + len(self.reply) / 14))
+            self._caption(self._written())
+            await asyncio.sleep(min(6.0, 1.0 + len(self._written()) / 14))
 
     def _mark_useful_word(self, first: float) -> None:
         skip = useful_word_index(self.reply)
@@ -369,6 +427,7 @@ class Turn:
         number = len(self.marks) + 1
         if self._send("mark", id=number, kind=mark.kind, box=list(box), note=mark.note, say=sentence_id):
             self.time.mark("first_mark")
+            self._answered = True
             self.marks.append({"kind": mark.kind, "box": box, "note": mark.note, "text": mark.text,
                                "element": mark.element})
 
@@ -376,7 +435,10 @@ class Turn:
 
     def _view(self) -> TurnView:
         return TurnView(title=lambda: self.frame.snapshot.window if self.frame else "", look=self._look_again,
-                        report=lambda **fields: self._send("tool", **fields))
+                        report=lambda **fields: self._send("tool", **fields), spend=self._spend)
+
+    def _spend(self, usd: float) -> None:
+        self.time.cost_usd += usd
 
     async def _look_again(self) -> Optional[ToolResult]:
         """look(): the drawings go away first, so the model never sees its own marks."""
@@ -447,5 +509,7 @@ class Turn:
         await asyncio.gather(self.thought.close(), self.transcriber.abort(), self.voice.abort(), return_exceptions=True)
         await self.core.brain.warm()
 
+
+_NAMES = {value: name for name, value in list(globals().items()) if name.endswith("_LINE")}
 
 __all__ = ["Core", "Turn"]
