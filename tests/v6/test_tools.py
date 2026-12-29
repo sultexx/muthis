@@ -215,3 +215,87 @@ def test_the_folder_in_the_title_wins_over_a_newer_file(tmp_path):
         os.utime(file, (1_800_000_000 - age, 1_800_000_000 - age))
     found = front_file.find("main.py", "main.py - demo - Visual Studio Code", folders=[tmp_path])
     assert Path(found).read_text(encoding="utf-8") == "demo"
+
+
+# ── the chip says whether the tool did its work, the status says how it went ──
+
+@pytest.mark.parametrize("code, timed_out, note, status, chip, detail", [
+    (0, False, "", "ok", "finished", "Docker · exit 0"),
+    (1, False, "", "error", "finished", "Docker · exit 1"),              # it ran, and the code is wrong
+    (None, True, "", "stopped", "finished", "Docker · stopped"),
+    (None, False, "closed", "failed", "failed", "Docker · failed")])     # nothing ran
+async def test_code_that_ended_with_an_error_did_run(code, timed_out, note, status, chip, detail):
+    from muthis_plugins.sandbox_exec.runner import DOCKER_UNAVAILABLE_AR
+
+    class Ran:
+        def __init__(self, on_active):
+            pass
+
+        async def run(self, args):
+            return SimpleNamespace(exit_code=code, stdout_tail="", stderr_tail="NameError" if code else "",
+                                   timed_out=timed_out, note_ar=DOCKER_UNAVAILABLE_AR if note else "")
+    chips = []
+    result = await Toolbox(make_runner=Ran).run(call("run_code", language="python", code="x"), view(chips=chips))
+    assert result.status == status and (chips[-1]["state"], chips[-1]["detail"]) == (chip, detail)
+    if status == "error":
+        assert "exit code 1" in result.data and "NameError" in result.data
+    if note:
+        assert "Docker is not running" in result.data
+
+
+async def test_a_file_that_does_not_exist_is_a_failed_tool():
+    chips = []
+    box = Toolbox(find_name=lambda *a: None)
+    result = await box.run(call("read_file", path="report_2031.txt"), view(chips=chips))
+    assert result.status == "missing" and chips[-1]["state"] == "failed"
+
+
+async def test_a_document_opened_as_a_file_is_answered_from_the_document(tmp_path):
+    """gpt-6-luna asks read_file for a PDF in front of him. It must not end in `unsupported`."""
+    pdf = tmp_path / "guide.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    asked = []
+
+    class Documents:
+        async def open(self, path):
+            return SimpleNamespace(ok=True, text="")
+
+        def query(self, question):
+            asked.append(question)
+            return [SimpleNamespace(parent=1, page=3, text="مدة الضمان ثمانية عشر شهرًا")], ""
+    box = Toolbox(documents=Documents(), find_file=lambda title, documents=False: pdf if documents else None)
+    box.heard("وش يقول المستند عن الضمان؟")
+    for args in ({}, {"path": str(pdf)}):
+        result = await box.run(call("read_file", **args), view())
+        assert result.status == "ok" and "[page 3]" in result.data
+    assert asked == ["وش يقول المستند عن الضمان؟"] * 2
+
+
+async def test_a_page_that_refuses_says_so_in_the_chip():
+    class Closed:
+        async def fetch_readable(self, url):
+            return SimpleNamespace(ok=False, text_ar="", content="", domain="python.org", status=403)
+    chips = []
+    box = Toolbox(fetcher=Closed())
+    box.heard("افتح python.org")
+    result = await box.run(call("open_page", url="https://python.org"), view(chips=chips))
+    assert result.text == "failed\nHTTP 403" and chips[-1] == {**chips[-1], "state": "failed", "detail": "python.org · HTTP 403"}
+
+
+async def test_a_text_file_asked_as_a_document_is_read_as_a_file(tmp_path):
+    file = tmp_path / "robot.py"
+    file.write_text("def main():\n    pass\n", encoding="utf-8")
+    box = Toolbox(documents=object(), find_file=lambda title, documents=False: file)
+    result = await box.run(call("ask_document", question="كم دالة؟"), view())
+    assert result.status == "ok" and "def main()" in result.data
+
+
+@pytest.mark.parametrize("title, line", [
+    ("C:\\Users\\x\\guide.pdf - Adobe Acrobat", 'FRONT FILE "guide.pdf": the picture shows only a part of it'),
+    ("● main.py - demo - Visual Studio Code", 'FRONT FILE "main.py": the picture shows only a part of it'),
+    ("Settings", None)])
+async def test_the_model_is_told_which_file_is_in_front(title, line):
+    from fakes import fake_eyes
+    text = (await fake_eyes(window=title).look()).elements_text()
+    assert (text.split("\n")[0] == line) if line else ("FRONT FILE" not in text)
+    assert "SCREEN ELEMENTS" in text

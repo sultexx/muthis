@@ -55,8 +55,8 @@ TOOLS: list[dict] = [
     _tool("run_code", "Run code in a sandbox without internet. `files` names files you read; empty `code` runs the first.",
           ("language", "code"), language={"type": "string", "enum": ["python", "bash"]}, code=_TEXT,
           files={"type": "array", "items": _TEXT}),
-    _tool("read_file", "Read a text file. No path means the file open in front of him.", (), path=_TEXT),
-    _tool("ask_document", "Find the passages that answer a question in the document open in front of him.", ("question",),
+    _tool("read_file", "Read a whole text file; the screen shows only a part of it. No path means the one open in front of him.", (), path=_TEXT),
+    _tool("ask_document", "Search the whole document (PDF, Word) open in front of him; the screen shows only one page of it.", ("question",),
           question=_TEXT),
     _tool("look", "Take a fresh screenshot, when the screen changed during a longer answer."),
 ]

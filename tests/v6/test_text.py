@@ -97,3 +97,15 @@ def test_memory_keeps_eight_turns_and_marks_a_cut_one():
         memory.add(f"سؤال {n}", f"جواب {n}", cut=n == 9)
     messages = memory.messages()
     assert len(messages) == 16 and messages[0] == ("user", "سؤال 2") and messages[-1] == ("assistant", "جواب 9 [cut]")
+
+
+@pytest.mark.parametrize("written, spoken", [
+    ("آخر إصدار هو **Debian 13 «Trixie»**، ونواته `6.18`.", "آخر إصدار هو Debian 13 «Trixie»، ونواته 6.18."),
+    ("## العنوان", "العنوان"), ("- أول شي", "أول شي"),
+    ("شوف [صفحة بايثون](https://python.org/x) الحين.", "شوف صفحة بايثون الحين."),
+    ("الرابط https://python.org/a?b=1 موجود.", "الرابط موجود."),
+    ("الناتج 6 * 7 يساوي 42.", "الناتج 6 * 7 يساوي 42."), ("ملف snake_case.py تمام.", "ملف snake_case.py تمام.")])
+def test_written_markup_never_reaches_the_voice(written, spoken):
+    cutter = ClauseCutter()
+    pieces = [piece for c in written for piece in cutter.feed(c)] + cutter.finish()
+    assert " ".join(pieces) == spoken

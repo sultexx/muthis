@@ -11,6 +11,17 @@ _FIRST_MIN = 8        # letters; a shorter opening waits for its next word
 _LONG = 120           # a sentence longer than this may also be cut at a comma
 
 
+_LINK = re.compile(r"!?\[([^\]]+)\]\((?:https?://|www\.)[^)\s]*\)")
+_ADDRESS = re.compile(r"\s*\(?https?://[^\s)]+\)?")
+_MARKUP = re.compile(r"\*{1,3}(?=\S)|(?<=\S)\*{1,3}|`+|^\s*(?:#{1,6}|[-*•])\s+", re.M)
+
+
+def bare(text: str) -> str:
+    """The words without written markup: stars, backticks, headings, list signs and link addresses.
+    A star between two spaces is a multiplication and stays."""
+    return re.sub(r"\s+", " ", _MARKUP.sub("", _ADDRESS.sub("", _LINK.sub(r"\1", text)))).strip()
+
+
 class ClauseCutter:
     """`feed` returns complete pieces. A dot or comma inside a number or a name never cuts."""
 
@@ -30,8 +41,9 @@ class ClauseCutter:
             if cut is None:
                 return out
             piece, self._text = self._text[:cut].strip(), self._text[cut:].lstrip(_END)
-            if piece:
-                out.append(re.sub(r"\s+", " ", piece))
+            piece = bare(piece)
+            if re.search(r"\w", piece):
+                out.append(piece)
                 self._first = False
 
     def sentence_over(self) -> list[str]:
@@ -39,7 +51,7 @@ class ClauseCutter:
         return self.finish() if self._text.rstrip().endswith(tuple(_END)) else []
 
     def finish(self) -> list[str]:
-        piece, self._text = re.sub(r"\s+", " ", self._text).strip(), ""
+        piece, self._text = bare(self._text), ""
         if not re.search(r"\w", piece):
             return []
         self._first = False
@@ -65,4 +77,4 @@ class ClauseCutter:
         return None
 
 
-__all__ = ["ClauseCutter"]
+__all__ = ["ClauseCutter", "bare"]

@@ -1,6 +1,9 @@
 """The six tools. A result is one status word plus data; it never tells the model how to talk.
 
-Status words: ok, empty, missing, refused, failed, timeout, too_big, unsupported.
+Status words: ok, empty, missing, refused, failed, timeout, too_big, unsupported. Two more say that code did
+run: `error` (it ended with an error) and `stopped` (it reached its time limit).
+
+The `tool` message has another question to answer: did the tool do its work? `failed` means that nothing ran.
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ PAGE_CHARS = 9000
 PASSAGES = 4
 PASSAGE_CHARS = 1600
 OUTPUT_CHARS = 4000
+DID_RUN = ("ok", "empty", "error", "stopped")
+PAGED = (".pdf", ".docx")          # read by the document service; anything else is a text file
 LIMIT_S = 45.0                     # for one tool; most have a shorter limit of their own
 _DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)
 _HEADER = re.compile(r"^محتوى الملف .+ \(الأسطر (\d+)-(\d+) من (\d+)\):\n")
@@ -50,6 +55,7 @@ class Session:
     """What lives as long as the app: links that may be opened and files that were read."""
     links: set[str] = field(default_factory=set)
     said: str = ""
+    asked: str = ""                    # his words in the live turn
     files: dict[str, Path] = field(default_factory=dict)
     last_file: Optional[Path] = None
     last_document: Optional[Path] = None
@@ -81,6 +87,7 @@ class Toolbox:
 
     def heard(self, words: str) -> None:
         """A link he says himself may be opened."""
+        self.session.asked = words
         self.session.said = (self.session.said + " " + words.lower())[-4000:]
 
     async def run(self, call: ToolCall, view: TurnView) -> ToolResult:
@@ -114,7 +121,7 @@ class Toolbox:
             logger.warning("[tools] %s broke (%s)", call.name, type(error).__name__)
             result, seen = ToolResult("failed", type(error).__name__), ""
         took = int((time.monotonic() - started) * 1000)
-        good = result.status in ("ok", "empty")
+        good = result.status in DID_RUN
         report("finished" if good else "failed", seen or ("" if good else result.status), took)
         logger.info("[tools] %s %s in %d ms", call.name, result.status, took)
         return result
@@ -151,7 +158,8 @@ class Toolbox:
             return ToolResult("refused", "not in the search results and not a link he gave"), ""
         page = await self._fetcher.fetch_readable(url)
         if not page.ok:
-            return ToolResult(_page_status(page), f"HTTP {page.status}" if page.status else ""), page.domain
+            code = f"HTTP {page.status}" if page.status else ""
+            return ToolResult(_page_status(page), code), " · ".join(p for p in (page.domain, code) if p)
         text = page.content.replace(net_extract.EXTRACT_TRUNCATED_AR, "").strip()
         cut = len(text) > PAGE_CHARS
         return ToolResult("ok", f"{page.domain}\n{text[:PAGE_CHARS]}{' (cut here)' if cut else ''}"), page.domain
@@ -172,8 +180,13 @@ class Toolbox:
 
     async def _read_file(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
         path = await self._open_name(str(args.get("path") or ""), view)
+        if path is None and not args.get("path"):
+            path = await self._open_name("", view, documents=True)
         if path is None:
-            return ToolResult("missing", f"front window: {view.title()}"), ""
+            wanted = args.get("path")
+            return ToolResult("missing", f"file: {wanted}" if wanted else f"front window: {view.title()}"), ""
+        if path.suffix.lower() in PAGED and self._documents is not None:
+            return await self._from_document(path, self.session.asked)
         text = await self._reader.read({"path": str(path)})
         head = _HEADER.match(text)
         if not head:
@@ -187,15 +200,21 @@ class Toolbox:
         path = await self._open_name("", view, documents=True)
         if path is None:
             return ToolResult("missing", f"front window: {view.title()}"), ""
+        if path.suffix.lower() not in PAGED:
+            return await self._read_file({"path": str(path)}, view)
         if self._documents is None:
             return ToolResult("unsupported", path.name), path.name
+        return await self._from_document(path, str(args.get("question") or "") or self.session.asked)
+
+    async def _from_document(self, path: Path, question: str) -> tuple[ToolResult, str]:
+        """A short document whole, a long one as the passages that answer the question."""
         opened = await self._documents.open(path)
         if not opened.ok:
             return ToolResult("failed", path.name), path.name
         self.session.last_document = path
         if opened.text:
             return ToolResult("ok", f"{path.name}\n{opened.text}"), path.name
-        passages, _ = await asyncio.to_thread(self._documents.query, str(args.get("question") or ""))
+        passages, _ = await asyncio.to_thread(self._documents.query, question)
         chosen, parents = [], set()
         for passage in passages:
             if passage.parent not in parents and len(chosen) < PASSAGES:
@@ -233,8 +252,8 @@ class Toolbox:
             if stream.strip():
                 data += f"\n{label}:\n{stream.strip()[-OUTPUT_CHARS:]}"
         if outcome.timed_out:
-            return ToolResult("timeout", data), ""
-        return ToolResult("ok" if outcome.exit_code == 0 else "failed", data), f"exit {outcome.exit_code}"
+            return ToolResult("stopped", data), "stopped"
+        return ToolResult("ok" if outcome.exit_code == 0 else "error", data), f"exit {outcome.exit_code}"
 
     async def _in_sandbox(self, args: dict) -> Any:
         """When the turn is cut the container is killed, even if Docker is still creating it."""
