@@ -1,0 +1,3 @@
+const fs=require('fs');const src=fs.readFileSync(__dirname+'/run.js','utf8');
+const head=src.slice(0,src.indexOf(" await p.goto(base+'/'")).replace("const [,,out,vw='390',vh='760',dpr='1',steps='[]',hash='',claudeMock='']=process.argv;",`const out='',vw='900',vh='620',dpr='1',claudeMock='';`);
+eval(head+` await p.goto(base+'/test/glb.html');await p.waitForFunction('window.ready',null,{timeout:60000});console.log(JSON.stringify(await p.evaluate(()=>window.info)));for(const k of ['ink','line','real','xray']){await p.evaluate(k=>look(k),k);await p.waitForTimeout(200);await p.evaluate(k=>look(k),k);await p.screenshot({path:SHOTS+'/glb-'+k+'.png'})}await b.close();srv.close();});`);
