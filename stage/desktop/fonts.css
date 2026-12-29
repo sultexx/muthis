@@ -1,0 +1,19 @@
+@import url('/node_modules/@fontsource/readex-pro/arabic-500.css');
+@import url('/node_modules/@fontsource/readex-pro/latin-500.css');
+@import url('/node_modules/@fontsource/readex-pro/arabic-700.css');
+@import url('/node_modules/@fontsource/readex-pro/latin-700.css');
+@import url('/node_modules/@fontsource/playpen-sans-arabic/arabic-700.css');
+@import url('/node_modules/@fontsource/playpen-sans-arabic/latin-700.css');
+
+:root {
+  --ink: #12272b;
+  --coral: #f2380a;
+  --teal: #097e75;
+  --hand: "Playpen Sans Arabic", cursive;
+  font: 500 16px "Readex Pro", sans-serif;
+  color: var(--ink);
+  user-select: none;
+}
+* { box-sizing: border-box }
+body { margin: 0; overflow: hidden; background: transparent }
+[hidden] { display: none !important }

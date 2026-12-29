@@ -43,7 +43,7 @@ class Session {
     if (typeof raw !== 'string' || Buffer.byteLength(raw) > 65536) return;
     let m;
     try { m = JSON.parse(raw); } catch { return; }
-    if (m?.v !== 1 || !integer(m.turn) || !integer(m.seq) || m.seq <= this.seen) return;
+    if (m?.v !== 1 || typeof m.t !== 'string' || !integer(m.turn) || !integer(m.seq) || m.seq <= this.seen) return;
     // Sequence numbers are connection-wide. A late packet also consumes its number.
     const gap = m.seq !== this.seen + 1;
     this.seen = m.seq;

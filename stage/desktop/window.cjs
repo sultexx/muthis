@@ -1,0 +1,142 @@
+const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, protocol, screen, session } = require('electron');
+const { readFile } = require('node:fs/promises');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+
+const root = path.join(__dirname, '..');
+const origin = 'muthis://stage';
+const map = '{"imports":{"three":"/node_modules/three/build/three.module.min.js"}}';
+const hash = createHash('sha256').update(map).digest('base64');
+const policy = "default-src 'none'; script-src 'self' 'sha256-" + hash +
+  "'; style-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.html': 'text/html' };
+const allowed = [
+  /^\/tags\.css$/,
+  /^\/desktop\/(ink|choose|scene)\.(html|mjs|css)$/,
+  /^\/desktop\/(drop\.mjs|fonts\.css)$/,
+  /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc)|sketch|styles|talk|tags)\.js$/,
+  /^\/node_modules\/three\/build\/three\.(core|module)\.min\.js$/,
+  /^\/node_modules\/@fontsource\/(playpen-sans-arabic|readex-pro)\/((arabic|latin)-(500|700)\.css|files\/[\w-]+\.woff2)$/
+];
+const webPreferences = {
+  partition: 'muthis',
+  preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true,
+  nodeIntegration: false, webSecurity: true, devTools: false, spellcheck: false
+};
+protocol.registerSchemesAsPrivileged([{ scheme: 'muthis', privileges: { standard: true, secure: true } }]);
+
+function localOnly() {
+  const local = session.fromPartition(webPreferences.partition);
+  local.setPermissionRequestHandler((_wc, _name, respond) => respond(false));
+  local.setPermissionCheckHandler(() => false);
+  local.webRequest.onBeforeRequest(({ url }, respond) => respond({ cancel: !url.startsWith(origin + '/') }));
+  local.protocol.handle('muthis', async request => {
+    const { pathname } = new URL(request.url);
+    if (!allowed.some(re => re.test(pathname))) return new Response(null, { status: 403 });
+    const data = await readFile(path.join(root, pathname)).catch(() => null);
+    if (!data) return new Response(null, { status: 404 });
+    return new Response(data, { headers: { 'Content-Type': mime[path.extname(pathname)],
+      'Content-Security-Policy': policy, 'X-Content-Type-Options': 'nosniff' } });
+  });
+}
+
+function load(wc, page) {
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', event => event.preventDefault());
+  wc.on('will-attach-webview', event => event.preventDefault());
+  wc.on('render-process-gone', () => app.exit(1));
+  return wc.loadURL(origin + '/desktop/' + page + '.html');
+}
+
+function protect(win) {
+  win.setContentProtection(true);
+  win.setMenu?.(null);
+  win.setAlwaysOnTop(true, 'screen-saver');
+}
+
+const frameless = { show: false, frame: false, transparent: true, backgroundColor: '#00000000',
+  hasShadow: false, resizable: false, movable: false, skipTaskbar: true };
+
+function choose() {
+  const panel = new BrowserWindow({ ...frameless, width: 472, height: 524, webPreferences });
+  protect(panel);
+  return new Promise((resolve, reject) => {
+    const pick = (event, value) => {
+      if (event.senderFrame !== panel.webContents.mainFrame || !['pearl', 'nib', 'exit'].includes(value)) return;
+      resolve(value);
+      panel.close();
+    };
+    ipcMain.on('choose', pick);
+    panel.on('closed', () => {
+      ipcMain.off('choose', pick);
+      resolve('exit');
+    });
+    load(panel.webContents, 'choose').then(() => panel.show(), reject);
+  });
+}
+
+// Separate renderers keep a cold 3D build off the pen's event loop. Removing the view
+// also discards all of its in-flight GPU work, animations and late state replies.
+async function overlay(design, report) {
+  const display = () => screen.getPrimaryDisplay().bounds;
+  const win = new BaseWindow({ ...frameless, ...display(), focusable: false, fullscreenable: false });
+  protect(win);
+  win.setIgnoreMouseEvents(true);
+  const makeLayer = (page, index) => {
+    const view = new WebContentsView({ webPreferences });
+    view.setBackgroundColor('#00000000');
+    win.contentView.addChildView(view, index);
+    view.setBounds({ ...display(), x: 0, y: 0 });
+    const wc = view.webContents;
+    const ready = load(wc, page);
+    function send(m) {
+      ready.then(() => { if (!wc.isDestroyed()) wc.send('message', m); }, () => {
+        if (!wc.isDestroyed()) app.exit(1);
+      });
+    }
+    return { view, wc, ready, send };
+  };
+  let scene = null;
+  const pen = makeLayer('ink', 0);
+  const resize = () => {
+    win.setBounds(display());
+    for (const v of win.contentView.children) v.setBounds({ ...display(), x: 0, y: 0 });
+  };
+  screen.on('display-metrics-changed', resize);
+  screen.on('display-added', resize);
+  screen.on('display-removed', resize);
+  const state = (event, turn, fields) => {
+    if (scene && event.senderFrame === scene.wc.mainFrame && fields.scene === scene.name) report(turn, fields);
+  };
+  ipcMain.on('scene-state', state);
+  function closeScene() {
+    if (!scene) return;
+    const old = scene;
+    scene = null;
+    win.contentView.removeChildView(old.view);
+    old.wc.close();
+    report(null, null);
+  }
+  win.once('closed', () => {
+    for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.off(e, resize);
+    ipcMain.off('scene-state', state);
+    scene?.wc.close();
+    pen.wc.close();
+  });
+  await pen.ready;
+  pen.send({ t: 'design', design });
+  win.showInactive();
+  // Windows fits a newly created window to the work area. Include the taskbar too.
+  resize();
+  const draw = m => {
+    if (m.t === 'turn.cancel' || m.t === 'scene.close' || m.snapshot || m.t === 'scene.open') closeScene();
+    if (m.t === 'scene.open') {
+      scene = { ...makeLayer('scene', 0), name: m.scene };
+    }
+    if (m.t === 'turn.start' || m.t === 'scene.open' || m.t === 'undo' || m.t === 'redo' ||
+        (m.t === 'scene.set' && scene?.name === m.scene)) scene?.send(m);
+    if (!m.t.startsWith('scene.') && m.t !== 'undo' && m.t !== 'redo') pen.send(m);
+  };
+  return { win, pen, draw, get scene() { return scene; } };
+}
+module.exports = { localOnly, overlay, choose };

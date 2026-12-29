@@ -1,0 +1,22 @@
+@import url('fonts.css');
+canvas { position: fixed; top: 0; left: 0 }
+#marks { width: 100vw; height: 100vh }
+#pen { width: 110px; height: 110px }
+#caption, #chip {
+  position: fixed; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border-radius: 20px; box-shadow: 0 3px 16px #061c2440;
+}
+#caption {
+  max-width: 84vw; bottom: 8vh; left: 50%; transform: translateX(-50%);
+  color: white; background: #12272bf5; font-size: clamp(17px,1.4vw,23px);
+  padding: 10px 22px; line-height: 1.55; border: 1px solid #ffffff42;
+}
+#caption:empty { display: none }
+#chip {
+  right: 4vw; top: 5vh; background: #fffffff5; display: flex; align-items: center;
+  gap: 10px; max-width: 67vw; padding: 9px 15px; font-size: 14px;
+}
+#chip span { overflow: hidden; text-overflow: ellipsis; color: #3e5c60 }
+#chip i { background: var(--coral); width: 10px; height: 10px; border-radius: 50%; flex: none }
+#chip[data-state=finished] i { background: var(--teal) }
+#chip[data-state=failed] i { border-radius: 1px; transform: rotate(45deg) }
