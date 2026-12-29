@@ -2,6 +2,7 @@ import { Ink } from '../ink.js';
 import { clamp } from '../core.js';
 import { Drop, el } from '../study/drop.js';
 import { Motion, home, beside, contact, SPEED } from './motion.mjs';
+import { stage } from './preview.mjs';
 
 const ink = new Ink(document.querySelector('#marks'));
 const pen = document.querySelector('#pen'), caption = document.querySelector('#caption');
@@ -273,4 +274,4 @@ reset(false);
 reduce.addEventListener('change',e=>{ calm=e.matches; paint(); });
 addEventListener('resize', size);
 document.fonts.load('700 23px "Playpen Sans Arabic"', 'عربي ABC').then(size);
-window.stage.receive(receive);
+stage.receive(receive);

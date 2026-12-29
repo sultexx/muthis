@@ -1,0 +1,207 @@
+import { Drop, el } from '../study/drop.js';
+import { Player, timeline } from './playback.mjs';
+const $ = id => document.getElementById(id);
+const catalog = {
+  states: ['الحالات','حركة مطحس',{idle:'هادي',listening:'يسمع',thinking:'يفكّر',speaking:'يتكلّم',pointing:'يأشّر',cut:'قاطعته بـ F9'}],
+  tools: ['الأدوات','أمثلة محاكية',{search:'يبحث',open_page:'يفتح صفحة',run_code:'يشغّل كود',read_file:'يقرأ ملف',ask_document:'يسأل مستند',look:'يشوف الشاشة',build:'يبني مجسم',pair:'أداتان معًا',failed:'تعذّر التشغيل',unknown:'أداة جديدة'}],
+  marks: ['العلامات','رسم بالريشة',{circle:'دائرة',underline:'خط تحت الكلمة',arrow:'سهم',point:'نقطة'}],
+  scenes: ['المشاهد','المجسّمات',{engine:'محرك',gears:'ترسان',circuit:'دائرة كهربائية',rc:'شحن المكثّف',cpu:'معالج'}],
+  turns: ['الأدوار','تسجيلات تجريبية',{course:'موعد التسليم',editor:'المحرر',route:'خريطة المعرض',interrupt:'مقاطعة الشرح',engine:'شرح المحرك'}]
+};
+const styles = {ink:'حبر',plan:'مخطط',real:'واقعي',xray:'أشعة'};
+const tools = {
+  search:['Tavily','docs.python.org'], open_page:['docs.python.org','docs.python.org'],
+  run_code:['Docker','Docker · exit 0'], read_file:['circle.py','circle.py · 9 أسطر'],
+  ask_document:['lab.pdf','lab.pdf · صفحة 3'], look:['','لقطة جديدة للشاشة'],
+  build:['محرك','محرك'], unknown:['','']
+};
+const icons = {cut:'listening',search:'search',open_page:'search',run_code:'run',read_file:'read',ask_document:'read',
+  look:'look',build:'build',failed:'trouble',pair:'search',unknown:'idle'};
+let group='states', pick='pointing', style='ink', recordings, scene, queue, last;
+const surface = $('surface'), desk = $('desk');
+function icon(node, name) {
+  const svg = node.id==='logo' ? node : el('svg',{viewBox:'-62 -62 124 124'},node);
+  const drop = new Drop(svg).set(icons[name]||name);
+  drop.jump();
+  for (let i=0;i<23;i++) drop.step(.033);
+}
+icon($('logo'),'speaking');
+function buttons(id, items, active, select) {
+  const parent = $(id);
+  parent.replaceChildren();
+  for (const [i,[key,text]] of Object.entries(items).entries()) {
+    const btn = document.createElement('button');
+    btn.dataset.key = key;
+    btn.setAttribute('aria-pressed',active===key);
+    if (id==='items') {
+      if (['states','tools'].includes(group)) icon(btn,key);
+      else {
+        const n = document.createElement('b');
+        n.textContent = String(i+1).padStart(2,'0');
+        btn.append(n);
+      }
+    }
+    btn.append(text);
+    btn.onclick=()=>select(key);
+    parent.append(btn);
+  }
+}
+function menu() {
+  buttons('tabs',Object.fromEntries(Object.entries(catalog).map(([k,v])=>[k,v[0]])),group,key=>{
+    group=key; pick=Object.keys(catalog[group][2])[0]; menu(); start();
+  });
+  $('section').textContent=catalog[group][1];
+  buttons('items',catalog[group][2],pick,key=>{pick=key; select(); start();});
+  $('styles').hidden=group!=='scenes';
+  buttons('styles',styles,style,key=>{
+    style=key; select();
+    if (scene) {
+      player.playing=true;
+      send({t:'scene.set',scene:pick,set:{style}});
+    } else start();
+  });
+}
+function select() {
+  for (const id of ['items','styles']) for (const b of $(id).children)
+    b.setAttribute('aria-pressed',b.dataset.key===(id==='items'?pick:style));
+}
+function close() { scene?.remove(); scene=null; queue=[]; }
+const ink = m => surface.contentWindow.previewMessage(m);
+window.previewReport = (_turn, fields) => {
+  if (scene) { scene.dataset.name=fields.scene; scene.dataset.style=fields.state.style; }
+};
+window.previewAction = type => { if (type==='close') close(); };
+function send(m) {
+  if (m.t==='scene.close' || m.t==='turn.cancel') close();
+  if (m.t==='scene.open') {
+    close();
+    const frame = scene = document.createElement('iframe');
+    frame.id='model';
+    frame.title=catalog.scenes[2][m.scene];
+    frame.onload=()=>{
+      if (scene!==frame) return;
+      for (const op of queue.splice(0)) frame.contentWindow.previewMessage(op);
+      tick(0);
+    };
+    frame.src='scene.html';
+    desk.insertBefore(frame,surface);
+  }
+  if (/^scene\.|^undo$|^redo$/.test(m.t)) {
+    if (scene?.contentWindow?.previewMessage) scene.contentWindow.previewMessage(m);
+    else if (scene) queue.push(m);
+  } else {
+    if (m.t==='mark') {
+      const box=m.box.map((p,i)=>p*devicePixelRatio*(i%2?desk.clientHeight/1080:desk.clientWidth/1920));
+      m={...m,box};
+    }
+    ink(m);
+  }
+}
+function tick(dt) {
+  for (const frame of [surface,scene]) frame?.contentWindow?.previewClock?.tick(dt);
+}
+const player = new Player(send,tick);
+function box(id) {
+  const r=$(id).getBoundingClientRect(), b=desk.getBoundingClientRect();
+  return [(r.left-b.left)*1920/b.width,(r.top-b.top)*1080/b.height,
+    (r.right-b.left)*1920/b.width,(r.bottom-b.top)*1080/b.height];
+}
+function sample(rows) {
+  const host=$('sample');
+  host.replaceChildren();
+  const h=document.createElement('h3'); h.textContent=catalog.turns[2][pick]; host.append(h);
+  const labels={course:['موعد التسليم','الساعة ١٢ مساءً'],editor:['Run','F5'],route:['المدخل','التسجيل'],interrupt:['نوع الملف']};
+  for (const m of rows.filter(m=>m.t==='mark')) {
+    const [x,y,r,b]=m.box, label=document.createElement('span');
+    label.textContent=labels[pick][m.id-1];
+    Object.assign(label.style,{left:(x/19.2-5)/.9+'%',top:(y/10.8-5)/.9+'%',width:(r-x)/17.28+'%',height:(b-y)/9.72+'%'});
+    if (r-x<30) label.style.transform='translateY(-20px)';
+    host.append(label);
+  }
+}
+function start() {
+  close();
+  const turn=group==='turns';
+  $('editor').hidden=turn || group==='scenes';
+  $('sample').hidden=!turn || pick==='engine';
+  ink({t:'turn.start'});
+  if (turn) {
+    const rows=recordings[Object.keys(catalog.turns[2]).indexOf(pick)];
+    sample(rows);
+    player.load(timeline(rows));
+  } else {
+    const rows=[], add=(at,t,m={})=>rows.push({at,m:{t,...m}});
+    const mark=(kind,at=0)=>add(at,'mark',{id:1,kind,box:box('typo')});
+    if (group==='scenes') add(0,'scene.open',{scene:pick,set:{style}});
+    if (group==='marks') mark(pick);
+    if (group==='states') {
+      if (pick==='pointing' || pick==='cut') mark('circle');
+      else add(0,'state',{value:pick});
+      if (pick==='cut') { add(625,'turn.cancel'); add(640,'turn.start'); add(650,'state',{value:'listening'}); }
+      if (pick==='speaking') add(0,'say',{id:0,text:'المشكلة في السطر السابع، اسم الأمر مكتوب غلط.',dur_ms:4500});
+    }
+    if (group==='tools') {
+      const names=pick==='pair'?['search','run_code']:[pick==='failed'?'run_code':pick];
+      names.forEach((name,id)=>{
+        const [start,end]=tools[name];
+        add(0,'tool',{name,id,state:'started',detail:start});
+        add(2200+id*600,'tool',{name,id,state:pick==='failed'?'failed':'finished',detail:pick==='failed'?'failed':end,ms:2200+id*600});
+      });
+    }
+    player.load(rows.sort((a,b)=>a.at-b.at),null);
+    player.end=Infinity;
+  }
+  last=performance.now(); status();
+}
+function status() {
+  const playing=player.playing;
+  $('playIcon').setAttribute('d',playing?'M5 4h5v16H5zM14 4h5v16h-5z':'M6 3l15 9-15 9Z');
+  $('play').querySelector('span').textContent=playing?'إيقاف مؤقت':'تشغيل';
+  $('step').disabled=group!=='turns';
+  $('step').hidden=group!=='turns';
+  $('rail').style.visibility=group==='turns'?'visible':'hidden';
+}
+function frame(now) {
+  if (player.playing) {
+    player.advance(Math.min(75,Math.max(0,now-last)));
+    if (!player.playing) status();
+  }
+  if (group==='turns') {
+    $('rail').firstElementChild.value=player.time/player.end;
+    $('rail').lastElementChild.textContent=(player.time/1000).toFixed(1)+' / '+(player.end/1000).toFixed(1);
+  }
+  last=now;
+  requestAnimationFrame(frame);
+}
+$('play').onclick=()=>{
+  if (player.time===player.end) start();
+  else player.playing=!player.playing;
+  status();
+};
+$('step').onclick=()=>{player.advance(0,true);status();};
+$('repeat').onclick=start;
+$('slow').onclick=()=>{
+  player.rate=player.rate===1?.5:1;
+  $('slow').setAttribute('aria-pressed',player.rate<1);
+};
+$('theme').onclick=()=>{
+  const dark=desk.classList.toggle('dark');
+  $('theme').setAttribute('aria-pressed',dark);
+  $('theme').querySelector('span').textContent=dark?'شاشة فاتحة':'شاشة غامقة';
+};
+desk.addEventListener('pointermove',e=>{
+  const r=desk.getBoundingClientRect();
+  surface.contentWindow.previewMessage?.({t:'cursor',x:e.clientX-r.left,y:e.clientY-r.top});
+});
+desk.addEventListener('pointerleave',()=>surface.contentWindow.previewMessage?.({t:'cursor',x:-500,y:-500}));
+addEventListener('keydown',e=>{
+  if (e.key==='F9' && !e.repeat) { player.playing=true; player.end=Infinity; player.rows=[]; send({t:'turn.cancel'}); status(); }
+});
+window.stage.receive(async m=>{
+  if (m.t!=='recordings') return;
+  recordings=m.turns;
+  menu();
+  await document.fonts.ready;
+  surface.onload=()=>{start();requestAnimationFrame(frame);};
+  surface.src='ink.html';
+});

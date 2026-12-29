@@ -1,0 +1,25 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { Clock, Player, timeline } = require('../desktop/playback.mjs');
+test('single step, pause, half speed and repeat keep the caption clock in sync',()=>{
+  const clock = new Clock(), log=[];
+  const player = new Player(m=>log.push([m.t,clock.now()]),dt=>clock.tick(dt));
+  const rows=timeline([{t:'turn.start'},{t:'state',value:'thinking'},{t:'state',value:'speaking'},{t:'say',at_ms:0}]);
+  player.load(rows);
+  player.rate=.5;
+  player.advance(400);
+  assert.equal(clock.now(),200);
+  player.advance(0,true);
+  assert.equal(player.playing,false);
+  assert.deepEqual(log.at(-1),['state',850]);
+  player.advance(0,true);
+  assert.deepEqual(log.at(-1),['say',850]);
+  player.load(rows);
+  assert.equal(player.time,0);
+  let fired=false;
+  clock.later(()=>fired=true,90);
+  player.advance(100);
+  assert.equal(fired,false);
+  player.advance(100);
+  assert.ok(fired);
+});

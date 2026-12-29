@@ -8,12 +8,12 @@ const origin = 'muthis://stage';
 const map = '{"imports":{"three":"/node_modules/three/build/three.module.min.js"}}';
 const hash = createHash('sha256').update(map).digest('base64');
 const policy = "default-src 'none'; script-src 'self' 'sha256-" + hash +
-  "'; style-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "'; style-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'self'";
 const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.html': 'text/html' };
 const allowed = [
   /^\/tags\.css$/,
-  /^\/desktop\/(ink|scene)\.(html|mjs|css)$/,
-  /^\/desktop\/(motion\.mjs|fonts\.css)$/,
+  /^\/desktop\/(ink|scene|studio)\.(html|mjs|css)$/,
+  /^\/desktop\/((motion|playback|preview)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc)|sketch|styles|talk|tags)\.js$/,
   /^\/node_modules\/three\/build\/three\.(core|module)\.min\.js$/,
@@ -130,4 +130,19 @@ async function overlay(report) {
   };
   return { win, pen, draw, get scene() { return scene; } };
 }
-module.exports = { localOnly, overlay };
+async function studio() {
+  const win = new BrowserWindow({ width: 1260, height: 780, minWidth: 820, minHeight: 570,
+    show: false, backgroundColor: '#0d2226', webPreferences });
+  win.setMenu(null);
+  win.setContentProtection(true);
+  const examples = ['01-course','02-editor','03-route','04-interrupt','05-engine'];
+  const turns = await Promise.all(examples.map(async name => {
+    const raw = await readFile(path.join(root, '../examples/v6_messages', name+'.jsonl'),'utf8');
+    return raw.trim().split(/\r?\n/).map(line => JSON.parse(line));
+  }));
+  await load(win.webContents, 'studio');
+  win.webContents.send('message', { t:'recordings', turns });
+  win.show();
+  return win;
+}
+module.exports = { localOnly, overlay, studio };

@@ -7,6 +7,7 @@ import { Circuit } from '../scene-circuit.js';
 import { Cpu } from '../scene-cpu.js';
 import { Rc } from '../scene-rc.js';
 import { attachTags } from '../tags.js';
+import { stage } from './preview.mjs';
 
 const models = { engine: Engine, gears: Gears, circuit: Circuit, rc: Rc, cpu: Cpu };
 const $ = id => document.getElementById(id);
@@ -70,7 +71,7 @@ function receive(m) {
   }
   const { look, ...state } = store.s; // v1 only accepts flat fields
   const facts = scene.describe?.().facts || '';
-  window.stage.report(m.turn, {
+  stage.report(m.turn, {
     scene: scene.name, state, keys: Object.keys(store.schema).filter(k => k !== 'look'),
     facts: facts.match(/.{1,150}/gu)?.slice(0, 20) || [], selected: state.sel ?? null, dropped
   });
@@ -78,4 +79,4 @@ function receive(m) {
 
 fit();
 addEventListener('resize', fit);
-window.stage.receive(receive);
+stage.receive(receive);

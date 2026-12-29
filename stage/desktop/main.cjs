@@ -1,11 +1,18 @@
 const { app } = require('electron');
 const { Session, endpoint } = require('./session.cjs');
-const { localOnly, overlay } = require('./window.cjs');
+const { localOnly, overlay, studio } = require('./window.cjs');
 const url = process.env.MUTHIS_STAGE_URL;
 delete process.env.MUTHIS_STAGE_URL;
 
 app.on('window-all-closed', () => {});
 async function run() {
+  if (process.argv.includes('--studio')) {
+    await app.whenReady();
+    localOnly();
+    const win = await studio();
+    win.once('closed', () => app.quit());
+    return;
+  }
   if (!endpoint(url)) throw new Error();
   await app.whenReady();
   localOnly();

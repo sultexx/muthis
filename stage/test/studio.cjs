@@ -1,0 +1,57 @@
+const { app } = require('electron');
+const { studio, localOnly } = require('../desktop/window.cjs');
+const { setTimeout: wait } = require('node:timers/promises');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const errors = [];
+app.on('web-contents-created',(_,wc)=>wc.on('console-message',e=>{
+  if (e.level==='error') { errors.push(e.message); console.error(e.message,e.sourceId,e.lineNumber); }
+}));
+async function test() {
+  await app.whenReady(); localOnly();
+  const win = await studio(), wc = win.webContents;
+  const read = js=>wc.executeJavaScript(js);
+  const click = selector=>read('document.querySelector('+JSON.stringify(selector)+').click()');
+  const choose = (list,key)=>click('#'+list+' [data-key="'+key+'"]');
+  async function shot(name) {
+    if (!process.argv.includes('--shots')) return;
+    fs.mkdirSync(path.join(__dirname,'out'),{recursive:true});
+    fs.writeFileSync(path.join(__dirname,'out','studio-'+name+'.png'),(await wc.capturePage()).toPNG());
+  }
+  const until = async js=>{
+    for (let i=0;i<120;i++) { if (await read(js)) return; await wait(70); }
+    assert.fail(js);
+  };
+  const surface='document.getElementById("surface").contentWindow';
+  await until(surface+'.previewClock?.time>950');
+  await shot('start');
+  await click('#theme');
+  await choose('tabs','turns');
+  await wait(350);
+  await click('#play');
+  const time=await read(surface+'.previewClock.time');
+  await wait(140);
+  assert.equal(await read(surface+'.previewClock.time'),time);
+  await click('#step');
+  assert.ok(await read(surface+'.previewClock.time')>time);
+  await click('#slow'); await click('#repeat'); await click('#slow');
+  await wait(2900);
+  await shot('replay');
+  await choose('tabs','scenes');
+  for (const name of ['engine','gears','circuit','rc','cpu']) {
+    if (name!=='engine') await choose('items',name);
+    for (const style of ['ink','real','plan','xray']) {
+      await choose('styles',style);
+      await until('document.querySelector("#model")?.dataset.style==="'+style+'"');
+      await wait(process.argv.includes('--full')?2300:340);
+      if (name==='engine' || process.argv.includes('--full')) await shot(name+'-'+style);
+    }
+    console.log(name,'4 styles');
+  }
+  await choose('tabs','states');
+  assert.ok(!win.isDestroyed());
+  assert.deepEqual(errors,[]);
+  console.log('studio playback and scenes passed');
+}
+test().then(()=>app.exit(0),e=>{console.error(e);app.exit(1);});
