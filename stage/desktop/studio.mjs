@@ -71,9 +71,23 @@ const ink = m => surface.contentWindow.previewMessage(m);
 window.previewReport = (_turn, fields) => {
   if (scene) { scene.dataset.name=fields.scene; scene.dataset.style=fields.state.style; }
 };
-window.previewAction = type => { if (type==='close') close(); };
+window.previewAction = (type,b) => {
+  if (!scene) return;
+  if (type==='close') close();
+  if (type==='pin') scene.pinned=b;
+  if (type==='bounds') {
+    const w=Math.min(desk.clientWidth,Math.max(380,b.width)), h=Math.min(desk.clientHeight,Math.max(300,b.height));
+    Object.assign(scene.style,{left:Math.max(0,Math.min(desk.clientWidth-w,b.x))+'px',
+      top:Math.max(0,Math.min(desk.clientHeight-h,b.y))+'px',width:w+'px',height:h+'px'});
+  }
+  if (type==='origin' && !b.calm) {
+    const x=b.x-scene.offsetLeft-scene.offsetWidth/2,y=b.y-scene.offsetTop-scene.offsetHeight/2;
+    scene.animate([{transform:'translate('+x+'px,'+y+'px) scale(.06)',opacity:.1},{transform:'none',opacity:1}],
+      {duration:330,easing:'ease-out'});
+  }
+};
 function send(m) {
-  if (m.t==='scene.close' || m.t==='turn.cancel') close();
+  if (m.t==='turn.cancel' || (!scene?.pinned && (m.t==='scene.close' || (m.t==='state' && m.value==='idle')))) close();
   if (m.t==='scene.open') {
     close();
     const frame = scene = document.createElement('iframe');
@@ -82,6 +96,7 @@ function send(m) {
     frame.onload=()=>{
       if (scene!==frame) return;
       for (const op of queue.splice(0)) frame.contentWindow.previewMessage(op);
+      ink({t:'locate'});
       tick(0);
     };
     frame.src='scene.html';

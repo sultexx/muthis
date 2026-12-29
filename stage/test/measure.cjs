@@ -137,6 +137,7 @@ async function test() {
   const scene = display.scene;
   await scene.ready;
   const run = js => scene.wc.executeJavaScript(js);
+  for (let i=0; i<100 && !report; i++) await wait(100);
   await wait(2500);
   console.log('GL', await run("(()=>{const g=gl.getContext('webgl2');return [g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),gl.width,gl.height]})()"));
   assert.equal(report?.scene, 'engine');
@@ -174,6 +175,7 @@ async function test() {
     send('turn.start');
     send('scene.open', { scene: name, set: { style: 'ink' } });
     await display.scene.ready;
+    for (let i=0; i<100 && !report; i++) await wait(100);
     await wait(1600);
     assert.equal(report?.scene, name);
     await shot(display.scene.wc, name);

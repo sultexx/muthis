@@ -8,12 +8,26 @@ user = c.windll.user32
 user.SetThreadDpiAwarenessContext(c.c_void_p(-4))
 hwnd, panel, x, y, below = map(int, sys.argv[1:])
 affinity = w.DWORD()
-assert user.GetWindowDisplayAffinity(hwnd, c.byref(affinity)) and affinity.value == 0x11
+ok = user.GetWindowDisplayAffinity(hwnd, c.byref(affinity))
+assert ok and affinity.value == 0x11, (ok, affinity.value, user.GetWindowLongW(hwnd, -20))
 style = user.GetWindowLongW(hwnd, -20)
 assert bool(style & 0x20) != bool(panel), "unexpected WS_EX_TRANSPARENT"
 hit = user.WindowFromPoint(w.POINT(x, y))
 assert (user.GetAncestor(hit, 2) == hwnd) == bool(panel), "wrong native hit target"
 print("WDA_EXCLUDEFROMCAPTURE, mouse", "on panel" if panel else "passes through")
+if panel:
+    rect = w.RECT()
+    assert user.GetWindowRect(hwnd, c.byref(rect))
+    width, height = user.GetSystemMetrics(0), user.GetSystemMetrics(1)
+    samples = [(i, j) for i in range(0, width, 43) for j in range(0, height, 41)]
+    samples += [(rect.left-1, y), (rect.right, y), (x, rect.top-1), (x, rect.bottom)]
+    count = 0
+    for i, j in samples:
+        if rect.left <= i < rect.right and rect.top <= j < rect.bottom:
+            continue
+        assert user.GetAncestor(user.WindowFromPoint(w.POINT(i, j)), 2) != hwnd
+        count += 1
+    print(count, "outside points passed, including all four edges")
 if below:
     assert user.GetAncestor(hit, 2) == below
     rect = w.RECT()

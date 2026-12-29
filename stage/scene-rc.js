@@ -135,5 +135,11 @@ function buildScope() {
     enter(k) { const e = ease(k); stand.position.set(0, 0, (1 - e) * -7); stand.scale.setScalar(mix(0.7, 1, e)); bench.position.y = -0.3 - (1 - e) * 4; kit.position.y = (1 - e) * -4; stand.visible = k > 0.02; },
     step(t, f, tau) { if (!root.visible) return; const x = grid.ctx, w = 1024, h = 760, PX = v => 60 + v / TMAX * (w - 100), PY = v => h - 70 - v / 5.6 * (h - 120); x.globalCompositeOperation = 'source-over'; x.shadowBlur = 0; x.fillStyle = '#04161a'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(120,190,190,.22)'; x.lineWidth = 2; x.beginPath(); for (let i = 0; i <= 10; i++) { x.moveTo(PX(i / 2), PY(0)); x.lineTo(PX(i / 2), PY(5.4)); } for (let i = 0; i <= 5; i++) { x.moveTo(PX(0), PY(i)); x.lineTo(PX(5), PY(i)); } x.stroke(); x.fillStyle = 'rgba(200,230,228,.85)'; x.font = '500 30px "Readex Pro",sans-serif'; x.textAlign = 'center'; for (let i = 0; i <= 5; i++) x.fillText(i + (i === 5 ? ' s' : ''), PX(i), h - 26); x.textAlign = 'left';
       if (tau < TMAX) { x.setLineDash([12, 12]); x.strokeStyle = '#ffb300'; x.lineWidth = 3; x.beginPath(); x.moveTo(PX(tau), PY(0)); x.lineTo(PX(tau), PY(3.16)); x.lineTo(PX(0), PY(3.16)); x.stroke(); x.setLineDash([]); x.fillStyle = '#ffc640'; x.font = '700 40px "Readex Pro",sans-serif'; x.fillText('63%', PX(tau) + 16, PY(3.16) + 58); } const path = to => { x.beginPath(); for (let i = 0; i <= 160; i++) { const q = i / 160 * to, v = VS * (1 - Math.exp(-q / tau)); i ? x.lineTo(PX(q), PY(v)) : x.moveTo(PX(q), PY(v)); } }; x.strokeStyle = 'rgba(70,240,210,.22)'; x.lineWidth = 5; path(TMAX); x.stroke(); x.shadowColor = '#3affe0'; x.shadowBlur = 26; x.strokeStyle = '#7dffe9'; x.lineWidth = 7; const now = Math.min(t, TMAX); path(now); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(PX(now), PY(VS * (1 - Math.exp(-now / tau))), 11, 0, 7); x.fill(); x.shadowBlur = 0; x.fillStyle = '#7dffe9'; x.font = '700 44px "Readex Pro",sans-serif'; x.textAlign = 'right'; x.fillText((f * VS).toFixed(2) + ' V', w - 50, 66); grid.needsUpdate = true; aura.material.opacity = 0.85 * f; aura.scale.y = Math.max(0.02, 1.6 * f); aura.position.y = 0.2 + 0.8 * f; },
-  }; return o;
+  };
+  for (const [part,ar] of [[stand,'راسم الإشارة'],[kit,'اللوحة'],[can,'المكثّف'],[res,'المقاومة'],
+    [kR,'ضبط المقاومة'],[kC,'ضبط السعة'],[term,'طرف التوصيل'],[roll.root,'لفائف المكثّف']]) {
+    part.name=ar;
+    part.info={ar};
+  }
+  return o;
 }

@@ -6,6 +6,7 @@
     "start": "node desktop/start.cjs",
     "studio": "electron . --studio",
     "review": "electron test/studio.cjs",
+    "panel": "electron test/panel.cjs",
     "test": "node --test test/*.test.cjs",
     "measure": "electron test/measure.cjs"
   },

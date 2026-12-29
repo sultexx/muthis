@@ -106,7 +106,8 @@ export class Drop {
     const gaze = speed > 60 ? [6 * Math.cos(dir), 5 * Math.sin(dir)] : pose?.gaze || L.gaze || [0, 0];
     for (const [k, v] of [['ripple', (L.ripple || 0) * this.level], ['ink', L.ink || 0], ['pulse', L.pulse || 0], ['sx', L.sx || 1], ['sy', L.sy || 1],
       ['gx', gaze[0]], ['gy', gaze[1]]]) m[k] += (v - m[k]) * ease(9);
-    this.born += (1 - this.born) * ease(3.4);
+    this.born += (1 - this.born) * ease(pose ? 7 : 3.4);
+    if (this.born > .99) this.born = 1;
     const goal = POINTS[L.form], out = [];
     for (let i = 0; i < N; i++) {
       const p = this.pts[i], v = this.vel[i];

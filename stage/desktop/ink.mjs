@@ -264,7 +264,7 @@ function paint() {
   me.set(mark ? 'pointing' : tool?.shape ?? (marks.size?'pointing':mood));
   me.g.setAttribute('opacity',motion.alpha);
   me.step(dt,{ ...motion, pen:writing, gaze, calm });
-  if (!settled) activeUntil = now+400;
+  if (!settled) activeUntil = Math.max(activeUntil,now+160);
   if (fading || slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood)))
     frame = clock.raf(paint);
 }
@@ -329,6 +329,7 @@ function say(m) {
 
 
 function receive(m) {
+  if (m.t==='locate') { stage.action('origin',{x:motion.x,y:motion.y,calm}); return; }
   if (m.t==='cursor') {
     cursor = m;
     if (!asleep) paint();

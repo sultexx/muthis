@@ -58,8 +58,7 @@ function protect(win) {
 const frameless = { show: false, frame: false, transparent: true, backgroundColor: '#00000000',
   hasShadow: false, resizable: false, movable: false, skipTaskbar: true };
 
-// Separate renderers keep a cold 3D build off the pen's event loop. Removing the view
-// also discards all of its in-flight GPU work, animations and late state replies.
+// Only the panel has a native hit rectangle. The full-screen window never takes input.
 async function overlay(report) {
   const display = () => screen.getPrimaryDisplay().bounds;
   const win = new BaseWindow({ ...frameless, ...display(), focusable: false, fullscreenable: false });
@@ -88,22 +87,67 @@ async function overlay(report) {
   screen.on('display-metrics-changed', resize);
   screen.on('display-added', resize);
   screen.on('display-removed', resize);
+  function openPanel(name) {
+    const b=display(), width=Math.round(Math.min(b.width*.8,b.height*1.07)), height=Math.round(b.height*.74);
+    const bounds={x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round(b.height*.055),width,height};
+    const panel=new BrowserWindow({ ...frameless, ...bounds, webPreferences, movable:true, title:'مطحس' });
+    protect(panel);
+    const wc=panel.webContents, ready=load(wc,'scene');
+    const item={name,win:panel,wc,ready,bounds,pinned:false,
+      send(m) { ready.then(()=>{if (scene===item) wc.send('message',m);},()=>{if(scene===item) closeScene();}); }};
+    pen.send({t:'locate'});
+    panel.once('closed',()=>{ if (scene===item) closeScene(); });
+    return item;
+  }
+  function reveal(item) {
+    const p=item.origin, to=item.bounds, b=display(), start=performance.now();
+    item.opened=true;
+    const step=()=>{
+      if (scene!==item) return;
+      const u=Math.min(1,(performance.now()-start)/260), k=1-(1-u)**3;
+      if (u===1) { clearInterval(item.grow); item.grow=null; }
+      const mix=(a,z)=>Math.round(a+(z-a)*k);
+      item.win.setBounds({ x:mix(b.x+p.x-24,to.x), y:mix(b.y+p.y-24,to.y),
+        width:mix(48,to.width), height:mix(48,to.height) });
+    };
+    if (p && !p.calm) { item.grow=setInterval(step,16); step(); }
+    item.win.showInactive();
+    win.moveTop();
+  }
   const state = (event, turn, fields) => {
-    if (scene && event.senderFrame === scene.wc.mainFrame && fields.scene === scene.name) report(turn, fields);
+    if (!scene || event.senderFrame!==scene.wc.mainFrame || fields.scene!==scene.name) return;
+    if (!scene.opened) reveal(scene);
+    report(turn,fields);
   };
   ipcMain.on('scene-state', state);
+  const action = (e,type,data) => {
+    if (!scene) return;
+    if (e.senderFrame===pen.wc.mainFrame && type==='origin') { scene.origin=data; return; }
+    if (e.senderFrame!==scene.wc.mainFrame) return;
+    if (type==='close') closeScene();
+    else if (type==='pin') scene.pinned=data===true;
+    else if (type==='bounds' && !scene.grow && [data?.x,data?.y,data?.width,data?.height].every(Number.isFinite)) {
+      const b=display();
+      const width=Math.round(Math.max(380,Math.min(data.width,b.width)));
+      const height=Math.round(Math.max(300,Math.min(data.height,b.height)));
+      scene.win.setBounds({width,height,x:Math.round(Math.max(b.x,Math.min(data.x,b.x+b.width-width))),
+        y:Math.round(Math.max(b.y,Math.min(data.y,b.y+b.height-height)))});
+    }
+  };
+  ipcMain.on('panel-action', action);
   function closeScene() {
     if (!scene) return;
     const old = scene;
     scene = null;
-    win.contentView.removeChildView(old.view);
-    old.wc.close();
+    clearInterval(old.grow);
+    if (!old.win.isDestroyed()) old.win.destroy();
     report(null, null);
   }
   win.once('closed', () => {
     for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.off(e, resize);
     ipcMain.off('scene-state', state);
-    scene?.wc.close();
+    ipcMain.off('panel-action', action);
+    closeScene();
     pen.wc.close();
   });
   await pen.ready;
@@ -120,9 +164,10 @@ async function overlay(report) {
   // Windows fits a newly created window to the work area. Include the taskbar too.
   resize();
   const draw = m => {
-    if (m.t === 'turn.cancel' || m.t === 'scene.close' || m.snapshot || m.t === 'scene.open') closeScene();
+    if (m.t === 'turn.cancel' || m.t === 'scene.close' || m.snapshot || m.t === 'scene.open' ||
+        (!scene?.pinned && ((m.t==='state' && m.value==='idle') || m.t==='turn.start'))) closeScene();
     if (m.t === 'scene.open') {
-      scene = { ...makeLayer('scene', 0), name: m.scene };
+      scene = openPanel(m.scene);
     }
     if (m.t === 'turn.start' || m.t === 'scene.open' || m.t === 'undo' || m.t === 'redo' ||
         (m.t === 'scene.set' && scene?.name === m.scene)) scene?.send(m);
