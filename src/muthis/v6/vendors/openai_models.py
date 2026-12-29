@@ -134,14 +134,18 @@ class OpenAITurn:
         """Returns the id to continue from, or "" when this did not work."""
         if previous is not None:
             await asyncio.wait({previous})
+        clock = asyncio.get_running_loop().time
+        started = clock()
         try:
             _, socket = await asyncio.shield(self._line)
             await socket.response.create(**self._brain.base(), input=[*self._items, _context(context)], generate=False)
             while True:
                 event = await asyncio.wait_for(socket.recv(), EVENT_LIMIT_S)
                 if event.type == "response.completed":
-                    # Bills nothing visible today: usage is empty for a preparation.
-                    self._meter.prepared(self._usage(event.response).cost_usd)
+                    usage = self._usage(event.response)
+                    self._meter.prepared(usage.cost_usd)
+                    logger.info("[openai] picture prepared in %d ms; tokens fresh %d cached %d written %d",
+                                (clock() - started) * 1000, usage.fresh, usage.cached, usage.written)
                     return event.response.id
                 if event.type in ("error", "response.failed", "response.incomplete"):
                     raise ModelFailed(event.type)
@@ -228,8 +232,13 @@ class OpenAITurn:
             limit = EVENT_LIMIT_S
 
     async def _read(self, events) -> AsyncIterator[Event]:
+        clock = asyncio.get_running_loop().time
+        started, created, first = clock(), 0.0, 0.0
         async for event in events:
             kind = event.type
+            created = created or clock() - started
+            if kind.endswith(".delta"):
+                first = first or clock() - started
             if kind == "response.output_text.delta":
                 self._meter.heard(event.delta)
                 yield TextDelta(event.delta)
@@ -246,7 +255,11 @@ class OpenAITurn:
                 self._last_id = event.response.id if self._live else ""
                 self._full += [_echo(item) for item in event.response.output]
                 self._meter.reported()
-                yield self._usage(event.response)
+                usage = self._usage(event.response)
+                logger.info("[openai] %s prepared=%s, first event %d ms, first output %d ms, all %d ms; tokens fresh %d "
+                            "cached %d written %d out %d", usage.served, self.prepared, created * 1000, first * 1000,
+                            (clock() - started) * 1000, usage.fresh, usage.cached, usage.written, usage.out)
+                yield usage
                 return
             elif kind in ("error", "response.failed"):
                 self._meter.reported()
