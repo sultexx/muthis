@@ -1,0 +1,11 @@
+{"v":1,"turn":2,"seq":1,"t":"turn.start"}
+{"v":1,"turn":2,"seq":2,"t":"state","value":"listening"}
+{"v":1,"turn":2,"seq":3,"t":"heard","text":"شغل الملف المفتوح قدامي، وقل لي وش صار؟"}
+{"v":1,"turn":2,"seq":4,"t":"state","value":"thinking"}
+{"v":1,"turn":2,"seq":5,"t":"tool","id":1,"name":"run_code","state":"started","detail":"Docker"}
+{"v":1,"turn":2,"seq":6,"t":"tool","id":1,"name":"run_code","state":"finished","detail":"Docker · exit 1","ms":4875}
+{"v":1,"turn":2,"seq":7,"t":"say","id":1,"text":"وقف بخطأ NameError:","at_ms":0,"dur_ms":1746}
+{"v":1,"turn":2,"seq":8,"t":"say","id":2,"text":"السطر الأخير كاتب pritn بدل print، لذلك ما طبع النتائج.","at_ms":1747,"dur_ms":5059}
+{"v":1,"turn":2,"seq":9,"t":"say","id":3,"text":"عدّلها لـprint وشغّله من جديد.","at_ms":6807,"dur_ms":2759}
+{"v":1,"turn":2,"seq":10,"t":"state","value":"speaking"}
+{"v":1,"turn":2,"seq":11,"t":"state","value":"idle"}

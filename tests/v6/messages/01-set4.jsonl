@@ -1,0 +1,9 @@
+{"v":1,"turn":1,"seq":1,"t":"turn.start"}
+{"v":1,"turn":1,"seq":2,"t":"state","value":"listening"}
+{"v":1,"turn":1,"seq":3,"t":"heard","text":"تطف الإشعارات كلها من وين؟"}
+{"v":1,"turn":1,"seq":4,"t":"state","value":"thinking"}
+{"v":1,"turn":1,"seq":5,"t":"mark","id":1,"kind":"point","box":[501,139,543,160],"note":"طفيها من هنا","say":1}
+{"v":1,"turn":1,"seq":6,"t":"say","id":1,"text":"هذا الخيار يوقف الإشعارات كلها،","at_ms":0,"dur_ms":2850}
+{"v":1,"turn":1,"seq":7,"t":"say","id":2,"text":"اضغطه.","at_ms":2851,"dur_ms":551}
+{"v":1,"turn":1,"seq":8,"t":"state","value":"speaking"}
+{"v":1,"turn":1,"seq":9,"t":"state","value":"idle"}

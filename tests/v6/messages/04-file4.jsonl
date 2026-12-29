@@ -1,0 +1,10 @@
+{"v":1,"turn":4,"seq":1,"t":"turn.start"}
+{"v":1,"turn":4,"seq":2,"t":"state","value":"listening"}
+{"v":1,"turn":4,"seq":3,"t":"heard","text":"اشر لي على آخر فاتورة نزلها."}
+{"v":1,"turn":4,"seq":4,"t":"state","value":"thinking"}
+{"v":1,"turn":4,"seq":5,"t":"mark","id":1,"kind":"circle","box":[324,258,1724,298],"note":"","say":1}
+{"v":1,"turn":4,"seq":6,"t":"mark","id":2,"kind":"circle","box":[324,258,1724,298],"note":"","say":2}
+{"v":1,"turn":4,"seq":7,"t":"say","id":1,"text":"آخر فاتورة ظاهرة عندك هي INV-2045.pdf.","at_ms":0,"dur_ms":3494}
+{"v":1,"turn":4,"seq":8,"t":"say","id":2,"text":"آخر فاتورة ظاهرة هي INV-2045.pdf.","at_ms":3495,"dur_ms":3035}
+{"v":1,"turn":4,"seq":9,"t":"state","value":"speaking"}
+{"v":1,"turn":4,"seq":10,"t":"state","value":"idle"}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .base import Brain, BrainTurn, Finished, Setting, TextDelta, ToolCall, ToolResult
 
-DEFAULT = "gpt-6.1-terra/none"
+DEFAULT = "gpt-6-luna/none"          # provisional winner of the race of 29 December 2026; no Claude row has run
 
 
 def settings() -> dict[str, Setting]:

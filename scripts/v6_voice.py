@@ -48,6 +48,7 @@ from PIL import Image  # noqa: E402
 import race_screens  # noqa: E402
 from muthis.v6 import app, vendors  # noqa: E402
 from muthis.v6.elements import Element, ElementReader, RawTree  # noqa: E402
+from muthis.v6 import contract  # noqa: E402
 from muthis.v6.memory import Memory  # noqa: E402
 from muthis.v6.player import Player  # noqa: E402
 from muthis.v6.screen import Eyes, thumb  # noqa: E402
@@ -75,6 +76,10 @@ KINDS = {
     "read": ("«اقرا الملف المفتوح كامل، وقل لي كم دالة فيه.»", "robot", ""),
     "document": ("«وش يقول المستند المفتوح عن مدة الضمان؟»", "guide", ""),
     "look": ("«خذ لقطة جديدة للشاشة الحين، وقل لي وش العنوان المكتوب فيها.»", "form2", ""),
+    # five generated screens for tests/v6/messages
+    "settings": ("«طفّ الإشعارات كلها من وين؟»", "set4", "row_all"),
+    "files": ("«أشّر لي على آخر فاتورة نزلت.»", "file4", "f4"),
+    "cutdash": ("«اشرح لي بالتفصيل كل شي ظاهر في هذه الصفحة، خذ وقتك.»", "dash2", ""),
     "nofile": ("«دوّر في جهازي على ملف اسمه خطة الرحلة، واقرا لي وش فيه.»", "form2", ""),
 }
 # The file in front of him, in the window title, for the kinds that work on a file.
@@ -323,7 +328,7 @@ class Drive:
             while turn.live and not turn.time.model_calls:
                 await asyncio.sleep(0.01)
             core.eyes = self.eyes.setdefault("after look", still_eyes(self.shots["set3"]))    # another window came up
-        if kind == "cut":
+        if kind.startswith("cut"):
             end = time.monotonic() + 25
             while turn.live and turn.voice.position_ms() < 1500 and time.monotonic() < end:
                 await asyncio.sleep(0.005)
@@ -350,6 +355,11 @@ class Drive:
         row["tool_messages"] = [f for n, t, f in self.messages if t == "tool" and n == turn.number]
         self.records.append(row)
         self._keep_sound(kind, index)
+        if self.args.messages:
+            out = Path(self.args.messages)
+            out.mkdir(parents=True, exist_ok=True)
+            lines = [contract.pack(t, n, seq, fields) for seq, (n, t, fields) in enumerate(self.messages, 1)]
+            (out / f"{index + 1:02}-{KINDS[kind][1]}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         print(f"{kind:9} {turn.time.line()}" + (f" | marks {hits}" if turn.marks or box else "")
               + (f" | F9 to silence {silence * 1000:.0f} ms" if silence is not None else ""))
         print(f"          he said: {turn.words}\n          answer:  {turn.reply}"
@@ -401,6 +411,7 @@ def main() -> int:
     parser.add_argument("kinds", nargs="+", choices=list(KINDS))
     parser.add_argument("--times", type=int, default=1)
     parser.add_argument("--model", default="")
+    parser.add_argument("--messages", default="", help="a folder: save what a stage would receive, one file for each turn")
     parser.add_argument("--keep-sound", action="store_true", help="save what the real voice said, beside the records")
     parser.add_argument("--voice", choices=("stand-in", "real"), default="stand-in")
     parser.add_argument("--screen", choices=("still", "live"), default="still")
