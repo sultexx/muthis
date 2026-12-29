@@ -1,20 +1,15 @@
 const { app } = require('electron');
 const { Session, endpoint } = require('./session.cjs');
-const { choose, localOnly, overlay } = require('./window.cjs');
+const { localOnly, overlay } = require('./window.cjs');
 const url = process.env.MUTHIS_STAGE_URL;
 delete process.env.MUTHIS_STAGE_URL;
 
-// Closing the comparison panel is followed by the click-through window.
 app.on('window-all-closed', () => {});
 async function run() {
   if (!endpoint(url)) throw new Error();
   await app.whenReady();
   localOnly();
-  const preferred = process.env.MUTHIS_DROP;
-  const design = ['pearl', 'nib'].includes(preferred) ? preferred
-    : process.argv.includes('--demo') ? await choose() : 'pearl';
-  if (design === 'exit') return app.quit();
-  const display = await overlay(design, (turn, fields) => {
+  const display = await overlay((turn, fields) => {
     if (!fields) link.scene = null;
     else if (turn === link.turn && !link.cancelled && !link.waiting) {
       link.scene = fields;

@@ -14,7 +14,8 @@ const integer = x => Number.isSafeInteger(x) && x >= 0;
 const object = x => x && typeof x === 'object' && !Array.isArray(x);
 const text = (s, n) => typeof s === 'string' && s.length <= 2 * n;
 const checks = {
-  state: m => ['idle', 'listening', 'thinking', 'speaking'].includes(m.value),
+  state: m => ['idle', 'listening', 'thinking', 'speaking'].includes(m.value)
+    && (m.level === undefined || (Number.isFinite(m.level) && m.level >= 0 && m.level <= 1)),
   heard: m => text(m.text, 2000),
   say: m => integer(m.id) && text(m.text, 1000) && integer(m.at_ms) && integer(m.dur_ms),
   tool: m => integer(m.id) && text(m.name, 40) && ['started', 'finished', 'failed'].includes(m.state)

@@ -12,8 +12,9 @@ const policy = "default-src 'none'; script-src 'self' 'sha256-" + hash +
 const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.html': 'text/html' };
 const allowed = [
   /^\/tags\.css$/,
-  /^\/desktop\/(ink|choose|scene)\.(html|mjs|css)$/,
-  /^\/desktop\/(drop\.mjs|fonts\.css)$/,
+  /^\/desktop\/(ink|scene)\.(html|mjs|css)$/,
+  /^\/desktop\/(motion\.mjs|fonts\.css)$/,
+  /^\/study\/drop\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc)|sketch|styles|talk|tags)\.js$/,
   /^\/node_modules\/three\/build\/three\.(core|module)\.min\.js$/,
   /^\/node_modules\/@fontsource\/(playpen-sans-arabic|readex-pro)\/((arabic|latin)-(500|700)\.css|files\/[\w-]+\.woff2)$/
@@ -57,27 +58,9 @@ function protect(win) {
 const frameless = { show: false, frame: false, transparent: true, backgroundColor: '#00000000',
   hasShadow: false, resizable: false, movable: false, skipTaskbar: true };
 
-function choose() {
-  const panel = new BrowserWindow({ ...frameless, width: 472, height: 524, webPreferences });
-  protect(panel);
-  return new Promise((resolve, reject) => {
-    const pick = (event, value) => {
-      if (event.senderFrame !== panel.webContents.mainFrame || !['pearl', 'nib', 'exit'].includes(value)) return;
-      resolve(value);
-      panel.close();
-    };
-    ipcMain.on('choose', pick);
-    panel.on('closed', () => {
-      ipcMain.off('choose', pick);
-      resolve('exit');
-    });
-    load(panel.webContents, 'choose').then(() => panel.show(), reject);
-  });
-}
-
 // Separate renderers keep a cold 3D build off the pen's event loop. Removing the view
 // also discards all of its in-flight GPU work, animations and late state replies.
-async function overlay(design, report) {
+async function overlay(report) {
   const display = () => screen.getPrimaryDisplay().bounds;
   const win = new BaseWindow({ ...frameless, ...display(), focusable: false, fullscreenable: false });
   protect(win);
@@ -124,7 +107,15 @@ async function overlay(design, report) {
     pen.wc.close();
   });
   await pen.ready;
-  pen.send({ t: 'design', design });
+  // The surface is click-through. Read the cursor in monitor-local DIPs without hooking input.
+  let previous;
+  const cursor = setInterval(() => {
+    const p = screen.getCursorScreenPoint(), b = display();
+    if (previous?.x === p.x - b.x && previous?.y === p.y - b.y) return;
+    previous = { x: p.x - b.x, y: p.y - b.y };
+    pen.send({ t: 'cursor', ...previous });
+  }, 40);
+  win.once('closed', () => clearInterval(cursor));
   win.showInactive();
   // Windows fits a newly created window to the work area. Include the taskbar too.
   resize();
@@ -139,4 +130,4 @@ async function overlay(design, report) {
   };
   return { win, pen, draw, get scene() { return scene; } };
 }
-module.exports = { localOnly, overlay, choose };
+module.exports = { localOnly, overlay };

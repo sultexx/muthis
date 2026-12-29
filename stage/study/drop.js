@@ -40,7 +40,7 @@ export class Drop {
     this.amount = {}; this.level = 0; this.lid = 1; this.born = 1; this.mix = { ripple: 0, ink: 0, pulse: 0, sx: 1, sy: 1, gx: 0, gy: 0 };
     const id = 'body' + ++serial;
     this.trail = el('g', { fill: '#f2380a' }, parent); this.wet = [];
-    this.g = el('g', {}, parent);
+    this.g = el('g', { 'data-body': '' }, parent);
     this.edge = el('path', { fill: 'none', stroke: '#0a1c1f', 'stroke-opacity': .22, 'stroke-width': 11, 'stroke-linejoin': 'round' }, this.g);
     this.rim = el('path', { fill: '#fff', stroke: '#fff', 'stroke-width': 7, 'stroke-linejoin': 'round' }, this.g);
     this.clip = el('path', {}, el('clipPath', { id }, this.g));
@@ -85,17 +85,22 @@ export class Drop {
   burst() { this.born = 0; }
   jump() { this.x = this.tx; this.y = this.ty; this.vx = this.vy = 0; this.turn = this.turnTo; this.pts = POINTS[LOOK[this.state].form].map(p => [...p]); }
 
-  step(dt) {
+  step(dt, pose) {
     dt = Math.min(dt, .034); this.t += dt;
     const L = LOOK[this.state], t = this.t, ease = k => 1 - Math.exp(-dt * k), m = this.mix;
     // Slide: a soft spring, a little too fast, so it overshoots like a drop on wet glass.
-    const stiff = this.pen ? 900 : 74, damp = this.pen ? 52 : 12.5;
-    this.vx += ((this.tx - this.x) * stiff - this.vx * damp) * dt; this.vy += ((this.ty - this.y) * stiff - this.vy * damp) * dt;
-    this.x += this.vx * dt; this.y += this.vy * dt;
-    this.turn += (this.turnTo - this.turn) * ease(this.pen ? 16 : 11);
+    if (pose) {
+      Object.assign(this, pose);
+    } else {
+      const stiff = this.pen ? 900 : 74, damp = this.pen ? 52 : 12.5;
+      this.vx += ((this.tx - this.x) * stiff - this.vx * damp) * dt; this.vy += ((this.ty - this.y) * stiff - this.vy * damp) * dt;
+      this.x += this.vx * dt; this.y += this.vy * dt;
+      this.turn += (this.turnTo - this.turn) * ease(this.pen ? 16 : 11);
+    }
     const speed = Math.hypot(this.vx, this.vy), pull = this.pen ? 0 : Math.min(.34, speed / 2600), dir = Math.atan2(this.vy, this.vx);
-    for (const [k, v] of [['ripple', L.ripple || 0], ['ink', L.ink || 0], ['pulse', L.pulse || 0], ['sx', L.sx || 1], ['sy', L.sy || 1],
-      ['gx', (L.gaze?.[0] || 0) + (speed > 60 ? 6 * Math.cos(dir) : 0)], ['gy', (L.gaze?.[1] || 0) + (speed > 60 ? 5 * Math.sin(dir) : 0)]]) m[k] += (v - m[k]) * ease(9);
+    const gaze = speed > 60 ? [6 * Math.cos(dir), 5 * Math.sin(dir)] : pose?.gaze || L.gaze || [0, 0];
+    for (const [k, v] of [['ripple', (L.ripple || 0) * this.level], ['ink', L.ink || 0], ['pulse', L.pulse || 0], ['sx', L.sx || 1], ['sy', L.sy || 1],
+      ['gx', gaze[0]], ['gy', gaze[1]]]) m[k] += (v - m[k]) * ease(9);
     this.born += (1 - this.born) * ease(3.4);
     const goal = POINTS[L.form], out = [];
     for (let i = 0; i < N; i++) {
@@ -106,6 +111,7 @@ export class Drop {
       const h = Math.hypot(p[0], p[1]) || 1;
       out.push([p[0] * (1 + w / h) * m.sx, p[1] * (1 + w / h) * m.sy]);
     }
+    if (pose?.pen) { out[0] = [0, -54]; this.born = 1; }
     const d = outline(out); for (const e of [this.edge, this.rim, this.clip]) e.setAttribute('d', d);
     const deg = 180 / Math.PI, s = this.scale * (.15 + .85 * this.born);
     this.g.setAttribute('transform', `translate(${this.x.toFixed(2)} ${this.y.toFixed(2)}) rotate(${(dir * deg).toFixed(1)}) scale(${(1 + pull).toFixed(3)} ${(1 - pull * .55).toFixed(3)}) rotate(${((this.turn - dir) * deg).toFixed(1)}) scale(${s.toFixed(3)})`);
@@ -125,7 +131,7 @@ export class Drop {
     const k = (t * .8) % 1.5; this.gear.setAttribute('d', 'M-36 -21 L0 0 L36 -21 M0 0 V42 M-36 -21 L0 -42 L36 -21 V21 L0 42 L-36 21Z'); this.gear.setAttribute('stroke-dasharray', '330'); this.gear.setAttribute('stroke-dashoffset', (330 * Math.max(0, 1 - k)).toFixed(0));
     for (const b of this.beads) { const q = this.born, r = 30 + 74 * Math.sin(Math.PI * Math.min(1, q)); b.e.setAttribute('cx', (Math.cos(b.a) * r).toFixed(1)); b.e.setAttribute('cy', (Math.sin(b.a) * r * .8).toFixed(1)); b.e.setAttribute('r', q < .985 ? (b.r * 2.1 * (1 - q)).toFixed(1) : 0); }
     // The wet trail: beads that stay behind and dry.
-    if (!this.pen && speed > 200) {
+    if (!this.pen && speed > 200 && !pose?.calm) {
       const steps = Math.ceil(speed * dt / (5 * this.scale));
       for (let i = 0; i < steps; i++) this.wet.push({ e: el('circle', { cx: (this.x - this.vx * dt * i / steps).toFixed(1), cy: (this.y - this.vy * dt * i / steps).toFixed(1) }, this.trail), life: 1 - dt * 3.4 * i / steps, r: this.scale * (3 + Math.min(16, speed / 95)) });
     }

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 const { app, BrowserWindow, screen } = require('electron');
-const { overlay, localOnly, choose } = require('../desktop/window.cjs');
+const { overlay, localOnly } = require('../desktop/window.cjs');
 const { Session } = require('../desktop/session.cjs');
 const short = process.argv.includes('--positions');
 const errors = [];
@@ -37,16 +37,6 @@ async function test() {
   const w = Math.round(size.width * d), h = Math.round(size.height * d);
   const scale = Number(process.argv.find(s => s.startsWith('--scale='))?.split('=')[1] || d);
   console.log('physical', w, h, 'native', d, 'renderer', scale);
-  if (!short) {
-    const selected = choose();
-    const panel = BrowserWindow.getAllWindows()[0];
-    await new Promise(ok => panel.once('show', ok));
-    await wait(400);
-    native(panel, true, Math.round(w / 2), Math.round(h / 2));
-    await shot(panel.webContents, 'choice');
-    await panel.webContents.executeJavaScript("document.querySelector('[data-design=nib]').click()");
-    assert.equal(await selected, 'nib');
-  }
   const x = Math.round(w * 0.68), y = Math.round(h * 0.76);
   // Under the test point only. Use a known colour to prove that GDI sees through the overlay.
   const below = new BrowserWindow({ show: false, x: Math.round(x/d)-40, y: Math.round(y/d)-40,
@@ -55,7 +45,7 @@ async function test() {
   below.setAlwaysOnTop(true, 'floating');
   below.showInactive();
   let report;
-  const display = await overlay('pearl', (_, fields) => { report = fields; });
+  const display = await overlay((_, fields) => { report = fields; });
   const { win, pen } = display, evaluate = js => pen.wc.executeJavaScript(js);
   pen.wc.setZoomFactor(scale/d);
   let seq = 0, turn = 0;
@@ -125,7 +115,7 @@ async function test() {
   send('mark', point);
   await wait(800);
   assert.equal(await painted(), false);
-  assert.ok(await evaluate("pen.hidden && chip.hidden && !caption.textContent"));
+  assert.ok(await evaluate("chip.hidden && !caption.textContent && pen.querySelector('[data-body]').previousElementSibling.childElementCount === 0"));
   await evaluate(`(() => {
     window.draws = 0;
     const clear = CanvasRenderingContext2D.prototype.clearRect;

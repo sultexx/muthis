@@ -1,23 +1,39 @@
 import { Ink } from '../ink.js';
-import { clamp, calm } from '../core.js';
-import { drop } from './drop.mjs';
+import { clamp } from '../core.js';
+import { Drop, el } from '../study/drop.js';
+import { Motion, home, beside, contact, SPEED } from './motion.mjs';
 
 const ink = new Ink(document.querySelector('#marks'));
 const pen = document.querySelector('#pen'), caption = document.querySelector('#caption');
 const chip = document.querySelector('#chip'), marks = new Map();
+const settings = { corner: 'bottom-right', size: .72, pace: 1 };
+const reduce = matchMedia('(prefers-reduced-motion:reduce)');
+const clock = window.previewClock || { now: () => performance.now(), raf: f => requestAnimationFrame(f),
+  cancel: id => cancelAnimationFrame(id), later: (f,ms) => setTimeout(f,ms), clear: id => clearTimeout(id) };
+const mask = el('mask', {id:'clear',maskUnits:'userSpaceOnUse',x:0,y:0,width:'100%',height:'100%'}, pen);
+el('rect', {width:'100%',height:'100%',fill:'white'},mask);
+const holes = el('g', {fill:'black'}, mask);
+const layer = el('g', {mask:'url(#clear)'}, pen);
+const motion = new Motion(...home(innerWidth,innerHeight,settings.corner,settings.size));
+const me = new Drop(layer, { ...motion, scale:settings.size });
 const timers = new Set();
-let design = 'pearl', mood, frame, speech, waiting, dpr, latestTool, clearCaption, expire;
-
+let mood, frame, speech, waiting, dpr, latestTool, clearCaption, expire, cursor, asleep;
+let last = clock.now(), activeUntil = last + 600, calm = reduce.matches;
+const toBox = m => m.box.map(v=>v/dpr);
 function later(ms, f) {
-  const id = setTimeout(() => { timers.delete(id); f(); }, ms);
+  const id = clock.later(() => { timers.delete(id); f(); }, ms);
   timers.add(id);
   return id;
 }
+function stop(id) { clock.clear(id); timers.delete(id); }
 function size() {
   dpr = devicePixelRatio;
   ink.size(innerWidth, innerHeight, dpr);
-  pen.width = pen.height = Math.round(110 * dpr);
-  for (const mark of marks.values()) mark.parts = path(mark.message);
+  for (const mark of marks.values()) {
+    const old = mark.parts;
+    mark.parts = path(mark.message);
+    mark.parts.forEach((p,i)=>p.p = old[i]?.p || 0);
+  }
   paint();
 }
 function path({ kind, box, note }) {
@@ -61,92 +77,172 @@ function path({ kind, box, note }) {
   return parts;
 }
 
-function drawPen(state, x, y, time) {
-  pen.hidden = !state;
-  if (!state) return;
-  pen.style.transform = 'translate(' + (x - 55) + 'px,' + (y - 55) + 'px)';
-  const g = pen.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, 110, 110);
-  drop(g, design, state, 55, 55, 0.94, calm ? 0 : time);
-}
 
-function paint(now = performance.now()) {
-  cancelAnimationFrame(frame);
+function protection(boxes) {
+  if (cursor) boxes.push([cursor.x-42,cursor.y-21,cursor.x+42,cursor.y+21]);
+  while (holes.childElementCount>boxes.length) holes.lastChild.remove();
+  boxes.forEach(([x,y,r,b],i)=>{
+    const rect = holes.children[i] || el('rect', {}, holes);
+    for (const [k,v] of Object.entries({x,y,width:r-x,height:b-y})) {
+      if (rect.getAttribute(k)!==String(v)) rect.setAttribute(k,v);
+    }
+  });
+}
+function rest(boxes) {
+  const corner = home(innerWidth,innerHeight,settings.corner,settings.size);
+  const near = box => beside(box,innerWidth,innerHeight,settings.size,cursor,boxes.filter(b=>b!==box));
+  const mark = Array.from(marks.values()).at(-1);
+  let at = corner, gaze;
+  if (mark) {
+    const box = toBox(mark.message);
+    at = near(box);
+    const a = Math.atan2((box[1]+box[3])/2-at[1],(box[0]+box[2])/2-at[0]);
+    gaze = [6*Math.cos(a),5*Math.sin(a)];
+  } else if (caption.textContent) at = near(boxes.at(-1));
+  else if (cursor && Math.hypot(cursor.x-at[0],cursor.y-at[1])<90)
+    at = near([cursor.x-40,cursor.y-20,cursor.x+40,cursor.y+20]);
+  return { x:at[0], y:at[1], turn:0, gaze };
+}
+function write(mark, part, dt) {
+  const box = toBox(mark.message);
+  const radial = mark.message.kind==='circle' && part.kind==='stroke';
+  const start = ink.point(part,0);
+  const pose = p => {
+    const tip = ink.point(part,p), goal = contact(radial ? tip : start,box,settings.size,radial);
+    if (!radial) { goal.x += tip[0]-start[0]; goal.y += tip[1]-start[1]; }
+    return goal;
+  };
+  // Stop the ink on lifts, including between the shaft and head of an arrow.
+  const goal = pose(part.p);
+  if (Math.hypot(motion.x-goal.x,motion.y-goal.y)>.01 || motion.turn!==goal.turn) {
+    motion.move(goal,dt,false,true);
+    return false;
+  }
+  const duration = clamp(part.len*(part.kind==='text'?3:1.35),90,1200);
+  let p = Math.min(1,part.p + 1000*dt*settings.pace/duration), next = pose(p);
+  while (Math.hypot(next.x-motion.x,next.y-motion.y)>SPEED*dt && p>part.p) {
+    p = (p+part.p)/2;
+    next = pose(p);
+  }
+  motion.move(next,dt,false,true);
+  part.p = p;
+  ink.dirty = true;
+  return true;
+}
+function redraw() {
   const g = ink.x;
-  let tip, moving = false;
-  if (ink.dirty) {
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, ink.w, ink.h);
-    ink.dirty = false;
-    for (const { parts, start } of marks.values()) {
-      // Begin with a visible short stroke on receipt, even if other marks are still in flight.
-      let elapsed = calm ? Infinity : Math.max(12, now - start + 12);
-      for (const part of parts) {
-        const length = clamp(part.len * (part.kind === 'text' ? 3 : 1.35), 90, 660);
-        part.p = clamp(elapsed / length, 0, 1);
-        if (part.p > 0 && part.kind === 'text') {
-          const w = ink.measure(part);
-          g.fillStyle = '#ffffffef';
-          g.beginPath(); g.roundRect(part.x - w/2 - 9, part.y - 26, w + 18, 38, 9); g.fill();
-        }
-        ink.paint(part);
-        if (part.p < 1 && elapsed >= 0) {
-          tip = ink.point(part, part.p);
-          moving = true;
-        }
-        elapsed -= length;
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,ink.w,ink.h);
+  ink.dirty = false;
+  for (const { parts } of marks.values()) {
+    for (const part of parts) {
+      if (part.kind==='text' && part.p>0) {
+        const w = ink.measure(part);
+        g.fillStyle = '#ffffffef';
+        g.beginPath(); g.roundRect(part.x-w/2-9,part.y-26,w+18,38,9); g.fill();
       }
+      ink.paint(part);
+    }
+    // One wet bead at the start gives immediate feedback even on a long approach.
+    if (!parts[0].p) {
+      g.fillStyle = '#f2380a';
+      g.beginPath(); g.arc(...ink.point(parts[0],0),3,0,2*Math.PI); g.fill();
     }
   }
-  ink.dirty = moving;
-  if (tip) drawPen('pointing', ...tip, now);
-  else if (caption.textContent) {
+}
+function paint() {
+  clock.cancel(frame);
+  const now = clock.now(), dt = clamp((now-last)/1000,0,.034);
+  last = now;
+  const visible = !asleep || marks.size || caption.textContent;
+  pen.style.display = visible ? '' : 'none';
+  if (!visible) { if (ink.dirty) redraw(); return; }
+  const boxes = Array.from(marks.values(),m=>toBox(m.message));
+  if (caption.textContent) {
     const r = caption.getBoundingClientRect();
-    drawPen(mood, Math.min(innerWidth - 42, r.right + 52), r.top + r.height/2, now);
-  } else drawPen(mood, innerWidth * 0.5, innerHeight * 0.92 - 32, now);
-  if (moving || (!calm && mood && mood !== 'idle')) frame = requestAnimationFrame(paint);
+    boxes.push([r.left,r.top,r.right,r.bottom]);
+  }
+  let mark, part, writing = false, settled = true, gaze;
+  for (const item of marks.values()) {
+    if (calm) {
+      for (const p of item.parts) if (p.p<1) { p.p=1; ink.dirty=true; }
+    } else if ((part = item.parts.find(p=>p.p<1))) { mark = item; break; }
+  }
+  if (mark) {
+    if (dt>0) writing = write(mark,part,dt);
+    settled = false;
+  } else {
+    const goal = rest(boxes);
+    gaze = goal.gaze;
+    settled = motion.move(goal,dt,calm);
+  }
+  protection(boxes);
+  if (ink.dirty) redraw();
+  me.scale = settings.size;
+  me.set(mark ? 'pointing' : mood);
+  me.g.setAttribute('opacity',motion.alpha);
+  me.step(dt,{ ...motion, pen:writing, gaze, calm });
+  if (!settled) activeUntil = now+400;
+  if (!settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood)))
+    frame = clock.raf(paint);
 }
 
-function reset() {
-  for (const id of timers) clearTimeout(id);
+function doze() {
+  stop(expire);
+  expire = later(60000,()=>{ asleep=true; paint(); });
+}
+function reset(burst) {
+  for (const id of timers) clock.clear(id);
   timers.clear();
   waiting = [];
-  speech = mood = latestTool = null;
+  speech = latestTool = null;
+  mood = 'idle';
+  asleep = false;
   chip.hidden = true;
   caption.textContent = '';
   marks.clear();
+  me.wet = [];
+  me.trail.replaceChildren();
+  me.level = 0;
+  if (burst && !calm) me.burst();
   ink.dirty = true;
+  activeUntil = clock.now()+700;
+  doze();
   paint();
 }
-
 function say(m) {
   if (m.id && speech == null) { waiting.push(m); return; }
-  const delay = m.id ? Math.max(0, speech + m.at_ms - performance.now()) : 0;
+  const delay = m.id ? Math.max(0, speech + m.at_ms - clock.now()) : 0;
   later(delay, () => {
-    clearTimeout(clearCaption);
+    stop(clearCaption);
     caption.textContent = m.text;
     paint();
     clearCaption = later(m.dur_ms || 4000, () => { caption.textContent = ''; paint(); });
   });
 }
 
+
 function receive(m) {
+  if (m.t==='cursor') {
+    cursor = m;
+    if (!asleep) paint();
+    return;
+  }
+  if (m.t==='preferences') { Object.assign(settings,m.values); paint(); return; }
+  activeUntil = clock.now()+650;
+  asleep = false;
   switch (m.t) {
-    case 'design': design = m.design; break;
-    case 'turn.cancel':
-    case 'turn.start': reset(); return;
+    case 'turn.cancel': reset(true); return;
+    case 'turn.start': reset(false); return;
     case 'state':
       mood = m.value;
-      clearTimeout(expire);
+      me.level = mood==='listening' ? m.level ?? 0 : 0;
+      stop(expire);
       if (mood === 'speaking' && speech == null) {
-        speech = performance.now();
+        speech = clock.now();
         waiting.splice(0).forEach(say);
       }
-      if (mood === 'idle') {
-        chip.hidden = true;
-        expire = later(8000, reset);
-      }
+      if (mood==='idle') { doze(); if (!speech) caption.textContent=''; }
       break;
     case 'heard': caption.textContent = m.text; break;
     case 'say': say(m); return;
@@ -160,7 +256,7 @@ function receive(m) {
       if (m.state !== 'started') later(2500, () => { if (latestTool === m) chip.hidden = true; });
       break;
     case 'mark':
-      marks.set(m.id, { message: m, start: performance.now(), parts: path(m) });
+      marks.set(m.id, { message:m, parts:path(m) });
       ink.dirty = true;
       break;
     case 'mark.clear':
@@ -173,7 +269,8 @@ function receive(m) {
 }
 
 size();
-reset();
+reset(false);
+reduce.addEventListener('change',e=>{ calm=e.matches; paint(); });
 addEventListener('resize', size);
 document.fonts.load('700 23px "Playpen Sans Arabic"', 'عربي ABC').then(size);
 window.stage.receive(receive);
