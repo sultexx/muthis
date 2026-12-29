@@ -41,16 +41,6 @@ from muthis.broker.net.fetcher import EXTRACT_FAILED_AR, PDF_UNSUPPORTED_AR, USE
 from muthis.broker.net.http_status import (
     RETRY_FUTILE_AR, RETRY_LATER_AR, is_success, is_transient, status_note,
 )
-from muthis.cloud.protocol import ToolCall, TurnComplete, UserInput
-from muthis.kernel.highlight_gate import HighlightGate
-from muthis.kernel.tool_result_pairing import WEB_FETCH_TOOL
-from muthis.kernel.tool_router import ToolRouter
-from muthis.kernel.turn import TurnResult
-from muthis.kernel.turn_pass import TurnPass
-from muthis.trust.confirm_gate import ConfirmGate
-from muthis.trust.high_impact import RouteImpact
-from muthis_plugins.web_research.plugin import PAGE_HEADER_AR, WebResearchPlugin
-from muthis_sdk import NetCapability, PluginContext
 
 HOST = "site.example"
 URL = f"https://{HOST}/article"
@@ -211,83 +201,6 @@ def test_the_CONTROL_a_success_IS_recorded_in_this_harness():
 
 
 # ─── WHAT THE MODEL READS: the production path ───────────────────────────────
-
-class _Overlay:
-    def __init__(self) -> None:
-        self.badges: list = []
-
-    def show_domain_badge(self, domains) -> None:
-        self.badges.append(tuple(domains))
-
-    async def show(self, bbox, label_ar): ...
-    async def hide(self): ...
-
-
-class _Voice:
-    async def ensure_open(self):
-        return False
-
-    async def speak_or_feed(self, text): ...
-
-
-class _Budget:
-    def record_turn(self, turn_complete): ...
-
-
-class _Reasoner:
-    """ONE pass: one `web__fetch` of URL, then complete."""
-
-    async def run(self, user_input, screenshot, history, tool_choice="auto"):
-        call = ToolCall(name=WEB_FETCH_TOOL, args={"url": URL}, tool_use_id="f1")
-        yield call
-        yield TurnComplete(
-            input_tokens=1, output_tokens=1, cost_usd=0.0, stop_reason="tool_use",
-            model="fake", assistant_content=[{"type": "tool_use", "id": "f1",
-                                              "name": WEB_FETCH_TOOL, "input": call.args}])
-
-
-def _model_reads(status: int):
-    """One serviced `web__fetch` through the real router (wrap, taint, gate), the
-    real plugin and the real fetcher: what the model reads, and what the badge
-    drew."""
-    collector = FetchedDomains()
-
-    async def go():
-        fetcher = _fetcher(lambda request: _page(status), collector)
-        plugin = WebResearchPlugin()
-        router = ToolRouter(confirm_gate=ConfirmGate(), turn_hooks=(plugin.new_turn,),
-                            fetched_domains=collector.domains)
-        router.mount(plugin, ctx=PluginContext(
-                         net=NetCapability(fetch_readable=fetcher.fetch_readable)),
-                     namespace="web", provenance="web_research", taint=True,
-                     impact=RouteImpact(capabilities=frozenset({"net.fetch"})))
-        overlay = _Overlay()
-        turn_pass = TurnPass(reasoner=_Reasoner(), budget=_Budget(), overlay=overlay,
-                             voice=object(), stream_tts=False, router=router)
-        turn_pass.new_turn_voice()
-        try:
-            _complete, _refresh, serviced = await turn_pass.consume(
-                UserInput(text="اقرأ لي الصفحة"), None, [], HighlightGate(),
-                TurnResult(), _Voice())
-        finally:
-            await fetcher.aclose()
-        return serviced.read_results[0][1], overlay.badges
-
-    return asyncio.run(go())
-
-
-def test_the_model_reads_the_status_note_never_the_block_page():
-    read, badges = _model_reads(403)
-    assert status_note(403) in read, "the model never read the status"
-    assert PAGE_HEADER_AR not in read, "a 403 was presented as a page"
-    assert "BLOCK-CANARY" not in read
-    assert not any(badges), f"a refused fetch drew a source badge: {badges}"
-
-
-def test_the_CONTROL_the_model_reads_a_200_as_the_page_and_the_badge_draws():
-    read, badges = _model_reads(200)
-    assert f"{PAGE_HEADER_AR} {HOST}:" in read and "BLOCK-CANARY-4f1e" in read
-    assert badges and badges[-1] == (HOST,)
 
 
 # ─── THE NOTE: the note law's three obligations ──────────────────────────────

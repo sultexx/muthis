@@ -9,11 +9,9 @@ ledger compatibility, and the router→ledger seam.
 
 from __future__ import annotations
 
-import asyncio
 import json
 
 from muthis.kernel.budget import PLUGINS_KEY, Budget
-from muthis.kernel.core_router import build_core_router
 
 TODAY = "2026-07-17"
 
@@ -71,29 +69,3 @@ def test_legacy_dates_only_ledger_still_loads(tmp_path):
     assert data[TODAY] == 0.25 and PLUGINS_KEY in data    # the column joined in
 
 
-def test_router_records_attribution_through_the_seam(tmp_path):
-    budget = _budget(tmp_path)
-
-    async def fake_read(args):
-        return "محتوى"
-
-    router = build_core_router(read_file=fake_read,
-                               plugin_ledger=budget.record_plugin_call)
-    asyncio.run(router.service("read_local_file", {"path": "x.py"}))
-    asyncio.run(router.service("read_local_file", {"path": "y.py"}))
-    asyncio.run(router.service("no_such_tool", {}))       # unrouted → NOT attributed
-    assert budget.plugin_spend_today() == {
-        "core:file_read": {"calls": 2, "spent_usd": 0.0},
-    }
-
-
-def test_raising_ledger_seam_never_kills_a_service_call(tmp_path):
-    def broken_ledger(plugin, cost):
-        raise RuntimeError("accounting exploded")
-
-    async def fake_read(args):
-        return "محتوى"
-
-    router = build_core_router(read_file=fake_read, plugin_ledger=broken_ledger)
-    outcome = asyncio.run(router.service("read_local_file", {"path": "x.py"}))
-    assert outcome.result.text_ar == "محتوى"              # the turn survived

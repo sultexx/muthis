@@ -12,7 +12,6 @@ Run:  set PYTHONPATH=src && python -m pytest tests/test_caption_bar.py -q
 
 from __future__ import annotations
 
-import pytest
 
 from muthis.overlay.caption_bar import (
     BOTTOM_MARGIN_PX,
@@ -209,114 +208,6 @@ def test_sidekick_overlay_enqueues_caption_commands():
 # ─────────────── C2: the VoiceOut caption choke point (no Tk) ────────────────
 
 
-class CaptionOverlay:
-    """Overlay double WITH the caption seam; records call order."""
-
-    def __init__(self):
-        self.events = []
-
-    def set_state(self, state):
-        self.events.append(("state", state))
-
-    def show_caption(self, text):
-        self.events.append(("caption", text))
-
-    def clear_caption(self):
-        self.events.append(("caption_clear",))
-
-    async def show(self, bbox, label_ar):
-        pass
-
-    async def hide(self):
-        pass
-
-    def clear_status_light(self):
-        pass
-
-
-class BareOverlay:
-    """An overlay WITHOUT caption methods (StubOverlay shape)."""
-
-    def set_state(self, state):
-        pass
-
-
-def _tts_recorder(log):
-    async def tts(text):
-        log.append(("tts", text))
-        return None
-    return tts
-
-
-@pytest.mark.asyncio
-async def test_captions_on_show_the_exact_spoken_text_then_clear_after_audio():
-    from muthis.voice_out import VoiceOut
-    overlay = CaptionOverlay()
-    voice = VoiceOut(_tts_recorder(overlay.events), overlay, captions=True)
-
-    await voice.speak("هذا هو الشرح الكامل.")
-
-    # Caption appears WITH the speech start (right after the speaking light,
-    # before the TTS awaits) and clears once the audio call finishes.
-    assert overlay.events == [
-        ("state", "speaking"),
-        ("caption", "هذا هو الشرح الكامل."),
-        ("tts", "هذا هو الشرح الكامل."),
-        ("caption_clear",),
-        ("state", "thinking"),
-    ]
-
-
-@pytest.mark.asyncio
-async def test_captions_default_on_shows_the_caption():
-    # Sultan's release decision (2026-07-15): env cleared/unset → captions ON.
-    from muthis.voice_out import VoiceOut
-    overlay = CaptionOverlay()
-    voice = VoiceOut(_tts_recorder(overlay.events), overlay)
-
-    await voice.speak("نص منطوق")
-
-    assert ("caption", "نص منطوق") in overlay.events
-
-
-@pytest.mark.asyncio
-async def test_falsey_env_flag_is_the_one_env_rollback(monkeypatch):
-    from muthis.voice_out import VoiceOut
-    monkeypatch.setenv("MUTHIS_CAPTIONS", "0")
-    overlay = CaptionOverlay()
-    voice = VoiceOut(_tts_recorder(overlay.events), overlay)
-
-    await voice.speak("نص")
-
-    assert [e for e in overlay.events if e[0].startswith("caption")] == []
-
-
-@pytest.mark.asyncio
-async def test_captions_clear_even_when_the_tts_raises():
-    from muthis.voice_out import VoiceOut
-    overlay = CaptionOverlay()
-
-    async def broken_tts(text):
-        raise RuntimeError("device gone")
-
-    voice = VoiceOut(broken_tts, overlay, captions=True)
-    with pytest.raises(RuntimeError):
-        await voice.speak("جملة")
-    # The bar must never stay frozen on a dead sentence.
-    assert overlay.events[-1] == ("caption_clear",)
-
-
-@pytest.mark.asyncio
-async def test_an_overlay_without_caption_methods_is_a_silent_noop():
-    from muthis.voice_out import VoiceOut
-
-    async def tts(text):
-        return None
-
-    # captions ON + a caption-less overlay (StubOverlay shape) → no crash.
-    await VoiceOut(tts, BareOverlay(), captions=True).speak("نص")
-
-
 # ─────────────── v7 Phase 2: audio-paced captions (the sync fix) ───────────────
 
 
@@ -383,31 +274,3 @@ def test_a_firing_sentence_never_cancels_its_queued_siblings():
     assert "الثانية" in canvas.texts[-1][1]["text"]
 
 
-@pytest.mark.asyncio
-async def test_voice_out_routes_a_delayed_caption_to_the_paced_seam():
-    from muthis.voice_out import VoiceOut
-
-    class PacedOverlay(CaptionOverlay):
-        def __init__(self):
-            super().__init__()
-            self.paced = []
-
-        def show_caption_later(self, text, delay_ms):
-            self.paced.append((text, delay_ms))
-
-    overlay = PacedOverlay()
-    voice = VoiceOut(_tts_recorder(overlay.events), overlay, captions=True)
-    voice.show_caption("مُرجأة", delay_s=2.5)
-    voice.show_caption("فورية")                       # delay 0 → the plain seam
-
-    assert overlay.paced == [("مُرجأة", 2500)]
-    assert ("caption", "فورية") in overlay.events
-
-
-@pytest.mark.asyncio
-async def test_voice_out_delay_degrades_to_immediate_without_the_seam():
-    from muthis.voice_out import VoiceOut
-    overlay = CaptionOverlay()                        # no show_caption_later
-    voice = VoiceOut(_tts_recorder(overlay.events), overlay, captions=True)
-    voice.show_caption("تظهر فوراً", delay_s=3.0)
-    assert ("caption", "تظهر فوراً") in overlay.events

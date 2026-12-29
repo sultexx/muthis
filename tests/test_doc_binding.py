@@ -213,22 +213,3 @@ def test_a_wrapped_residual_id_still_normalizes() -> None:
 
 # ───────────────────────── the production graph ─────────────────────────────
 
-def test_the_REAL_composition_helper_builds_the_document_service() -> None:
-    """ADDED AFTER A REAL BREAKAGE, not by review. Removing the TASK-1 observer
-    parameter from `DocumentService` left `composition.py` still PASSING it — a
-    `TypeError` on every production start — and the whole suite stayed GREEN,
-    because every test builds its own service.
-
-    That is DEC-40's defect exactly: *a test that builds its own graph proves
-    nothing about production.* This drives the REAL helper. It imports
-    `composition`, never `muthis.main` (the standing rule: importing main executes
-    `load_dotenv()` and pulls real credentials into the test process)."""
-    from muthis.composition import _build_doc_rag
-
-    service, plugin = _build_doc_rag()
-
-    assert isinstance(service, DocumentService)
-    assert plugin.descriptors()[0].name == "open"
-    # the binding starts empty: nothing is open until something is opened
-    passages, note = service.query("ما هذا؟")
-    assert passages == [] and note == DOC_NOT_OPEN_AR

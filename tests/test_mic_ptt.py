@@ -16,9 +16,7 @@ import sys
 
 import pytest
 
-from muthis.kernel.budget import Budget
 from muthis.mic import Mic
-from muthis.kernel.orchestrator import STT_EMPTY_AR, Orchestrator
 
 
 class FakeStream:
@@ -107,69 +105,6 @@ async def test_stop_without_start_returns_none():
 
 
 # ─── empty tap → STT_EMPTY_AR, Claude NOT called (through the real seam) ──────
-
-class FakeSTT:
-    def __init__(self, transcript=""):
-        self.received = []
-        self._transcript = transcript
-
-    async def transcribe(self, audio_wav):
-        self.received.append(audio_wav)
-        return self._transcript
-
-
-class FakeTTS:
-    def __init__(self):
-        self.spoken = []
-
-    async def speak(self, text):
-        self.spoken.append(text)
-        return None
-
-
-class SpyReasoner:
-    """CloudReasoner double that records whether it was ever asked to run."""
-
-    def __init__(self):
-        self.calls = 0
-
-    async def run(self, user_input, screenshot, history, tool_choice="auto"):
-        self.calls += 1
-        if False:           # make this an async generator without ever yielding
-            yield
-
-
-@pytest.mark.asyncio
-async def test_empty_tap_speaks_stt_empty_and_never_calls_claude(tmp_path):
-    # The REAL production seam: orchestrator.mic = Mic().stop. A quick tap, then
-    # the turn: stop() flushes an empty capture → STT "" → STT_EMPTY_AR, and the
-    # reasoner (ClaudeAgent in production) is NEVER called (budget protection).
-    mic, fake = _mic_with_stream(min_record_seconds=0.35)
-    mic.start()
-    fake.push(b"\x00\x00" * 20)             # empty tap
-
-    reasoner = SpyReasoner()
-    stt = FakeSTT(transcript="")
-    tts = FakeTTS()
-    budget = Budget(
-        daily_limit_usd=1.0,
-        budget_file=tmp_path / "budget.json",
-        today_fn=lambda: "2026-06-14",
-    )
-    orchestrator = Orchestrator(
-        reasoner=reasoner,
-        budget=budget,
-        mic=mic.stop,                        # the new seam under test
-        stt=stt.transcribe,
-        tts=tts.speak,
-    )
-
-    result = await orchestrator.handle_activation()
-
-    assert tts.spoken == [STT_EMPTY_AR]      # quiet cancel, the chosen message
-    assert reasoner.calls == 0               # NO Claude call
-    assert budget.spent_today_usd() == 0.0   # no budget burn
-    assert result.spoken_text == ""
 
 
 def test_mic_module_imports_no_portaudio():

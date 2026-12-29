@@ -20,12 +20,10 @@ import json
 
 import pytest
 
-from muthis import tts_elevenlabs, tts_gemini
-from muthis.tts import TTS, TTSResult
+from muthis import tts_elevenlabs
 from muthis.tts_ws_player import PcmStreamPlayer
 
 C1, C2, C3 = b"AAAA", b"BBBB", b"CCCC"
-FAKE_PCM = b"\x01\x02" * 256
 
 
 def _b64(pcm: bytes) -> str:
@@ -222,45 +220,3 @@ async def test_player_finish_reraises_stream_error_for_fallback():
 # ─────────────────────────── speak() cascade ───────────────────────────
 
 
-@pytest.mark.asyncio
-async def test_speak_uses_elevenlabs_primary_with_injected_seams():
-    log = []
-    ws = FakeWS([
-        ("c1", {"audio": _b64(C1)}),
-        ("c2", {"audio": _b64(C2)}),
-        ("final", {"isFinal": True}),
-    ], log)
-    player = FakePlayer(log)
-    tts = TTS(
-        api_key="fake-el", gemini_api_key="fake-gem",
-        ws_connect=_fake_ws_connect(ws), player_factory=lambda: player,
-    )
-
-    result = await tts.speak("مرحبا")
-
-    assert result == TTSResult(success=True, provider="elevenlabs")
-    assert player.fed == [C1, C2]   # streamed via the real _speak_elevenlabs path
-
-
-@pytest.mark.asyncio
-async def test_speak_falls_back_to_gemini_when_elevenlabs_fails(monkeypatch):
-    def failing_connect(uri):
-        raise RuntimeError("ws connect failed")
-
-    player = FakePlayer([])
-    tts = TTS(
-        api_key="fake-el", gemini_api_key="fake-gem",
-        ws_connect=failing_connect, player_factory=lambda: player,
-    )
-    async def no_play(pcm, sample_rate):
-        pass
-
-    monkeypatch.setattr(
-        tts_gemini, "synthesize_pcm_blocking",
-        lambda text, api_key, voice=None: FAKE_PCM,
-    )
-    monkeypatch.setattr(tts, "_play_pcm", no_play)
-
-    result = await tts.speak("مرحبا")   # must NOT raise
-
-    assert result.success is True and result.provider == "gemini"

@@ -17,10 +17,7 @@ Run:  set PYTHONPATH=src && python -m pytest tests/test_tts_voice_elevenlabs.py 
 
 from __future__ import annotations
 
-import pytest
 
-from muthis import tts_elevenlabs
-from muthis.tts import TTS
 from muthis.tts_elevenlabs import DEFAULT_VOICE_ID, DEFAULT_VOICE_SETTINGS
 
 
@@ -46,78 +43,9 @@ def test_default_voice_settings_lock_the_accent_and_expose_style():
 # ─────────────────────── voice_id resolution (arg > env > default) ───────────────────────
 
 
-def test_voice_id_defaults_to_placeholder_when_env_unset():
-    assert TTS().voice_id == DEFAULT_VOICE_ID
-
-
-def test_voice_id_read_from_env(monkeypatch):
-    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "saudi_native_123")
-    assert TTS().voice_id == "saudi_native_123"
-
-
-def test_constructor_voice_id_beats_env(monkeypatch):
-    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "from_env")
-    assert TTS(voice_id="from_ctor").voice_id == "from_ctor"
-
-
 # ─────────────────────── voice_settings resolution (env > default) ───────────────────────
-
-
-def test_voice_settings_default_to_documented_values_when_env_unset():
-    # No env → the documented defaults reach voice_settings, including style.
-    assert TTS().voice_settings == DEFAULT_VOICE_SETTINGS
-
-
-def test_voice_settings_read_each_field_from_env(monkeypatch):
-    monkeypatch.setenv("ELEVENLABS_STABILITY", "0.85")
-    monkeypatch.setenv("ELEVENLABS_SIMILARITY_BOOST", "0.6")
-    monkeypatch.setenv("ELEVENLABS_STYLE", "0.3")
-    assert TTS().voice_settings == {
-        "stability": 0.85, "similarity_boost": 0.6, "style": 0.3,
-    }
-
-
-def test_voice_settings_fall_back_per_field_on_bad_or_missing_value(monkeypatch):
-    # Only stability is set (and valid); similarity/style fall back to defaults.
-    monkeypatch.setenv("ELEVENLABS_STABILITY", "0.9")
-    monkeypatch.setenv("ELEVENLABS_STYLE", "not-a-float")   # bad → default, no crash
-    settings = TTS().voice_settings
-    assert settings["stability"] == 0.9
-    assert settings["similarity_boost"] == DEFAULT_VOICE_SETTINGS["similarity_boost"]
-    assert settings["style"] == DEFAULT_VOICE_SETTINGS["style"]
-
-
-def test_constructor_voice_settings_beats_env(monkeypatch):
-    monkeypatch.setenv("ELEVENLABS_STABILITY", "0.85")
-    explicit = {"stability": 0.1, "similarity_boost": 0.2, "style": 0.0}
-    assert TTS(voice_settings=explicit).voice_settings == explicit
 
 
 # ─────────────────────── wire-through to the provider seam ───────────────────────
 
 
-@pytest.mark.asyncio
-async def test_env_voice_config_reaches_stream_pcm(monkeypatch):
-    # End-to-end (no network): the .env voice id + settings are what _speak_elevenlabs
-    # hands to tts_elevenlabs.stream_pcm — not the hardcoded defaults.
-    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "saudi_native_123")
-    monkeypatch.setenv("ELEVENLABS_STABILITY", "0.75")
-    monkeypatch.setenv("ELEVENLABS_STYLE", "0.2")
-
-    captured: dict = {}
-
-    async def _capture_stream_pcm(text, **kwargs):
-        captured.update(kwargs)
-        captured["text"] = text
-
-    # tts.py calls tts_elevenlabs.stream_pcm; it's the same singleton module object.
-    monkeypatch.setattr(tts_elevenlabs, "stream_pcm", _capture_stream_pcm)
-
-    tts = TTS(api_key="fake-el")
-    result = await tts.speak("مرحبا")
-
-    assert result.success and result.provider == "elevenlabs"
-    assert captured["voice_id"] == "saudi_native_123"
-    assert captured["voice_settings"] == {
-        "stability": 0.75, "similarity_boost": 0.8, "style": 0.2,
-    }

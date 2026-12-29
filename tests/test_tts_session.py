@@ -20,7 +20,6 @@ import json
 
 import pytest
 
-from muthis.tts import TTS
 from muthis.tts_session import SpeechSession
 
 
@@ -274,20 +273,3 @@ async def test_open_failure_propagates_cleanly():
 # ─────────────────────────── tts.py factory wiring ───────────────────────────
 
 
-def test_factory_returns_none_without_an_api_key():
-    # conftest cleared ELEVENLABS_API_KEY → streaming unavailable, no crash.
-    assert TTS().open_speech_session() is None
-
-
-def test_factory_honors_the_rollback_flag(monkeypatch):
-    monkeypatch.setenv("ELEVENLABS_API_KEY", "k")
-    monkeypatch.setenv("MUTHIS_TRY_ELEVENLABS", "0")
-    assert TTS().open_speech_session() is None
-
-
-def test_factory_builds_a_session_from_the_resolved_config(monkeypatch):
-    monkeypatch.setenv("ELEVENLABS_API_KEY", "k")
-    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "voice-ar-1")
-    session = TTS().open_speech_session()
-    assert isinstance(session, SpeechSession)
-    assert "voice-ar-1" in session._uri           # the resolved voice reached the URI

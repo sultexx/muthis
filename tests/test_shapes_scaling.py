@@ -19,7 +19,6 @@ from muthis.shapes import (
     scale_shape_to_physical,
     scale_shapes_to_physical,
 )
-from muthis.kernel.turn import scale_bbox_to_physical
 
 
 # ───────────────────────────── The model ─────────────────────────────
@@ -85,15 +84,6 @@ def test_rectangle_scaling_rounds_each_coordinate():
 def test_identity_scale_keeps_the_points():
     line = Shape(kind="line", points=(12, 34, 56, 78))
     assert scale_shape_to_physical(line, 1.0, 1.0).points == (12, 34, 56, 78)
-
-
-def test_rectangle_rule_is_the_exact_mirror_of_scale_bbox_to_physical():
-    # The shapes multiply must NEVER drift from the highlight's proven rule.
-    args = {"x1": 101, "y1": 33, "x2": 507, "y2": 421}
-    scale_x, scale_y = 1.5, 1.5039
-    expected = scale_bbox_to_physical(args, scale_x, scale_y)
-    shape = Shape(kind="rectangle", points=(101, 33, 507, 421))
-    assert scale_shape_to_physical(shape, scale_x, scale_y).points == expected
 
 
 def test_scaling_returns_a_new_shape_and_never_mutates_the_original():

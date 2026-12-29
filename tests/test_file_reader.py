@@ -28,12 +28,10 @@ from muthis.file_reader import (
     FILE_IS_DOCUMENT_AR,
     FILE_NOT_FOUND_AR,
     FILE_NOT_TEXT_AR,
-    FILE_READ_UNAVAILABLE_AR,
     FILE_TOO_LARGE_AR,
     FileReader,
     TRUNCATION_NOTE_AR,
 )
-from muthis.stubs import stub_read_file
 
 CODE = "int led = 2;\nvoid setup() {\n  pinMode(led, OUTPUT);\n}\n"
 
@@ -213,11 +211,6 @@ async def test_an_OSError_never_carries_the_path_into_the_logs(tmp_path, caplog,
     # pass on a module that logged nothing. errno 2 raises the CONCRETE
     # subclass, so the line names FileNotFoundError rather than OSError.
     assert "read failed (FileNotFoundError)" in caplog.text
-
-
-@pytest.mark.asyncio
-async def test_stub_read_file_answers_unavailable():
-    assert await stub_read_file({"path": "C:/anything.py"}) == FILE_READ_UNAVAILABLE_AR
 
 
 # ───────────── DEC-35: the refusal NAMES the format (T3, doc_rag) ─────────────

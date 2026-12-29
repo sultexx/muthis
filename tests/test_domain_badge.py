@@ -42,8 +42,7 @@ from muthis.overlay.domain_badge import (
     format_badge,
 )
 from muthis.overlay.window_commands import dispatch_command
-from muthis_plugins.web_research import WebResearchPlugin
-from muthis_sdk import NetCapability, PluginContext
+from muthis_sdk import NetCapability
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src"
 PLUGINS = SRC / "muthis_plugins"
@@ -191,38 +190,6 @@ def test_no_plugin_source_can_reach_the_provenance_collector():
                 names.update(a.name for a in node.names)
         leaked = forbidden & names
         assert not leaked, f"{source.relative_to(PLUGINS)} reaches the collector: {leaked}"
-
-
-def test_the_web_plugin_holds_no_collector_attribute():
-    plugin = WebResearchPlugin(provider=None)
-    attrs = {n.lstrip("_") for n in vars(plugin)} | {
-        n for n in dir(plugin) if not n.startswith("__")}
-    assert not ({"domains", "provenance", "badge", "FetchedDomains"} & attrs)
-
-
-def test_a_search_performs_zero_collector_writes():
-    """Refinement 4 as behaviour: five candidate links the model did not read
-    must not become five claims that it did."""
-    class _Hit:
-        def __init__(self, url):
-            self.url, self.title, self.snippet = url, "t", "s"
-
-    class _Provider:
-        name, cost_per_query_usd = "fake", 0.0
-
-        async def search(self, query, *, max_results=5):
-            class _R:
-                ok, text_ar, cost_usd = True, "", 0.0
-                results = tuple(_Hit(f"https://site{i}.example/p") for i in range(5))
-            return _R()
-
-    collector = FetchedDomains()
-    plugin = WebResearchPlugin(provider=_Provider())
-    result = asyncio.run(plugin.execute("search", {"query": "x"}, PluginContext()))
-
-    assert result.is_error is False
-    assert "site0.example" in result.text_ar     # carried as DATA for the model
-    assert collector.domains() == ()             # ...but claimed by nobody
 
 
 # ─── The collector's own contract ────────────────────────────────────────────

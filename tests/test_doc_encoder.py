@@ -193,6 +193,8 @@ ALLOWED_THIRD_PARTY = frozenset({
     # is the allow-list working: a new dependency is an edit HERE, never a
     # side-effect of a feature commit.
     "openai",
+    # v6 reads the screen with Windows' own services: UI Automation and OCR (both MIT).
+    "comtypes", "winrt",
 })
 
 # Named for the message only — the allow-list is what enforces.
