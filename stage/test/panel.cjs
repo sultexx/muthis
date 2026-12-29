@@ -1,11 +1,19 @@
 const { app, screen } = require('electron');
 const assert = require('node:assert/strict');
+const { once } = require('node:events');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 const { localOnly, overlay } = require('../desktop/window.cjs');
 app.on('window-all-closed',()=>{});
 app.on('web-contents-created',(_,wc)=>wc.on('console-message',e=>console.log(e.message,e.sourceId,e.lineNumber)));
+// Return from the evaluation before the action destroys its own renderer.
+async function expectClose({win,wc}, action) {
+  const closed=once(win,'closed',{signal:AbortSignal.timeout(4000)});
+  await wc.executeJavaScript(`requestAnimationFrame(()=>{ ${action} }); true`);
+  await closed;
+  assert.ok(win.isDestroyed());
+}
 async function test() {
   await app.whenReady(); localOnly();
   let state;
@@ -51,14 +59,14 @@ async function test() {
   await wait(100);
   draw('state',{value:'idle'});
   assert.ok(desktop.scene?.pinned);
-  await run('document.querySelector("#close").click()');
-  await wait(120);
+  await expectClose(panel,'document.querySelector("#close").click()');
   assert.equal(desktop.scene,null);
   assert.ok(!desktop.win.isDestroyed());
   draw('scene.open',{scene:'gears',set:{style:'ink'}});
   await desktop.scene.ready;
-  await desktop.scene.wc.executeJavaScript('document.querySelector("#gl").dispatchEvent(new Event("webglcontextlost"))');
-  await wait(200);
+  for (let i=0;i<80 && !state;i++) await wait(100);
+  assert.equal(state?.scene,'gears');
+  await expectClose(desktop.scene,'document.querySelector("#gl").dispatchEvent(new Event("webglcontextlost"))');
   assert.ok(!desktop.win.isDestroyed() && desktop.scene===null,'broken scene retained');
   draw('scene.open',{scene:'cpu'});
   await desktop.scene.ready;

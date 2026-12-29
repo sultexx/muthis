@@ -7,10 +7,12 @@ import { Circuit } from '../scene-circuit.js';
 import { Cpu } from '../scene-cpu.js';
 import { Rc } from '../scene-rc.js';
 import { attachTags } from '../tags.js';
-import { stage } from './preview.mjs';
+import { stage, preview } from './preview.mjs';
+import { Calculation } from './calculation.mjs';
 import { clamp } from '../core.js';
 
 const models = { engine: Engine, gears: Gears, circuit: Circuit, rc: Rc, cpu: Cpu };
+if (preview) models.search=Calculation;
 const $ = id => document.getElementById(id);
 let broken=false;
 function fail() {
@@ -23,6 +25,7 @@ $('gl').addEventListener('webglcontextlost',fail);
 const space = new Space($('gl')), ink = new Ink($('ink'));
 const app = {
   ink, space, sheet: new Sheets($('sheet')), card: $('card'), four: $('four'),
+  wake() { ink.dirty=true; },
   far(on, solid = on) { this.solid = solid; },
   room(style) { document.body.dataset.style = style; },
   lights(a, b, ms, solid) { this.far(!PAPER[b], solid); this.room(b); },
@@ -49,6 +52,7 @@ function render(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   space.rig.step(dt);
+  if (scene instanceof Calculation && space.rig.far()>.00001) ink.dirty=true;
   scene.frame(dt);
   space.draw();
   tagLayer();
@@ -60,7 +64,7 @@ function receive(m) {
   turn=m.turn;
   const opening = m.t === 'scene.open';
   if (opening) {
-    $('name').textContent=({engine:'المحرك',gears:'الترسان',cpu:'المعالج',rc:'المكثّف',circuit:'الدائرة'})[m.scene];
+    $('name').textContent=({search:'حساب النبضات · مثال تجريبي',engine:'المحرك',gears:'الترسان',cpu:'المعالج',rc:'المكثّف',circuit:'الدائرة'})[m.scene];
     scene = app.scene = new models[m.scene](app);
     scene.enter();
   }

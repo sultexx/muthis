@@ -14,7 +14,7 @@ export function beside(box, w, h, scale, cursor, avoid = []) {
     [r+pad,t-pad],[l-pad,t-pad],[r+pad,b+pad],[l-pad,b+pad]];
   const safe = choices.find(([x,y]) => x >= pad && x <= w-pad && y >= pad && y <= h-pad &&
     (!cursor || Math.hypot(x-cursor.x,y-cursor.y)>pad+36) &&
-    avoid.every(([a,c,d,f])=>x<a-pad || x>d+pad || y<c-pad || y>f+pad));
+    avoid.every(([a,c,d,f])=>x<=a-pad || x>=d+pad || y<=c-pad || y>=f+pad));
   return safe || [bound(r+pad,pad,w-pad),bound(t-pad,pad,h-pad)];
 }
 

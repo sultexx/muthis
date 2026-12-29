@@ -19,7 +19,7 @@ const layer = el('g', {mask:'url(#clear)'}, pen);
 const motion = new Motion(...home(innerWidth,innerHeight,settings.corner,settings.size));
 const me = new Drop(layer, { ...motion, scale:settings.size });
 const timers = new Set();
-let mood, frame, speech, waiting, dpr, clearCaption, expire, cursor, asleep;
+let mood, frame, speech, waiting, dpr, clearCaption, expire, cursor, asleep, textRight=0;
 let last = clock.now(), activeUntil = last + 600, calm = reduce.matches;
 const toBox = m => m.box.map(v=>v/dpr);
 function later(ms, f) {
@@ -109,11 +109,20 @@ function protection(boxes) {
 }
 function rest(boxes) {
   const corner = home(innerWidth,innerHeight,settings.corner,settings.size);
-  const near = box => beside(box,innerWidth,innerHeight,settings.size,cursor,boxes.filter(b=>b!==box));
+  const near = box => {
+    const avoid=boxes.filter(b=>b!==box);
+    for (const {parts} of marks.values()) for (const p of parts) if (p.kind==='text') {
+      const half=ink.measure(p)/2+12;
+      avoid.push([p.x-half,p.y-27,p.x+half,p.y+12]);
+    }
+    if (textRight && marks.size && textRight+130*settings.size+22<innerWidth)
+      box=[box[0],box[1],Math.max(textRight,box[2]),box[3]];
+    return beside(box,innerWidth,innerHeight,settings.size,cursor,avoid);
+  };
   const mark = Array.from(marks.values()).at(-1);
   let at = corner, gaze;
   if (mark) {
-    const box = toBox(mark.message);
+    const box = boxes[marks.size-1];
     at = near(box);
     const a = Math.atan2((box[1]+box[3])/2-at[1],(box[0]+box[2])/2-at[0]);
     gaze = [6*Math.cos(a),5*Math.sin(a)];
@@ -290,7 +299,16 @@ function reset(burst) {
   me.wet = [];
   me.trail.replaceChildren();
   me.level = 0;
-  if (burst && !calm) me.burst();
+  if (burst) {
+    me.set('idle').go(motion.x,motion.y);
+    me.lift();
+    me.jump();
+    me.vel.forEach(v=>v.fill(0));
+    me.amount={};
+    me.nib=1;
+    me.mix.ink=me.mix.ripple=me.mix.pulse=0;
+    if (!calm) me.burst();
+  }
   ink.dirty = true;
   activeUntil = clock.now()+700;
   doze();
@@ -329,6 +347,7 @@ function say(m) {
 
 
 function receive(m) {
+  if (m.t==='layout') { textRight=m.textRight; return; }
   if (m.t==='locate') { stage.action('origin',{x:motion.x,y:motion.y,calm}); return; }
   if (m.t==='cursor') {
     cursor = m;

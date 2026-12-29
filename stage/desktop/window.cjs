@@ -14,9 +14,9 @@ const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'tex
 const allowed = [
   /^\/tags\.css$/,
   /^\/desktop\/(ink|scene|studio|quiet)\.(html|mjs|css)$/,
-  /^\/desktop\/((motion|playback|preview|tools)\.mjs|fonts\.css)$/,
+  /^\/desktop\/((motion|playback|preview|tools|calculation)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
-  /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc)|sketch|styles|talk|tags)\.js$/,
+  /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,
   /^\/node_modules\/three\/build\/three\.(core|module)\.min\.js$/,
   /^\/node_modules\/@fontsource\/(playpen-sans-arabic|readex-pro)\/((arabic|latin)-(500|700)\.css|files\/[\w-]+\.woff2)$/
 ];
