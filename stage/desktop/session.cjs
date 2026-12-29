@@ -20,9 +20,14 @@ const checks = {
   say: m => integer(m.id) && text(m.text, 1000) && integer(m.at_ms) && integer(m.dur_ms),
   tool: m => integer(m.id) && text(m.name, 40) && ['started', 'finished', 'failed'].includes(m.state)
     && (m.detail === undefined || text(m.detail, 80)) && (m.ms===undefined || (integer(m.ms) && m.ms<=3600000)),
-  mark: m => integer(m.id) && ['circle', 'underline', 'arrow', 'point'].includes(m.kind)
-    && Array.isArray(m.box) && m.box.length === 4 && m.box.every(Number.isFinite)
+  mark: m => integer(m.id) && ['circle', 'underline', 'arrow', 'point','box','bracket','correct','number'].includes(m.kind)
+    && Array.isArray(m.box) && m.box.length === 4 && m.box.every(v=>Number.isFinite(v) && Math.abs(v)<=32768)
+    && m.box[0]<=m.box[2] && m.box[1]<=m.box[3]
+    && (m.say === undefined || integer(m.say))
+    && (m.kind!=='number' || [1,2,3].includes(m.order))
+    && (!['correct','bracket'].includes(m.kind) || !!m.note)
     && (m.note === undefined || text(m.note, 60)),
+  'mark.replay': () => true,
   'mark.clear': m => m.ids === undefined || (Array.isArray(m.ids) && m.ids.every(integer)),
   'scene.open': m => scenes.some(s => s.name === m.scene) && (m.set === undefined || object(m.set)),
   'scene.set': m => scenes.some(s => s.name === m.scene) && object(m.set),

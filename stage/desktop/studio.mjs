@@ -4,7 +4,8 @@ const $ = id => document.getElementById(id);
 const catalog = {
   states: ['الحالات','حركة مطحس',{idle:'هادي',listening:'يسمع',thinking:'يفكّر',speaking:'يتكلّم',pointing:'يأشّر',cut:'قاطعته بـ F9'}],
   tools: ['الأدوات','أمثلة محاكية',{search:'يبحث',open_page:'يفتح صفحة',run_code:'يشغّل كود',read_file:'يقرأ ملف',ask_document:'يسأل مستند',look:'يشوف الشاشة',build:'يبني مجسم',pair:'أداتان معًا',failed:'تعذّر التشغيل',unknown:'أداة جديدة'}],
-  marks: ['العلامات','رسم بالريشة',{circle:'دائرة',underline:'خط تحت الكلمة',arrow:'سهم',point:'نقطة'}],
+  marks: ['العلامات','رسم بالريشة',{circle:'دائرة',underline:'خط تحت الكلمة',arrow:'سهم',point:'نقطة',
+    box:'إطار',bracket:'قوس وملاحظة',correct:'تصحيح',number:'ترتيب الخطوات'}],
   scenes: ['المشاهد','المجسّمات',{engine:'محرك',gears:'ترسان',circuit:'دائرة كهربائية',rc:'شحن المكثّف',cpu:'معالج'}],
   turns: ['الأدوار','تسجيلات تجريبية',{course:'موعد التسليم',editor:'المحرر',route:'خريطة المعرض',interrupt:'مقاطعة الشرح',engine:'شرح المحرك'}]
 };
@@ -133,7 +134,15 @@ function start() {
     const rows=[], add=(at,t,m={})=>rows.push({at,m:{t,...m}});
     const mark=(kind,at=0)=>add(at,'mark',{id:1,kind,box:box('typo')});
     if (group==='scenes') add(0,'scene.open',{scene:pick,set:{style}});
-    if (group==='marks') mark(pick);
+    if (group==='marks') {
+      const a=box('head'), b=box('formula'), block=[a[0],a[1],b[2],b[3]];
+      if (pick==='number') ['head','formula','radius'].forEach((id,i)=>
+        add(i*480,'mark',{id:i+1,kind:pick,order:i+1,box:box(id)}));
+      else if (pick==='box') add(0,'mark',{id:1,kind:pick,box:block});
+      else if (pick==='bracket') add(0,'mark',{id:1,kind:pick,box:block,note:'حساب المساحة'});
+      else if (pick==='correct') add(0,'mark',{id:1,kind:pick,box:box('typo'),note:'print'});
+      else mark(pick);
+    }
     if (group==='states') {
       if (pick==='pointing' || pick==='cut') mark('circle');
       else add(0,'state',{value:pick});
@@ -159,6 +168,7 @@ function status() {
   $('play').querySelector('span').textContent=playing?'إيقاف مؤقت':'تشغيل';
   $('step').disabled=group!=='turns';
   $('step').hidden=group!=='turns';
+  $('redraw').hidden=group!=='marks';
   $('rail').style.visibility=group==='turns'?'visible':'hidden';
 }
 function frame(now) {
@@ -180,6 +190,7 @@ $('play').onclick=()=>{
 };
 $('step').onclick=()=>{player.advance(0,true);status();};
 $('repeat').onclick=start;
+$('redraw').onclick=()=>{player.playing=true; send({t:'mark.replay'}); status();};
 $('slow').onclick=()=>{
   player.rate=player.rate===1?.5:1;
   $('slow').setAttribute('aria-pressed',player.rate<1);

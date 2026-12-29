@@ -14,6 +14,16 @@ function setup() {
   return { sent, drawn, feed, session };
 }
 
+test('stage mark extensions require bounded data, including a real correction and an order',()=>{
+  const {feed,drawn}=setup();
+  feed(1,'turn.start');
+  const mark={id:1,box:[2,3,180,50]};
+  for (const kind of ['box','bracket','correct','number']) feed(1,'mark',{...mark,kind,note:'text',order:2});
+  for (const kind of ['correct','bracket','number']) feed(1,'mark',{...mark,kind,order:4});
+  feed(1,'mark.replay');
+  assert.deepEqual(drawn.map(m=>m.kind||m.t),['turn.start','box','bracket','correct','number','mark.replay']);
+});
+
 test('only the literal loopback socket with a one-time token can be used', () => {
   assert.equal(endpoint('ws://127.0.0.1:1234/?token=once'), true);
   for (const host of ['localhost', '127.1', '127.0.0.1@elsewhere', 'evil', '0.0.0.0']) {

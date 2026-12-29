@@ -26,6 +26,32 @@ async function test() {
   const surface='document.getElementById("surface").contentWindow';
   await until(surface+'.previewClock?.time>950');
   await shot('start');
+  const pixels = surface+'.document.querySelector("#marks").getContext("2d")';
+  const hasInk = () => read('((g)=>g.getImageData(0,0,g.canvas.width,g.canvas.height).data.some(x=>x))('+pixels+')');
+  const advance = ms => read(surface+'.previewClock.tick('+ms+')');
+  assert.ok(await hasInk());
+  await advance(3100);
+  await advance(250);
+  assert.equal(await hasInk(),false,'a pointer survived three seconds and its fade');
+  await choose('tabs','marks');
+  for (const kind of ['circle','arrow','underline','point','box','bracket','correct','number']) {
+    await choose('items',kind); await wait(kind==='number'?2200:1000);
+    assert.ok(await hasInk(),kind);
+    if (['box','bracket','correct','number'].includes(kind)) await shot(kind);
+  }
+  await advance(4000); await advance(250);
+  assert.equal(await hasInk(),false);
+  await click('#redraw');
+  assert.ok(await hasInk());
+  const send=m=>read(surface+'.previewMessage('+JSON.stringify(m)+')');
+  await send({t:'turn.start'});
+  await send({t:'state',value:'speaking'});
+  await send({t:'mark',id:8,kind:'point',box:[400,350,440,390],say:5});
+  await send({t:'say',id:5,text:'example',at_ms:0,dur_ms:4800});
+  await advance(3400);
+  assert.ok(await hasInk());
+  await advance(1500);
+  assert.equal(await hasInk(),false,'an explanation outlived its sentence');
   await choose('tabs','tools');
   await choose('items','pair');
   await wait(900);

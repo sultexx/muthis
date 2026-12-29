@@ -16,7 +16,7 @@
       <div id="editor">
         <div class="bar"><i></i><i></i><i></i><strong>circle.py</strong></div>
         <div class="files">LAB<br><b>circle.py</b><br>notes.md<br>data.csv</div>
-        <ol><li>import math</li><li></li><li>def area(r):</li><li>    return math.pi * r ** 2</li><li></li><li>radius = 4</li><li><span id="typo">pritn</span>("area", area(radius))</li><li></li><li># lab 3, question 2</li></ol>
+        <ol><li>import math</li><li></li><li><span id="head">def area(r):</span></li><li>    <span id="formula">return math.pi * r ** 2</span></li><li><span id="radius">radius = 4</span></li><li></li><li><span id="typo">pritn</span>("area", area(radius))</li><li></li><li># lab 3, question 2</li></ol>
       </div>
       <div id="sample" hidden></div>
       <iframe title="الحبر" id="surface"></iframe>
@@ -25,6 +25,7 @@
       <button id="play" title="تشغيل أو إيقاف مؤقت"><svg viewBox="0 0 24 24"><path id="playIcon"/></svg><span></span></button>
       <button id="step"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7Z"/></svg>خطوة</button>
       <button id="repeat"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>إعادة</button>
+      <button id="redraw" hidden>أعد الرسم</button>
       <div id="rail"><progress max="1" value="0"></progress><output dir="ltr"></output></div>
       <button id="slow" aria-pressed="false">أبطأ ×٠٫٥</button>
     </footer>
