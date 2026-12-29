@@ -1,0 +1,8 @@
+{"v":1,"turn":4,"seq":1,"t":"turn.start"}
+{"v":1,"turn":4,"seq":2,"t":"state","value":"listening"}
+{"v":1,"turn":4,"seq":3,"t":"state","value":"thinking"}
+{"v":1,"turn":4,"seq":4,"t":"state","value":"speaking"}
+{"v":1,"turn":4,"seq":5,"t":"say","id":1,"text":"في صفحة التصدير، اختر نوع الملف من هنا.","at_ms":0,"dur_ms":2250}
+{"v":1,"turn":4,"seq":6,"t":"say","id":2,"text":"بعدها اضغط حفظ.","at_ms":1600,"dur_ms":2250}
+{"v":1,"turn":4,"seq":7,"t":"mark","id":1,"kind":"circle","box":[1100,442,1416,532],"say":1}
+{"v":1,"turn":4,"seq":8,"t":"turn.cancel"}

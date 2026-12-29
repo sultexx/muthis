@@ -1,0 +1,11 @@
+{"v":1,"turn":1,"seq":1,"t":"turn.start"}
+{"v":1,"turn":1,"seq":2,"t":"state","value":"listening"}
+{"v":1,"turn":1,"seq":3,"t":"state","value":"thinking"}
+{"v":1,"turn":1,"seq":4,"t":"heard","text":"وين ألقى موعد التسليم؟"}
+{"v":1,"turn":1,"seq":5,"t":"state","value":"speaking"}
+{"v":1,"turn":1,"seq":6,"t":"say","id":1,"text":"في صفحة المقرر، هذا مكان موعد التسليم.","at_ms":0,"dur_ms":2250}
+{"v":1,"turn":1,"seq":7,"t":"mark","id":1,"kind":"circle","box":[1174,302,1450,384],"say":1}
+{"v":1,"turn":1,"seq":8,"t":"say","id":2,"text":"وتحته آخر وقت لرفع الملف.","at_ms":2300,"dur_ms":2250}
+{"v":1,"turn":1,"seq":9,"t":"mark","id":2,"kind":"underline","box":[1164,488,1455,532],"say":2}
+{"v":1,"turn":1,"seq":10,"t":"mark.clear","ids":[1]}
+{"v":1,"turn":1,"seq":11,"t":"state","value":"idle"}

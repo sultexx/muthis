@@ -1,0 +1,76 @@
+// Only the main process sees the address. The renderer never creates a socket.
+const scenes = [
+  ['engine', 'Four-stroke cutaway engine • stroke, speed, explode, cam, pv'],
+  ['gears', 'Pair of gears • tooth counts z1 and z2, speed, explode'],
+  ['circuit', 'DC voltage and currents • R1 through R4, step, height, flow'],
+  ['rc', 'Charging capacitor • R, C, step, run'],
+  ['cpu', 'Processor and instructions • step, st, n, count']
+].map(([name, about]) => ({ name, about }));
+const endpoint = value => {
+  const match = /^ws:\/\/127\.0\.0\.1:([1-9]\d{0,4})\/\?token=[\w-]{1,256}$/.exec(value);
+  return !!match && Number(match[1]) <= 65535;
+};
+const integer = x => Number.isSafeInteger(x) && x >= 0;
+const object = x => x && typeof x === 'object' && !Array.isArray(x);
+const text = (s, n) => typeof s === 'string' && s.length <= 2 * n;
+const checks = {
+  state: m => ['idle', 'listening', 'thinking', 'speaking'].includes(m.value),
+  heard: m => text(m.text, 2000),
+  say: m => integer(m.id) && text(m.text, 1000) && integer(m.at_ms) && integer(m.dur_ms),
+  tool: m => integer(m.id) && text(m.name, 40) && ['started', 'finished', 'failed'].includes(m.state)
+    && (m.detail === undefined || text(m.detail, 80)),
+  mark: m => integer(m.id) && ['circle', 'underline', 'arrow', 'point'].includes(m.kind)
+    && Array.isArray(m.box) && m.box.length === 4 && m.box.every(Number.isFinite)
+    && (m.note === undefined || text(m.note, 60)),
+  'mark.clear': m => m.ids === undefined || (Array.isArray(m.ids) && m.ids.every(integer)),
+  'scene.open': m => scenes.some(s => s.name === m.scene) && (m.set === undefined || object(m.set)),
+  'scene.set': m => scenes.some(s => s.name === m.scene) && object(m.set),
+  'scene.close': () => true, undo: () => true, redo: () => true
+};
+
+class Session {
+  constructor(write, draw) {
+    this.write = write;
+    this.draw = draw;
+    this.sent = this.seen = this.turn = 0;
+    this.waiting = this.cancelled = false;
+  }
+  send(t, fields = {}) {
+    this.write(JSON.stringify({ v: 1, turn: this.turn, seq: ++this.sent, t, ...fields }));
+  }
+  start() { this.send('hello', { scenes }); }
+  read(raw) {
+    if (typeof raw !== 'string' || Buffer.byteLength(raw) > 65536) return;
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (m?.v !== 1 || !integer(m.turn) || !integer(m.seq) || m.seq <= this.seen) return;
+    // Sequence numbers are connection-wide. A late packet also consumes its number.
+    const gap = m.seq !== this.seen + 1;
+    this.seen = m.seq;
+    if (gap) {
+      this.waiting = true;
+      this.send('sync');
+    }
+    if (m.turn < this.turn) return;
+    if (m.t === 'turn.cancel') {
+      if (!this.cancelled || this.turn !== m.turn) this.draw(m);
+      this.cancelled = true;
+      this.turn = m.turn;
+      return;
+    }
+    if (m.turn === this.turn && this.cancelled) return;
+    if (m.t === 'turn.start') {
+      const snapshot = this.waiting || this.turn === m.turn;
+      this.waiting = this.cancelled = false;
+      this.turn = m.turn;
+      this.draw({ ...m, snapshot });
+      return;
+    }
+    if (m.turn !== this.turn || this.waiting) return;
+    if (m.t === 'sync') {
+      this.start();
+      if (this.scene) this.send('scene.state', this.scene);
+    } else if (Object.hasOwn(checks, m.t) && checks[m.t](m)) this.draw(m);
+  }
+}
+module.exports = { Session, endpoint };

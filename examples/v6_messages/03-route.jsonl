@@ -1,0 +1,12 @@
+{"v":1,"turn":3,"seq":1,"t":"turn.start"}
+{"v":1,"turn":3,"seq":2,"t":"state","value":"listening"}
+{"v":1,"turn":3,"seq":3,"t":"state","value":"thinking"}
+{"v":1,"turn":3,"seq":4,"t":"tool","id":1,"name":"read_file","state":"started","detail":"خريطة المعرض"}
+{"v":1,"turn":3,"seq":5,"t":"tool","id":1,"name":"read_file","state":"finished","detail":"خريطة المعرض","ms":900}
+{"v":1,"turn":3,"seq":6,"t":"state","value":"speaking"}
+{"v":1,"turn":3,"seq":7,"t":"say","id":1,"text":"على الخريطة، هذا مدخل قاعة المحاضرات.","at_ms":0,"dur_ms":2250}
+{"v":1,"turn":3,"seq":8,"t":"mark","id":1,"kind":"point","box":[750,572,764,586],"say":1}
+{"v":1,"turn":3,"seq":9,"t":"mark.clear","all":true}
+{"v":1,"turn":3,"seq":10,"t":"say","id":2,"text":"وهنا تلقى مكتب التسجيل.","at_ms":2300,"dur_ms":2250}
+{"v":1,"turn":3,"seq":11,"t":"mark","id":2,"kind":"arrow","box":[1034,360,1192,450],"note":"التسجيل","say":2}
+{"v":1,"turn":3,"seq":12,"t":"state","value":"idle"}
