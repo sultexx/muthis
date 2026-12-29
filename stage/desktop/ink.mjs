@@ -2,6 +2,7 @@ import { Ink } from '../ink.js';
 import { clamp } from '../core.js';
 import { Drop, el } from '../study/drop.js';
 import { Motion, home, beside, contact, SPEED } from './motion.mjs';
+import { Tools } from './tools.mjs';
 import { stage } from './preview.mjs';
 
 const ink = new Ink(document.querySelector('#marks'));
@@ -18,7 +19,7 @@ const layer = el('g', {mask:'url(#clear)'}, pen);
 const motion = new Motion(...home(innerWidth,innerHeight,settings.corner,settings.size));
 const me = new Drop(layer, { ...motion, scale:settings.size });
 const timers = new Set();
-let mood, frame, speech, waiting, dpr, latestTool, clearCaption, expire, cursor, asleep;
+let mood, frame, speech, waiting, dpr, clearCaption, expire, cursor, asleep;
 let last = clock.now(), activeUntil = last + 600, calm = reduce.matches;
 const toBox = m => m.box.map(v=>v/dpr);
 function later(ms, f) {
@@ -151,6 +152,56 @@ function redraw() {
     }
   }
 }
+const tools = new Tools(), slots = new Map();
+function release(id) {
+  const slot = slots.get(id);
+  slot.copy?.g.remove();
+  slot.copy?.trail.remove();
+  slot.line.remove();
+  slots.delete(id);
+}
+function showTools(now,dt,writing,boxes) {
+  const items=tools.at(now);
+  for (const id of slots.keys()) if (!tools.items.has(id)) release(id);
+  chip.hidden=!items.length;
+  const width=Math.min(275,innerWidth/(items.length+0.1));
+  let primary;
+  items.forEach((item,i)=>{
+    if (!slots.has(item.id)) {
+      const line=document.createElement('div');
+      line.dataset.tool=item.name;
+      chip.append(line);
+      slots.set(item.id,{line});
+    }
+    const slot=slots.get(item.id);
+    const right=Math.min(innerWidth*.8,innerWidth-width/2-10);
+    const goal={x:Math.max(width*items.length-width/2,right)-i*width,y:innerHeight*.4,turn:0};
+    if (boxes.some(([x,y,r,b])=>goal.x>=x-width/2 && goal.x<=r+width/2 && goal.y>=y-100 && goal.y<=b+60))
+      goal.y=innerHeight*.19;
+    if (i===0 && !writing) {
+      primary={goal,shape:item.shape};
+      if (slot.copy) { slot.copy.g.remove(); slot.copy.trail.remove(); slot.copy=null; }
+    } else {
+      if (!slot.copy) {
+        slot.copy=new Drop(layer,{x:goal.x,y:goal.y,scale:settings.size});
+        slot.slide=new Motion(goal.x,goal.y);
+        if (!calm) slot.copy.born=.15;
+      }
+      slot.slide.move(goal,dt,calm);
+      slot.copy.g.setAttribute('opacity',slot.slide.alpha);
+      slot.copy.scale=settings.size;
+      slot.copy.set(item.shape).step(dt,{...slot.slide,calm});
+    }
+    const line=slot.line;
+    if (line.textContent!==item.line) line.textContent=item.line;
+    line.dataset.state=item.state;
+    line.style.maxWidth=(width-8)+'px';
+    line.style.left=goal.x+'px';
+    line.style.top=(goal.y+62*settings.size+6)+'px';
+    line.style.visibility=cursor && Math.abs(cursor.x-goal.x)<width/2 && Math.abs(cursor.y-goal.y-62*settings.size-23)<40?'hidden':'';
+  });
+  return primary;
+}
 function paint() {
   clock.cancel(frame);
   const now = clock.now(), dt = clamp((now-last)/1000,0,.034);
@@ -169,22 +220,23 @@ function paint() {
       for (const p of item.parts) if (p.p<1) { p.p=1; ink.dirty=true; }
     } else if ((part = item.parts.find(p=>p.p<1))) { mark = item; break; }
   }
+  const tool=showTools(now,dt,!!mark,boxes);
   if (mark) {
     if (dt>0) writing = write(mark,part,dt);
     settled = false;
   } else {
-    const goal = rest(boxes);
+    const goal = tool?.goal ?? rest(boxes);
     gaze = goal.gaze;
     settled = motion.move(goal,dt,calm);
   }
   protection(boxes);
   if (ink.dirty) redraw();
   me.scale = settings.size;
-  me.set(mark ? 'pointing' : mood);
+  me.set(mark ? 'pointing' : tool?.shape ?? (marks.size?'pointing':mood));
   me.g.setAttribute('opacity',motion.alpha);
   me.step(dt,{ ...motion, pen:writing, gaze, calm });
   if (!settled) activeUntil = now+400;
-  if (!settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood)))
+  if (slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood)))
     frame = clock.raf(paint);
 }
 
@@ -196,7 +248,9 @@ function reset(burst) {
   for (const id of timers) clock.clear(id);
   timers.clear();
   waiting = [];
-  speech = latestTool = null;
+  speech = null;
+  tools.clear();
+  for (const id of slots.keys()) release(id);
   mood = 'idle';
   asleep = false;
   chip.hidden = true;
@@ -247,15 +301,7 @@ function receive(m) {
       break;
     case 'heard': caption.textContent = m.text; break;
     case 'say': say(m); return;
-    case 'tool':
-      latestTool = m;
-      chip.dataset.state = m.state;
-      chip.querySelector('bdi').textContent = ({ read_file: 'قراءة ملف', search: 'بحث', look: 'الشاشة' })[m.name] || m.name;
-      chip.querySelector('span').textContent = [m.detail, m.state === 'failed' ? 'تعذّر' : null,
-        Number.isFinite(m.ms) ? (m.ms / 1000).toFixed(1) + ' ث' : null].filter(Boolean).join(' · ');
-      chip.hidden = false;
-      if (m.state !== 'started') later(2500, () => { if (latestTool === m) chip.hidden = true; });
-      break;
+    case 'tool': tools.receive(m,clock.now()); break;
     case 'mark':
       marks.set(m.id, { message:m, parts:path(m) });
       ink.dirty = true;

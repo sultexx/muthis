@@ -29,6 +29,7 @@ const LOOK = {
   thinking: { form: 'drop', show: 'face', ink: 1, gaze: [3, -5] }, speaking: { form: 'drop', show: 'face', pulse: 1 },
   pointing: { form: 'drop', show: 'face' }, search: { form: 'lens', show: 'lens' }, run: { form: 'box', show: 'box' },
   read: { form: 'page', show: 'page' }, look: { form: 'eye', show: 'eye' }, build: { form: 'cube', show: 'cube' },
+  open: { form: 'page', show: 'open' },
   trouble: { form: 'puddle', show: 'flat', lids: .5 },
 };
 let serial = 0;
@@ -48,7 +49,7 @@ export class Drop {
     el('rect', { x: -70, y: -70, width: 140, height: 140, fill: '#f2380a' }, inside);
     this.shade = el('path', { d: 'M-60 70 V22 Q-20 52 60 -6 V70Z', fill: '#d92c02' }, inside);
     this.fluid = el('path', { fill: '#12272b' }, inside);
-    this.part = {}; for (const k of ['nib', 'face', 'flat', 'lens', 'box', 'page', 'eye', 'cube']) this.part[k] = el('g', { opacity: 0 }, inside);
+    this.part = {}; for (const k of ['nib', 'face', 'flat', 'lens', 'box', 'page', 'open', 'eye', 'cube']) this.part[k] = el('g', { opacity: 0 }, inside);
     const p = this.part, ink = '#12272b';
     // The tip is a nib in ink, so the drop is already a pen before it writes.
     this.tip = el('g', {}, inside);
@@ -67,6 +68,10 @@ export class Drop {
     el('path', { d: 'M11 -43 V-29 Q11 -22 18 -22 H32Z', fill: '#ffd9cc' }, p.page);
     for (let i = 0; i < 5; i++) el('rect', { x: i % 2 ? -14 : -22, y: -13 + i * 10, width: i % 2 ? 36 : 44, height: 4.4, rx: 2.2, fill: '#fff' }, p.page);
     this.scan = el('rect', { x: -32, width: 64, height: 13, fill: ink, opacity: .34 }, p.page);
+    el('path', { d:'M11 -43 V-22 H32 M-23 -22 H4 M-23 -13 H-7 M-23 25 H-5', fill:'none', stroke:'#fff', 'stroke-width':4 }, p.open);
+    el('path', { d:'M6 17 L23 32', stroke:ink, 'stroke-width':8, 'stroke-linecap':'round' }, p.open);
+    el('circle', { cx:-4, cy:7, r:16, stroke:ink, 'stroke-width':5, fill:'#fff' }, p.open);
+    el('path', { d:'M-12 4 H4 M-12 10 H-1', stroke:'#097e75', 'stroke-width':3 }, p.open);
     el('path', { d: FORMS.eye, transform: 'scale(.78 .74)', fill: '#fff' }, p.eye);
     this.iris = el('g', {}, p.eye); el('circle', { r: 14, fill: ink }, this.iris); el('circle', { cx: 4.5, cy: -4.5, r: 4, fill: '#fff' }, this.iris);
     el('path', { d: 'M-36 -21 L0 0 L36 -21 V21 L0 42 L-36 21Z', fill: '#d92c02' }, p.cube); el('path', { d: 'M0 0 L36 -21 V21 L0 42Z', fill: '#a82103' }, p.cube);

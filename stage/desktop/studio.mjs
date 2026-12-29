@@ -15,7 +15,7 @@ const tools = {
   ask_document:['lab.pdf','lab.pdf · صفحة 3'], look:['','لقطة جديدة للشاشة'],
   build:['محرك','محرك'], unknown:['','']
 };
-const icons = {cut:'listening',search:'search',open_page:'search',run_code:'run',read_file:'read',ask_document:'read',
+const icons = {cut:'listening',search:'search',open_page:'open',run_code:'run',read_file:'read',ask_document:'read',
   look:'look',build:'build',failed:'trouble',pair:'search',unknown:'idle'};
 let group='states', pick='pointing', style='ink', recordings, scene, queue, last;
 const surface = $('surface'), desk = $('desk');
@@ -122,7 +122,7 @@ function sample(rows) {
 function start() {
   close();
   const turn=group==='turns';
-  $('editor').hidden=turn || group==='scenes';
+  $('editor').hidden=turn || group==='scenes' || (group==='tools' && pick==='pair');
   $('sample').hidden=!turn || pick==='engine';
   ink({t:'turn.start'});
   if (turn) {

@@ -26,6 +26,18 @@ async function test() {
   const surface='document.getElementById("surface").contentWindow';
   await until(surface+'.previewClock?.time>950');
   await shot('start');
+  await choose('tabs','tools');
+  await choose('items','pair');
+  await wait(900);
+  await shot('pair');
+  assert.equal(await read(surface+'.document.querySelectorAll("[data-tool]").length'),2);
+  await choose('items','failed');
+  await wait(2900);
+  await shot('failure');
+  assert.ok(await read(surface+'.document.querySelector("[data-state=failed]").textContent.includes("ما")'));
+  await choose('items','open_page');
+  await wait(880);
+  await shot('page');
   await click('#theme');
   await choose('tabs','turns');
   await wait(350);

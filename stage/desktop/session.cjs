@@ -19,7 +19,7 @@ const checks = {
   heard: m => text(m.text, 2000),
   say: m => integer(m.id) && text(m.text, 1000) && integer(m.at_ms) && integer(m.dur_ms),
   tool: m => integer(m.id) && text(m.name, 40) && ['started', 'finished', 'failed'].includes(m.state)
-    && (m.detail === undefined || text(m.detail, 80)),
+    && (m.detail === undefined || text(m.detail, 80)) && (m.ms===undefined || (integer(m.ms) && m.ms<=3600000)),
   mark: m => integer(m.id) && ['circle', 'underline', 'arrow', 'point'].includes(m.kind)
     && Array.isArray(m.box) && m.box.length === 4 && m.box.every(Number.isFinite)
     && (m.note === undefined || text(m.note, 60)),
