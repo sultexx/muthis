@@ -3,7 +3,7 @@ const { existsSync } = require('node:fs');
 const electron = require('electron');
 const local = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
 const python = existsSync(local) ? local : 'python';
-const live = process.env.MUTHIS_STAGE_URL !== undefined;
+const live = process.env.MUTHIS_STAGE_URL !== undefined || process.env.MUTHIS_STAGE_FEED!==undefined;
 const child = live ? spawn(electron, ['.'], { stdio: 'inherit' })
   : spawn(python, ['dev/fake_core.py', electron], { stdio: 'inherit' });
 child.on('error', () => {

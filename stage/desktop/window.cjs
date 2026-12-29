@@ -2,6 +2,7 @@ const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, protocol, scre
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { monitor } = require('./display.cjs');
 
 const root = path.join(__dirname, '..');
 const origin = 'muthis://stage';
@@ -45,7 +46,7 @@ function load(wc, page) {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('will-navigate', event => event.preventDefault());
   wc.on('will-attach-webview', event => event.preventDefault());
-  wc.on('render-process-gone', () => app.exit(1));
+  if (page!=='scene') wc.on('render-process-gone', () => app.exit(1));
   return wc.loadURL(origin + '/desktop/' + page + '.html');
 }
 
@@ -60,7 +61,8 @@ const frameless = { show: false, frame: false, transparent: true, backgroundColo
 
 // Only the panel has a native hit rectangle. The full-screen window never takes input.
 async function overlay(report) {
-  const display = () => screen.getPrimaryDisplay().bounds;
+  let point;
+  const display = () => monitor(screen,point).bounds;
   const win = new BaseWindow({ ...frameless, ...display(), focusable: false, fullscreenable: false });
   protect(win);
   win.setIgnoreMouseEvents(true);
@@ -81,8 +83,13 @@ async function overlay(report) {
   let scene = null;
   const pen = makeLayer('ink', 0);
   const resize = () => {
-    win.setBounds(display());
-    for (const v of win.contentView.children) v.setBounds({ ...display(), x: 0, y: 0 });
+    const b=display();
+    win.setBounds(b);
+    for (const v of win.contentView.children) v.setBounds({ ...b, x: 0, y: 0 });
+    if (scene) {
+      const r=scene.win.getBounds(), width=Math.min(r.width,b.width), height=Math.min(r.height,b.height);
+      scene.win.setBounds({width,height,x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round((b.height-height)/2)});
+    }
   };
   screen.on('display-metrics-changed', resize);
   screen.on('display-added', resize);
@@ -95,6 +102,9 @@ async function overlay(report) {
     const wc=panel.webContents, ready=load(wc,'scene');
     const item={name,win:panel,wc,ready,bounds,pinned:false,
       send(m) { ready.then(()=>{if (scene===item) wc.send('message',m);},()=>{if(scene===item) closeScene();}); }};
+    const broken=()=>{if (scene===item) closeScene();};
+    wc.once('render-process-gone',broken);
+    item.timeout=setTimeout(broken,15000);
     pen.send({t:'locate'});
     panel.once('closed',()=>{ if (scene===item) closeScene(); });
     return item;
@@ -102,6 +112,7 @@ async function overlay(report) {
   function reveal(item) {
     const p=item.origin, to=item.bounds, b=display(), start=performance.now();
     item.opened=true;
+    clearTimeout(item.timeout);
     const step=()=>{
       if (scene!==item) return;
       const u=Math.min(1,(performance.now()-start)/260), k=1-(1-u)**3;
@@ -124,7 +135,7 @@ async function overlay(report) {
     if (!scene) return;
     if (e.senderFrame===pen.wc.mainFrame && type==='origin') { scene.origin=data; return; }
     if (e.senderFrame!==scene.wc.mainFrame) return;
-    if (type==='close') closeScene();
+    if (type==='close' || type==='broken') closeScene();
     else if (type==='pin') scene.pinned=data===true;
     else if (type==='bounds' && !scene.grow && [data?.x,data?.y,data?.width,data?.height].every(Number.isFinite)) {
       const b=display();
@@ -140,6 +151,7 @@ async function overlay(report) {
     const old = scene;
     scene = null;
     clearInterval(old.grow);
+    clearTimeout(old.timeout);
     if (!old.win.isDestroyed()) old.win.destroy();
     report(null, null);
   }
@@ -154,7 +166,7 @@ async function overlay(report) {
   // The surface is click-through. Read the cursor in monitor-local DIPs without hooking input.
   let previous;
   const cursor = setInterval(() => {
-    const p = screen.getCursorScreenPoint(), b = display();
+    const p = screen.getCursorScreenPoint(), b = win.getBounds();
     if (previous?.x === p.x - b.x && previous?.y === p.y - b.y) return;
     previous = { x: p.x - b.x, y: p.y - b.y };
     pen.send({ t: 'cursor', ...previous });
@@ -164,8 +176,13 @@ async function overlay(report) {
   // Windows fits a newly created window to the work area. Include the taskbar too.
   resize();
   const draw = m => {
-    if (m.t === 'turn.cancel' || m.t === 'scene.close' || m.snapshot || m.t === 'scene.open' ||
+    if (m.t === 'offline' || m.t === 'turn.cancel' || m.t === 'scene.close' || m.snapshot || m.t === 'scene.open' ||
         (!scene?.pinned && ((m.t==='state' && m.value==='idle') || m.t==='turn.start'))) closeScene();
+    if (m.t==='turn.start') {
+      const before=monitor(screen,point).id;
+      point=m.monitor;
+      if (monitor(screen,point).id!==before) resize();
+    }
     if (m.t === 'scene.open') {
       scene = openPanel(m.scene);
     }

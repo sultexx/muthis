@@ -339,6 +339,7 @@ function receive(m) {
   activeUntil = clock.now()+650;
   asleep = false;
   switch (m.t) {
+    case 'offline': previousMark=null; reset(false); return;
     case 'turn.cancel': reset(true); return;
     case 'turn.start': reset(false); return;
     case 'state':

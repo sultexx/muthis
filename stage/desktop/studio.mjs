@@ -80,7 +80,8 @@ window.previewAction = (type,b) => {
     return;
   }
   if (!scene) return;
-  if (type==='close') close();
+  if (type==='close' || type==='broken') close();
+  if (type==='broken') ink({t:'say',id:0,text:'تعذّر عرض المجسّم. جرّب فتحه من جديد.',dur_ms:3000});
   if (type==='pin') scene.pinned=b;
   if (type==='bounds') {
     const w=Math.min(desk.clientWidth,Math.max(380,b.width)), h=Math.min(desk.clientHeight,Math.max(300,b.height));

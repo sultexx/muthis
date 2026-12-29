@@ -55,6 +55,17 @@ async function test() {
   await wait(120);
   assert.equal(desktop.scene,null);
   assert.ok(!desktop.win.isDestroyed());
+  draw('scene.open',{scene:'gears',set:{style:'ink'}});
+  await desktop.scene.ready;
+  await desktop.scene.wc.executeJavaScript('document.querySelector("#gl").dispatchEvent(new Event("webglcontextlost"))');
+  await wait(200);
+  assert.ok(!desktop.win.isDestroyed() && desktop.scene===null,'broken scene retained');
+  draw('scene.open',{scene:'cpu'});
+  await desktop.scene.ready;
+  for (let i=0;i<80 && !state;i++) await wait(100);
+  assert.equal(state?.scene,'cpu');
+  draw('turn.cancel');
+  console.log('scene failure contained, replacement opened');
   console.log('picked',part.id,'orbit, zoom, move, resize, pin, close passed');
 }
 test().then(()=>app.exit(0),e=>{console.error(e);app.exit(1);});

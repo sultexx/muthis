@@ -12,6 +12,14 @@ import { clamp } from '../core.js';
 
 const models = { engine: Engine, gears: Gears, circuit: Circuit, rc: Rc, cpu: Cpu };
 const $ = id => document.getElementById(id);
+let broken=false;
+function fail() {
+  if (!broken) stage.action('broken');
+  broken=true;
+}
+addEventListener('error',fail);
+addEventListener('unhandledrejection',fail);
+$('gl').addEventListener('webglcontextlost',fail);
 const space = new Space($('gl')), ink = new Ink($('ink'));
 const app = {
   ink, space, sheet: new Sheets($('sheet')), card: $('card'), four: $('four'),
@@ -37,6 +45,7 @@ function fit() {
   scene?.aim(0, true);
 }
 function render(now) {
+  if (broken) return;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   space.rig.step(dt);
