@@ -21,7 +21,12 @@ Last change: 29 December 2026.
   One local page load failed during concurrent software rendering. Three isolated 100% reruns passed.
 - **Web tests** passed in Chrome with software rendering. 88 phrases, 20 hands checks, 6 bridge checks,
   DESK bridge, GLB in four styles and SPICE (8 V and 4 V). Hands now waits for the lesson and camera.
-- **Next** Sultan picks the drop and starts task 2 when ready. No task 1 blocker.
+- **Reviewed on 29 December, on Linux:** 4 protocol tests and the loopback test passed. The Windows numbers above are the
+  ones the lane reported; nobody else has measured them. Found: he jumps between places, three tool names have no form,
+  the model cannot be touched, the demo ends too soon, the program quits when the core goes away.
+- **The look:** Sultan likes it and wants it developed from what Mut'his is. `stage/study/` is the reference for the body, the
+  movement and the tool forms. It replaces Pearl and Nib. It was checked in Chrome only.
+- **Next** task 2 of `stage/PLAN.md`, which was rewritten on 29 December: bigger tasks, new numbers for the tags.
 
 ## Core lane, branch `v6`
 
