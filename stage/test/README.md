@@ -1,10 +1,47 @@
 # Tests of the stage
 
-They drive the real page in a headless browser. No key and no network are needed, apart from the packages below.
+## Desktop on Windows
+
+From `stage/`, use Node 22.12 or newer and Python 3.11 or newer. Install once while online.
+
+```powershell
+npm ci
+npx --no install-electron
+python -m venv .venv
+.\.venv\Scripts\python -m pip install websockets==17.4
+npm start
+```
+
+Pick a drop to start the five silent examples. They place marks on your current desktop at
+invented positions. They never read the screen or use a microphone. The window closes after
+the engine. Set `MUTHIS_DROP` to `pearl` or `nib` to skip the comparison. With a fresh
+`MUTHIS_STAGE_URL` in the environment, the same command uses that core instead of the demo.
+The URL is private. A disconnected session needs a new URL.
+
+```powershell
+npm test
+.\.venv\Scripts\python test/test_replay.py
+npm run measure
+npm run measure -- --positions --scale=1
+npm run measure -- --positions --scale=1.25
+npm run measure -- --positions --scale=1.5
+```
+
+The first two check the protocol, real server, token and replay. The measurement opens the
+actual transparent window. It checks native hit testing, capture exclusion with a one-pixel
+GDI sample of a synthetic swatch, and mark coordinates in the physical canvas. The scale
+option changes Electron's renderer pixel ratio while leaving Windows settings alone.
+The full run times two animation frames and a readback of the mark after delivery, checks for late work and idle
+CPU, samples five seconds of running engine after warm-up and opens every advertised scene.
+Add `--shots` to save only the synthetic renderers in `test/out/`.
+
+## Web prototype
+
+These tests drive the real page in a headless browser. No key or network is needed after setup.
 
 ```
 cd test
-npm i playwright three@0.172.0 @fontsource/readex-pro @fontsource/playpen-sans-arabic eecircuit-engine@1.9.0
+npm ci
 npx playwright install chromium      # or set CHROME to an installed Chrome
 ```
 

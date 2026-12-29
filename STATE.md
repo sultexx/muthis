@@ -4,11 +4,24 @@ Last change: 29 December 2026.
 
 ## Stage lane, branch `stage`
 
-- **Done:** the prototype of the stage is in `stage/`: six scenes (circuit, capacitor, engine, gears, processor, search)
-  in four styles. Tested 29 December in a headless browser with software rendering: `phrases.js` 88 of 88,
-  `hands.js` and `bridge.js` passed, `DESK=1 bridge.js` passed with a stand-in for the desktop window.
-- **Not tested anywhere yet:** smoothness on a real graphics card, a transparent window over real programs.
-- **Next:** task 1 in `stage/PLAN.md`.
+- **Implemented task 1, `stage-1`.** Run `npm start` in `stage/`. Pick Pearl or Nib in the five-state
+  comparison. The transparent desktop draws four kinds of marks, a timed caption, a tool chip and five
+  scenes. The sixth scene (invented search results) stays in the web prototype.
+- **Tested** both drops with five invented JSONL turns, including Arabic/English and a mid-stroke cut.
+  The fake core uses the v1 Hub and StageServer. A fresh `MUTHIS_STAGE_URL` skips the demo. No live provider tested.
+  `npm test` passed 4 protocol cases and `test/test_replay.py` passed 2 Windows and real loopback tests.
+- **Measured on Windows, RTX 4060 Laptop, 1920x1080, 144 Hz** with `npm run measure` (see `stage/test/README.md`).
+  Running real engine, five warm seconds, 716/717 frame intervals within 20 ms (99.86%), p95 9.7 ms.
+  Empty for 4 s, zero frame requests or canvas clears, Electron CPU 0.095% summed over processes.
+  Mark 14.1 ms and cancel 28.2 ms including two frames and pixel readback. Scene cancel 21.3 ms.
+  No late caption, mark or scene after cancellation, including during scene load.
+  Point centre errors 1.08/1.07/1.47 physical px at 100/125/150%. Windows was at 125%, other ratios
+  exercised with renderer zoom. Native hit testing passed over ink and the picker. GDI saw the swatch
+  underneath a marked pixel. Windows reported capture exclusion on both windows.
+  One local page load failed during concurrent software rendering. Three isolated 100% reruns passed.
+- **Web tests** passed in Chrome with software rendering. 88 phrases, 20 hands checks, 6 bridge checks,
+  DESK bridge, GLB in four styles and SPICE (8 V and 4 V). Hands now waits for the lesson and camera.
+- **Next** Sultan picks the drop and starts task 2 when ready. No task 1 blocker.
 
 ## Core lane, branch `v6`
 
@@ -33,5 +46,7 @@ From the stage, asked by the core: nothing yet.
 
 ## New dependencies
 
-None since the prototype. In use: three.js 0.172.0 (MIT), eecircuit-engine 1.9.0 (MIT), build123d 0.15 (Apache 2.0),
-Playpen Sans Arabic and Readex Pro (OFL).
+- Electron 45.8.2 (MIT) hosts the sandboxed transparent window and enforces capture exclusion.
+- websockets 17.4 (BSD-3-Clause) reuses the core's one-time socket for the demo.
+- Existing three.js 0.172.0 (MIT), eecircuit-engine 1.9.0 (MIT), build123d 0.15 (Apache 2.0),
+  Playpen Sans Arabic 6.0.0 and Readex Pro 6.0.1 (OFL), Playwright 1.66.1 (Apache 2.0).
