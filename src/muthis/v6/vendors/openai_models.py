@@ -19,8 +19,8 @@ from .base import Context, Event, Finished, Meter, ModelFailed, Price, Progress,
 logger = logging.getLogger("muthis.v6.openai")
 
 _PAGE = "https://developers.openai.com/api/docs/pricing"
-LUNA = Price(0.10, 0.01, 0.125, 0.50, "2026-12-27", _PAGE)
-TERRA = Price(1.00, 0.05, 1.25, 5.00, "2026-12-27", _PAGE)
+LUNA = Price(0.10, 0.01, 0.125, 0.50, "2026-12-29", _PAGE)
+TERRA = Price(1.00, 0.05, 1.25, 5.00, "2026-12-29", _PAGE)
 SETTINGS = {f"{model}/{effort}": Setting("openai", model, effort, price)
             for model, price in (("gpt-6-luna", LUNA), ("gpt-6.1-terra", TERRA)) for effort in ("none", "low")}
 

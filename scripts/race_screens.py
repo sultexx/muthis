@@ -89,7 +89,7 @@ def settings(id, heading, nav, on, rows, ask, target, question, accept, reject=(
         knob = (f'<div class="sw {"off" if control == "off" else ""}" data-n="switch" id="{rid}" '
                 f'aria-label="{e(name)}: {control}"></div>') if control in ("on", "off") else \
             el("button", control, tag="button", id=rid)
-        out.append(f'<div class="row"><div>{e(name)}<small>{e(detail)}</small></div>{knob}</div>')
+        out.append(f'<div class="row" id="row_{rid}"><div>{e(name)}<small>{e(detail)}</small></div>{knob}</div>')
     body = bar([], heading) + side(nav, on, nav_ids) + f'<div class="main"><h1>{e(heading)}</h1>{"".join(out)}</div>'
     return Page(id, "settings", heading, f'<div dir="{"rtl" if rtl else "ltr"}">{body}</div>', ask, target,
                 question, accept, reject)
@@ -99,13 +99,14 @@ def editor(id, file, files, code, term, ask, target, question, accept, reject=()
     """`target` words inside the code are wrapped by `<<id|text>>`."""
     lines = []
     for n, line in enumerate(code.strip("\n").split("\n"), 1):
-        body, rest = "", line
+        body, rest, first = "", line, ""
         while "<<" in rest:
             before, _, rest = rest.partition("<<")
             tag, _, rest = rest.partition("|")
             word, _, rest = rest.partition(">>")
             body += e(before) + f'<span id="{tag}">{e(word)}</span>'
-        lines.append(f'<span style="color:#858585">{n:>3}</span>  {body}{e(rest)}')
+            first = first or f' id="line_{tag}"'
+        lines.append(f'<span style="color:#858585">{n:>3}</span>  <span{first}>{body}{e(rest)}</span>')
     ids = ids or {}
     body = (bar(["File", "Edit", "Selection", "View", "Go", "Run", "Terminal", "Help"], f"{file} - demo")
             + side(files, files.index(file), {files.index(k): v for k, v in ids.items() if k in files})
@@ -122,8 +123,8 @@ def editor(id, file, files, code, term, ask, target, question, accept, reject=()
 def form(id, heading, fields, buttons, ask, target, question, accept, reject=(), rtl=False):
     """fields: (id, label, value, error); buttons: (id, text, primary)."""
     rows = "".join(
-        f'<label>{e(label)}</label><input data-n="field" id="{fid}" aria-label="{e(label)}" value="{e(value)}">'
-        + (f'<div class="err" data-n="text">{e(error)}</div>' if error else "") for fid, label, value, error in fields)
+        f'<div id="row_{fid}"><label>{e(label)}</label><input data-n="field" id="{fid}" aria-label="{e(label)}" value="{e(value)}">'
+        + (f'<div class="err" data-n="text">{e(error)}</div>' if error else "") + "</div>" for fid, label, value, error in fields)
     knobs = "".join(el("button", text, tag="button", id=bid, cls="go" if primary else "") + "&nbsp;&nbsp;"
                     for bid, text, primary in buttons)
     body = bar([], heading) + f'<div class="main" style="left:0;right:0;padding-inline:520px"><h1>{e(heading)}</h1>{rows}<div style="margin-top:26px">{knobs}</div></div>'

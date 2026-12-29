@@ -7,6 +7,7 @@ import io
 import logging
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import PureWindowsPath
@@ -15,7 +16,7 @@ from typing import Any, Callable, Optional
 from ..vision.image import DownscaledImage
 from .elements import ElementReader, Snapshot, under
 from .front_file import names_in_title
-from .locate import locate, pointer_line
+from .locate import centre, locate, pointer_line
 from .marks import Mark
 from .ocr import Page, line_under
 
@@ -26,8 +27,9 @@ JPEG_QUALITY = 90
 WATCH_EVERY_S = 0.4
 CHANGED_SHARE = 0.02          # of a 96 x 54 thumbnail
 PART_NOTE = "the picture shows only a part of it"
-FIXED_NOTES = ("SCREEN ELEMENTS (picture x, front window \"\")", "none", "POINTER , on  text \"\"",
-               "FRONT FILE \"\": " + PART_NOTE)                    # counted by the budget test
+NO_ELEMENTS = "none, so mark by text and its x,y"
+FIXED_NOTES = ("SCREEN ELEMENTS (picture x, front window \"\")", "POINTER , on  text \"\"",
+               "FRONT FILE \"\": " + PART_NOTE, NO_ELEMENTS)                    # counted by the budget test
 
 
 @dataclass
@@ -47,10 +49,17 @@ class Frame:
 
     def elements_text(self) -> str:
         head = f"SCREEN ELEMENTS (picture {self.image.sent_width}x{self.image.sent_height}, front window \"{self.snapshot.window}\")"
-        lines = [f"{i} {e.kind} \"{e.name}\"" for i, e in enumerate(self.snapshot.elements, 1)]
+        names = Counter(e.name for e in self.snapshot.elements)
+        lines = [f"{i} {e.kind} \"{e.name}\"" + (self._place(e.box) if names[e.name] > 1 else "")
+                 for i, e in enumerate(self.snapshot.elements, 1)]
         files = names_in_title(self.snapshot.window)[:1]
         note = [f"FRONT FILE \"{PureWindowsPath(files[0]).name}\": {PART_NOTE}"] if files else []
-        return "\n".join([*note, head, *(lines or ["none"])])
+        return "\n".join([*note, head, *(lines or [NO_ELEMENTS])])
+
+    def _place(self, box) -> str:
+        """Where one of several things with the same name is, in the picture."""
+        x, y = centre(box)
+        return f" {round(x / self.image.scale_x)},{round(y / self.image.scale_y)}"
 
     def pointer_text(self, mouse: Optional[tuple[int, int]] = None) -> str:
         """POINTER for the mouse position when the frame was taken, or for a newer one."""

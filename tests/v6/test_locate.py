@@ -63,3 +63,32 @@ def test_at_most_eighty_elements_and_no_empty_or_outside_ones():
     bad = [Element("button", "", (1, 1, 5, 5)), Element("button", "off", (-900, -900, -800, -800))]
     chosen, total = choose(many + bad, (1920, 1080))
     assert total == 110 and len(chosen) == 80 and not {"", "off"} & {e.name for e in chosen}
+
+
+# ── what the race of 29 December showed ──
+
+
+async def test_buttons_with_the_same_name_can_be_told_apart():
+    """Four rows with a button «Change»: the model must see which one belongs to which row."""
+    from muthis.v6.elements import Element
+    from fakes import fake_eyes
+    frame = await fake_eyes(elements=[Element("button", "Change", (1000, 200, 1100, 240), 1), Element("button", "Save", (100, 300, 200, 340), 1),
+                                      Element("button", "Change", (1000, 400, 1100, 440), 1)]).look()
+    lines = [line for line in frame.elements_text().split("\n") if line[:1].isdigit()]
+    places = [frame.to_sent((1050, y)) for y in (220, 420)]
+    assert lines == [f'1 button "Change" {places[0][0]},{places[0][1]}', '2 button "Save"', f'3 button "Change" {places[1][0]},{places[1][1]}']
+
+
+async def test_without_elements_the_model_is_told_to_mark_by_text():
+    from fakes import fake_eyes
+    text = (await fake_eyes(elements=[]).look()).elements_text()
+    assert text.split("\n")[-1].startswith("none") and "text" in text.split("\n")[-1]
+
+
+def test_the_prompt_teaches_a_place_beside_quoted_text():
+    """Without it «pritn» in the terminal wins over «pritn» in the code, and unread text leaves no mark at all."""
+    from muthis.v6.marks import Mark, MarkReader
+    from muthis.v6.prompt import SYSTEM
+    reader = MarkReader()
+    marks = [m for m in reader.feed(SYSTEM) + reader.finish() if isinstance(m, Mark) and m.text]
+    assert marks and all(m.xy for m in marks)
