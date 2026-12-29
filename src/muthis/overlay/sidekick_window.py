@@ -141,6 +141,10 @@ class SidekickOverlay:
         URL — and cleared by clear_caption()/hide(), the inherited lifecycle."""
         self._enqueue(("show_domain_badge", tuple(domains)))
 
+    def show_tool_chip(self, text: str, point=None) -> None:
+        """v6: one line for the running tool, beside `point` or in the corner. Empty text removes it."""
+        self._enqueue(("show_tool_chip", text, point))
+
     def show_mode_indicator(self, text: str) -> None:
         """DEC-65 (T3): the kernel's mode frame (SYNC fire-and-forget enqueue,
         the set_state pattern). An EMPTY text clears it AND forgets it, so an
@@ -199,6 +203,7 @@ class SidekickOverlay:
             from .rectangle_widget import RectangleWidget
             from .shapes_widget import ShapesWidget
             from .status_indicator import StatusIndicator
+            from .tool_chip import ToolChip
 
             set_dpi_awareness()
             root = tk.Tk()
@@ -234,6 +239,7 @@ class SidekickOverlay:
             # DEC-65 (T3): the kernel's own frame, top-LEFT — every other
             # persistent element is bottom-anchored, so it cannot collide.
             mode = ModeIndicator(rect.canvas, style=style)
+            chip = ToolChip(rect.canvas, screen_size, style=style)
             apply_click_through(root)
             # Cinematic spotlight (v6 D) + WHITEBOARD (v7 Phase 2): its OWN
             # dim Toplevel (alpha on the neon window would dim the neon
@@ -259,7 +265,7 @@ class SidekickOverlay:
                     if not dispatch_command(
                         command, rect=rect, pointer=pointer, animator=animator,
                         shapes=shapes_widget, status=status, caption=caption,
-                        dimmer=dimmer, badge=badge, mode=mode,
+                        dimmer=dimmer, badge=badge, mode=mode, chip=chip,
                         spotlight_on=spotlight,
                     ):
                         root.destroy()
@@ -278,7 +284,7 @@ class SidekickOverlay:
         # interpreter shutdown. Drop every widget/root reference and collect
         # HERE, so Tcl dies on the one thread that owns it. Never raises.
         try:
-            del _drain, dimmer, caption, status, animator, shapes_widget, pointer, rect, root
+            del _drain, chip, dimmer, caption, status, animator, shapes_widget, pointer, rect, root
             import gc
             gc.collect()
         except Exception:  # noqa: BLE001 — teardown must never crash the thread

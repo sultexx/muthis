@@ -1,0 +1,175 @@
+"""One frame: the picture that is sent, what is on it, and what is under the mouse."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional
+
+from ..vision.image import DownscaledImage
+from .elements import ElementReader, Snapshot, under
+from .locate import locate, pointer_line
+from .marks import Mark
+from .ocr import Page, line_under
+
+logger = logging.getLogger("muthis.v6.screen")
+
+SENT_WIDTH = 1280
+JPEG_QUALITY = 90
+WATCH_EVERY_S = 0.4
+CHANGED_SHARE = 0.02          # of a 96 x 54 thumbnail
+FIXED_NOTES = ("SCREEN ELEMENTS (picture x, front window \"\")", "none", "POINTER , on  text \"\"")   # counted by the budget test
+
+
+@dataclass
+class Frame:
+    image: DownscaledImage                      # what the model receives
+    screen: tuple[int, int]                     # physical pixels
+    snapshot: Snapshot
+    page: Optional[Page]
+    thumbnail: bytes = b""
+    media: str = "image/jpeg"
+    taken: float = field(default_factory=time.monotonic)
+
+    def to_sent(self, point: Optional[tuple[int, int]]) -> Optional[tuple[int, int]]:
+        if point is None or not (0 <= point[0] < self.screen[0] and 0 <= point[1] < self.screen[1]):
+            return None
+        return round(point[0] / self.image.scale_x), round(point[1] / self.image.scale_y)
+
+    def elements_text(self) -> str:
+        head = f"SCREEN ELEMENTS (picture {self.image.sent_width}x{self.image.sent_height}, front window \"{self.snapshot.window}\")"
+        lines = [f"{i} {e.kind} \"{e.name}\"" for i, e in enumerate(self.snapshot.elements, 1)]
+        return "\n".join([head, *(lines or ["none"])])
+
+    def pointer_text(self, mouse: Optional[tuple[int, int]] = None) -> str:
+        """POINTER for the mouse position when the frame was taken, or for a newer one."""
+        moved = mouse is not None and mouse != self.snapshot.mouse
+        point = mouse if moved else self.snapshot.mouse
+        element = under(point, self.snapshot.elements) if moved else self.snapshot.under_mouse
+        label = None
+        if element:
+            number = next((i for i, e in enumerate(self.snapshot.elements, 1) if e == element), None)
+            label = f"{number} {element.kind}" if number else element.kind
+            label += f" \"{element.name}\""
+        line = line_under(point, self.page.ready()) if self.page else None
+        return pointer_line(self.to_sent(point), label, line.text if line else None)
+
+    async def find(self, mark: Mark, mouse: Optional[tuple[int, int]] = None):
+        """The box of a mark in physical pixels, or None. Waits for text recognition only when it needs it."""
+        lines = await self.page.lines(mark.text) if mark.text and self.page else []
+        return await asyncio.to_thread(
+            locate, mark, elements=self.snapshot.elements, lines=lines,
+            scale=(self.image.scale_x, self.image.scale_y), screen=self.screen, mouse=mouse or self.snapshot.mouse)
+
+
+@dataclass(frozen=True)
+class Grab:
+    """A raw screen grab and the small thumbnail that tells whether the screen changed."""
+    picture: Any
+    thumbnail: bytes
+
+
+class _Grabber:
+    """mss handles belong to one thread, so one worker owns the handle."""
+
+    def __init__(self) -> None:
+        self._local = threading.local()
+
+    def __call__(self) -> Grab:
+        import mss
+        from PIL import Image
+        from ..vision.screen_capture import PRIMARY_MONITOR_INDEX, _ensure_process_dpi_awareness
+        if not hasattr(self._local, "sct"):
+            _ensure_process_dpi_awareness()
+            self._local.sct = mss.mss()
+        raw = self._local.sct.grab(self._local.sct.monitors[PRIMARY_MONITOR_INDEX])
+        return thumb(Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX"))
+
+
+def thumb(picture) -> Grab:
+    from PIL import Image
+    return Grab(picture, picture.resize((96, 54), Image.BOX, reducing_gap=1.0).convert("L").tobytes())
+
+
+def encode(picture, width: int = SENT_WIDTH) -> DownscaledImage:
+    from PIL import Image
+    w, h = picture.size
+    sent = picture if w <= width else picture.resize((width, round(h * width / w)), Image.LANCZOS)
+    buffer = io.BytesIO()
+    sent.save(buffer, "JPEG", quality=JPEG_QUALITY, subsampling=0)
+    return DownscaledImage(buffer.getvalue(), sent.width, sent.height, w / sent.width, h / sent.height)
+
+
+def changed(before: bytes, after: bytes) -> bool:
+    if len(before) != len(after):
+        return True
+    different = sum(abs(a - b) > 12 for a, b in zip(before, after))
+    return different > CHANGED_SHARE * max(1, len(before))
+
+
+class Eyes:
+    """`look()` gives one frame. `watch()` keeps it fresh while F9 is held."""
+
+    def __init__(self, elements: ElementReader, *, grab: Optional[Callable[[], Grab]] = None,
+                 width: int = SENT_WIDTH, read_text: bool = True, settle_s: float = 0.0) -> None:
+        self._elements, self._grab, self._width, self._read_text = elements, grab or _Grabber(), width, read_text
+        self._settle = settle_s          # the overlay needs this long to wipe the last marks
+        self._pool = ThreadPoolExecutor(1, thread_name_prefix="muthis-grab")
+
+    async def _snap(self) -> Grab:
+        return await asyncio.get_running_loop().run_in_executor(self._pool, self._grab)
+
+    async def look(self, grab: Optional[Grab] = None) -> Optional[Frame]:
+        """Never raises: with no picture the turn goes on without one."""
+        started = time.perf_counter()
+        try:
+            if grab is None and self._settle:
+                await asyncio.sleep(self._settle)
+            snapshot, grab = await asyncio.gather(self._elements.read(), self._ready(grab))
+            page = Page.read(grab.picture) if self._read_text else None
+            image = await asyncio.to_thread(encode, grab.picture, self._width)
+        except Exception as error:  # noqa: BLE001
+            logger.warning("[screen] capture failed (%s)", type(error).__name__)
+            return None
+        logger.info("[screen] %dx%d sent %d KB, elements %d (%s, %d ms), ready in %d ms", image.sent_width,
+                    image.sent_height, len(image.sent_bytes or b"") // 1024, len(snapshot.elements), snapshot.status,
+                    snapshot.ms, (time.perf_counter() - started) * 1000)
+        return Frame(image, grab.picture.size, snapshot, page, grab.thumbnail)
+
+    async def _ready(self, grab: Optional[Grab]) -> Grab:
+        return grab if grab is not None else await self._snap()
+
+    async def watch(self, frame: Optional[Frame], on_change: Callable[[Frame], Any],
+                    every_s: float = WATCH_EVERY_S) -> None:
+        """Until cancelled: when the screen really changes, hand over a new frame. A tree that was
+        still thin (Chromium builds it after the first question) is asked once more."""
+        thin = frame is not None and len(frame.snapshot.elements) < 8
+        while True:
+            await asyncio.sleep(every_s)
+            try:
+                grab = await self._snap()
+            except Exception:  # noqa: BLE001
+                continue
+            if frame is not None and not changed(frame.thumbnail, grab.thumbnail) and not thin:
+                continue
+            fresh = await self.look(grab)
+            if fresh is None:
+                continue
+            better = frame is None or changed(frame.thumbnail, fresh.thumbnail) \
+                or len(fresh.snapshot.elements) > len(frame.snapshot.elements)
+            thin = False
+            if better:
+                frame = fresh
+                on_change(fresh)
+
+    def close(self) -> None:
+        self._pool.shutdown(wait=False, cancel_futures=True)
+        self._elements.close()
+
+
+__all__ = ["Eyes", "Frame", "Grab", "SENT_WIDTH", "changed", "encode", "thumb"]

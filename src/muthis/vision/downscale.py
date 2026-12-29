@@ -36,7 +36,7 @@ import io
 import logging
 import os
 
-from ..kernel.turn import DownscaledImage
+from .image import DownscaledImage
 
 logger = logging.getLogger("muthis.vision.downscale")
 

@@ -1,0 +1,28 @@
+# v6 dependencies, every version pinned. Install: python -m venv .venv-v6 && .venv-v6\Scripts\pip install -r requirements-v6.txt
+# Direct dependencies. requirements-v6.lock.txt holds the full resolved set.
+anthropic==2.25.0
+openai==3.76.1
+httpx==0.28.1
+websockets==17.4
+python-dotenv==1.2.2
+mss==10.2.0
+pillow==12.2.0
+sounddevice==0.5.5
+pynput==1.7.7
+numpy==2.4.6
+comtypes==1.5.1
+winrt-runtime==4.2.1
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Globalization==4!10.0.28000.3231
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
+winrt-Windows.Media.Ocr==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231
+trafilatura==2.1.0
+pypdf==6.14.2
+onnxruntime==1.28.0
+tokenizers==0.23.1
+pytest==9.0.3
+pytest-asyncio==1.4.0
+pytest-xdist==3.8.0
+-e ./sdk

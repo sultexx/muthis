@@ -22,7 +22,7 @@ def _bbox_center(bbox: tuple[int, int, int, int]) -> tuple[int, int]:
 
 def dispatch_command(command: tuple, *, rect, pointer, animator, shapes=None,
                      status=None, caption=None, dimmer=None, badge=None,
-                     mode=None, spotlight_on=True) -> bool:
+                     mode=None, chip=None, spotlight_on=True) -> bool:
     """Apply one overlay command to the view objects. Returns False iff the
     overlay should stop ("close"), True otherwise.
 
@@ -94,6 +94,9 @@ def dispatch_command(command: tuple, *, rect, pointer, animator, shapes=None,
     elif action == "show_domain_badge":  # DEC-20: the attribution backstop
         if badge is not None:
             badge.show(command[1])
+    elif action == "show_tool_chip":  # v6: the tool that is really running
+        if chip is not None:
+            chip.show(command[1], command[2])
     elif action == "show_mode_indicator":  # DEC-65 (T3): the kernel's own frame
         if mode is not None:
             mode.show(command[1])
@@ -158,6 +161,8 @@ def dispatch_command(command: tuple, *, rect, pointer, animator, shapes=None,
             mode.clear()
             if reason_ended:
                 mode.restore()
+        if chip is not None:
+            chip.clear()
         if dimmer is not None:  # ghosting: a capture never sees a dimmed screen
             dimmer.hide()
     return True

@@ -1,0 +1,65 @@
+"""The model says what, the code finds where."""
+
+import pytest
+
+from muthis.v6.elements import Element, choose, under
+from muthis.v6.locate import find_text, locate
+from muthis.v6.marks import parse_mark
+from muthis.v6.ocr import Line, Word
+
+ELEMENTS = [Element("button", "Save", (100, 50, 180, 80)), Element("button", "Save as copy", (300, 50, 420, 80))]
+
+
+def line(*words, y=100):
+    return Line(tuple(Word(text, (x, y, x + 10 * len(text), y + 20)) for x, text in words))
+
+
+LINES = [line((50, "import"), (120, "os")), line((50, 'pritn("area"'), (180, "+"), (200, "total)"), y=140),
+         line((50, "total"), (110, "="), (130, "0"), y=180), line((600, "حفظ"), (560, "الملف"), y=220)]
+
+
+def place(text, mouse=None, **kwargs):
+    args = {"elements": ELEMENTS, "lines": LINES, "scale": (1.5, 1.5), "screen": (1920, 1080), "mouse": mouse, **kwargs}
+    return locate(parse_mark(text), **args)
+
+
+def test_an_element_number_is_its_box():
+    assert place("circle 2") == (300, 50, 420, 80) and place("circle 9") is None
+
+
+def test_quoted_text_is_found_inside_a_longer_token():
+    x1, y1, x2, y2 = place('circle "pritn"')
+    assert (x1, y1, y2) == (50, 140, 160) and 95 <= x2 <= 105
+
+
+def test_repeated_text_takes_the_match_nearest_to_the_models_point_then_the_mouse():
+    assert place('underline "total" 40,120')[1] == 180
+    assert place('underline "total"', mouse=(230, 150))[1] == 140
+    assert place('underline "total"', mouse=(60, 190))[1] == 180
+
+
+@pytest.mark.parametrize("seen, wanted", [("Tota1", "Total"), ("recelve_data", "receive_data"), ("Settlngs", "Settings")])
+def test_a_misread_letter_is_forgiven(seen, wanted):
+    assert find_text(wanted, [line((10, seen))])
+
+
+def test_text_that_is_not_there_is_not_marked():
+    assert place('circle "Bluetooth"') is None
+
+
+def test_raw_coordinates_are_in_the_sent_picture():
+    x1, y1, x2, y2 = place("circle 640,360")
+    assert ((x1 + x2) / 2, (y1 + y2) / 2) == (960, 540)
+    assert place("circle 5000,360") is None
+
+
+def test_the_smallest_thing_under_the_mouse_is_meant():
+    window = Element("window", "all", (0, 0, 1900, 1000))
+    assert under((110, 60), [window, *ELEMENTS]).name == "Save"
+
+
+def test_at_most_eighty_elements_and_no_empty_or_outside_ones():
+    many = [Element("button", f"b{i}", (10, i * 9, 60, i * 9 + 8)) for i in range(110)]
+    bad = [Element("button", "", (1, 1, 5, 5)), Element("button", "off", (-900, -900, -800, -800))]
+    chosen, total = choose(many + bad, (1920, 1080))
+    assert total == 110 and len(chosen) == 80 and not {"", "off"} & {e.name for e in chosen}

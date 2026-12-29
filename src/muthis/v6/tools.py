@@ -1,0 +1,315 @@
+"""The six tools. A result is one status word plus data; it never tells the model how to talk.
+
+Status words: ok, empty, missing, refused, failed, timeout, too_big, unsupported.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Awaitable, Callable, Optional
+from urllib.parse import urlsplit, urlunsplit
+
+from .. import file_reader_notes as file_notes
+from ..broker.net import address_guard, transport
+from ..broker.net import extract as net_extract
+from ..broker.net import fetcher as net_fetcher
+from ..file_reader import MAX_FILE_BYTES, FileReader, _blocked_name, stage_file_gate
+from . import front_file
+from .vendors.base import ToolCall, ToolResult
+
+logger = logging.getLogger("muthis.v6.tools")
+
+PAGE_CHARS = 9000
+PASSAGES = 4
+PASSAGE_CHARS = 1600
+OUTPUT_CHARS = 4000
+_DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)
+_HEADER = re.compile(r"^محتوى الملف .+ \(الأسطر (\d+)-(\d+) من (\d+)\):\n")
+
+Report = Callable[..., Any]        # (id, name, state, detail, ms) -> the `tool` message
+
+
+@dataclass
+class TurnView:
+    """What the tools may know about the live turn."""
+    title: Callable[[], str]
+    look: Callable[[], Awaitable[Optional[ToolResult]]]
+    report: Report = lambda **fields: None
+
+
+@dataclass
+class Session:
+    """What lives as long as the app: links that may be opened and files that were read."""
+    links: set[str] = field(default_factory=set)
+    said: str = ""
+    files: dict[str, Path] = field(default_factory=dict)
+    last_file: Optional[Path] = None
+    last_document: Optional[Path] = None
+    ids: int = 0
+
+
+def same_link(url: str) -> str:
+    """One spelling for one page: no fragment, no last slash, a lower case host."""
+    parts = urlsplit(url.strip())
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower().removeprefix("www."), parts.path.rstrip("/"),
+                       parts.query, ""))
+
+
+def site(url: str) -> str:
+    return (urlsplit(url).hostname or "").removeprefix("www.")
+
+
+class Toolbox:
+    def __init__(self, *, search: Any = None, fetcher: Any = None, reader: Any = None, documents: Any = None,
+                 make_runner: Optional[Callable[..., Any]] = None, kill: Optional[Callable[[str], Awaitable[None]]] = None,
+                 find_file: Callable[..., Optional[Path]] = front_file.front_file,
+                 find_name: Callable[..., Optional[Path]] = front_file.find) -> None:
+        self._search, self._fetcher, self._documents = search, fetcher, documents
+        self._reader = reader or FileReader()
+        self._make_runner, self._kill = make_runner or _runner, kill or _docker_kill
+        self._find_file, self._find_name = find_file, find_name
+        self.session = Session()
+        self._cleanup: set[asyncio.Task] = set()
+
+    def heard(self, words: str) -> None:
+        """A link he says himself may be opened."""
+        self.session.said = (self.session.said + " " + words.lower())[-4000:]
+
+    async def run(self, call: ToolCall, view: TurnView) -> ToolResult:
+        """One tool call. Never raises except when the turn is cancelled."""
+        work = {"search": self._search_web, "open_page": self._open_page, "run_code": self._run_code,
+                "read_file": self._read_file, "ask_document": self._ask_document, "look": self._look}.get(call.name)
+        if work is None:
+            return ToolResult("refused", "no such tool")
+        self.session.ids += 1
+        chip, started = self.session.ids, time.monotonic()
+        detail = {"text": SOURCES.get(call.name, "")}
+
+        def report(state: str, more: str = "", ms: Optional[int] = None) -> None:
+            text = " · ".join(p for p in (detail["text"], more) if p)
+            view.report(id=chip, name=call.name, state=state, detail=text, **({} if ms is None else {"ms": ms}))
+
+        if call.name == "search" and self._search is not None:
+            detail["text"] = getattr(self._search, "name", "").capitalize()
+        subject = str(call.args.get("query") or call.args.get("question") or "")
+        if call.name == "open_page":
+            subject = site(str(call.args.get("url") or ""))
+        report("started", subject)
+        try:
+            result, seen = await work(call.args, view)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001 - a tool must not cost the turn
+            logger.warning("[tools] %s broke (%s)", call.name, type(error).__name__)
+            result, seen = ToolResult("failed", type(error).__name__), ""
+        took = int((time.monotonic() - started) * 1000)
+        good = result.status in ("ok", "empty")
+        report("finished" if good else "failed", seen or ("" if good else result.status), took)
+        logger.info("[tools] %s %s in %d ms", call.name, result.status, took)
+        return result
+
+    # ── web ──
+
+    async def _search_web(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
+        query = str(args.get("query") or "").strip()
+        if not query or self._search is None:
+            return ToolResult("failed", "no query" if not query else "no search provider"), ""
+        answer = await self._search.search(query)
+        if not answer.ok:
+            return ToolResult("failed", "the search service did not answer", cost_usd=answer.cost_usd or 0.0), ""
+        if not answer.results:
+            return ToolResult("empty", cost_usd=answer.cost_usd or 0.0), ""
+        self.session.links |= {same_link(r.url) for r in answer.results}
+        data = "\n\n".join(f"{i}. {r.title}\n{r.url}\n{r.snippet}" for i, r in enumerate(answer.results, 1))
+        return ToolResult("ok", data, cost_usd=answer.cost_usd or 0.0), site(answer.results[0].url)
+
+    def may_open(self, url: str) -> bool:
+        """A link from this session's results, or a site whose address he said."""
+        if same_link(url) in self.session.links:
+            return True
+        host = site(url)
+        return bool(host) and host in {d.removeprefix("www.") for d in _DOMAIN.findall(self.session.said)}
+
+    async def _open_page(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
+        url = str(args.get("url") or "").strip()
+        if "://" not in url and url:
+            url = "https://" + url
+        if not self.may_open(url):
+            return ToolResult("refused", "not in the search results and not a link he gave"), ""
+        page = await self._fetcher.fetch_readable(url)
+        if not page.ok:
+            return ToolResult(_page_status(page), f"HTTP {page.status}" if page.status else ""), page.domain
+        text = page.content.replace(net_extract.EXTRACT_TRUNCATED_AR, "").strip()
+        cut = len(text) > PAGE_CHARS
+        return ToolResult("ok", f"{page.domain}\n{text[:PAGE_CHARS]}{' (cut here)' if cut else ''}"), page.domain
+
+    # ── files ──
+
+    async def _open_name(self, path: str, view: TurnView, *, documents: bool = False) -> Optional[Path]:
+        """The file he means. A name without a folder is looked for; no name means the front window."""
+        title = view.title()
+        if path:
+            given = Path(path.strip().strip('"')).expanduser()
+            if given.is_absolute():
+                return given
+            known = self.session.files.get(given.name.casefold())
+            return known or await asyncio.to_thread(self._find_name, given.name, title)
+        found = await asyncio.to_thread(self._find_file, title, documents=documents)
+        return found or (self.session.last_document if documents else self.session.last_file)
+
+    async def _read_file(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
+        path = await self._open_name(str(args.get("path") or ""), view)
+        if path is None:
+            return ToolResult("missing", f"front window: {view.title()}"), ""
+        text = await self._reader.read({"path": str(path)})
+        head = _HEADER.match(text)
+        if not head:
+            return ToolResult(_file_status(text), path.name), path.name
+        self.session.files[path.name.casefold()] = path
+        self.session.last_file = path
+        body = text[head.end():].replace(file_notes.TRUNCATION_NOTE_AR, "\n(cut here)")
+        return ToolResult("ok", f"{path.name}, lines {head[1]}-{head[2]} of {head[3]}\n{body}"), path.name
+
+    async def _ask_document(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
+        path = await self._open_name("", view, documents=True)
+        if path is None:
+            return ToolResult("missing", f"front window: {view.title()}"), ""
+        if self._documents is None:
+            return ToolResult("unsupported", path.name), path.name
+        opened = await self._documents.open(path)
+        if not opened.ok:
+            return ToolResult("failed", path.name), path.name
+        self.session.last_document = path
+        if opened.text:
+            return ToolResult("ok", f"{path.name}\n{opened.text}"), path.name
+        passages, _ = await asyncio.to_thread(self._documents.query, str(args.get("question") or ""))
+        chosen, parents = [], set()
+        for passage in passages:
+            if passage.parent not in parents and len(chosen) < PASSAGES:
+                parents.add(passage.parent)
+                chosen.append(passage)
+        if not chosen:
+            return ToolResult("empty", path.name), path.name
+        data = "\n\n".join(f"[page {p.page}] {p.text[:PASSAGE_CHARS]}" if p.page else p.text[:PASSAGE_CHARS]
+                           for p in chosen)
+        return ToolResult("ok", f"{path.name}\n{data}"), path.name
+
+    # ── code ──
+
+    async def _run_code(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
+        """Runs in a container made for this one call. His files go in as copies."""
+        staged: list[dict] = []
+        for name in list(args.get("files") or [])[:10]:
+            path = await self._open_name(str(name), view)
+            if path is None or not path.is_file():
+                return ToolResult("missing", str(name)), ""
+            if _blocked_name(path.name) or _blocked_name(path.resolve().name):
+                return ToolResult("refused", path.name), path.name
+            if path.stat().st_size > MAX_FILE_BYTES:
+                return ToolResult("too_big", path.name), path.name
+            staged.append({"name": path.name, "content": await asyncio.to_thread(
+                path.read_text, encoding="utf-8-sig", errors="replace")})
+        code = str(args.get("code") or "")
+        if not code.strip() and staged:
+            code = staged.pop(0)["content"]
+        outcome = await self._in_sandbox({"language": args.get("language"), "code": code, "files": staged})
+        if outcome.exit_code is None and not outcome.timed_out:
+            return ToolResult("failed", _sandbox_reason(outcome.note_ar)), ""
+        data = f"exit code {outcome.exit_code}"
+        for label, stream in (("output", outcome.stdout_tail), ("errors", outcome.stderr_tail)):
+            if stream.strip():
+                data += f"\n{label}:\n{stream.strip()[-OUTPUT_CHARS:]}"
+        if outcome.timed_out:
+            return ToolResult("timeout", data), ""
+        return ToolResult("ok" if outcome.exit_code == 0 else "failed", data), f"exit {outcome.exit_code}"
+
+    async def _in_sandbox(self, args: dict) -> Any:
+        """When the turn is cut the container is killed, even if Docker is still creating it."""
+        live: dict[str, Any] = {"name": None, "stop": False}
+
+        def active(name: Optional[str]) -> None:
+            live["name"] = name
+            if name and live["stop"]:
+                self._later(self._kill(name))
+
+        task = asyncio.ensure_future(self._make_runner(on_active=active).run(args))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            live["stop"] = True
+            if live["name"]:
+                self._later(self._kill(live["name"]))
+            self._later(_quiet(task))         # the runner removes the container itself
+            raise
+
+    def _later(self, work: Awaitable[Any]) -> None:
+        task = asyncio.ensure_future(work)
+        self._cleanup.add(task)
+        task.add_done_callback(self._cleanup.discard)
+
+    async def settle(self) -> None:
+        """Wait until every cut container is gone."""
+        while self._cleanup:
+            await asyncio.gather(*self._cleanup, return_exceptions=True)
+
+    # ── the screen ──
+
+    async def _look(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
+        return await view.look() or ToolResult("failed"), ""
+
+    async def aclose(self) -> None:
+        await self.settle()
+        for part in (self._search, self._fetcher):
+            if part is not None and hasattr(part, "aclose"):
+                await part.aclose()
+
+
+SOURCES = {"run_code": "Docker"}
+
+
+async def _quiet(task: asyncio.Task) -> None:
+    await asyncio.gather(task, return_exceptions=True)
+
+
+def _runner(*, on_active: Callable[[Optional[str]], None]) -> Any:
+    from muthis_plugins.sandbox_exec.runner import SandboxRunner
+    return SandboxRunner(stage_gate=stage_file_gate, on_active=on_active)
+
+
+async def _docker_kill(name: str) -> None:
+    from muthis_plugins.sandbox_exec.docker_cmd import build_kill
+    process = await asyncio.create_subprocess_exec(*build_kill(name), stdout=asyncio.subprocess.DEVNULL,
+                                                   stderr=asyncio.subprocess.DEVNULL)
+    await process.wait()
+
+
+def _sandbox_reason(note: Optional[str]) -> str:
+    from muthis_plugins.sandbox_exec import runner
+    return {runner.DOCKER_UNAVAILABLE_AR: "Docker is not running, nothing was run",
+            runner.BAD_LANGUAGE_AR: "language not supported", runner.NO_CODE_AR: "no code",
+            runner.FILES_TOO_LARGE_AR: "files too big"}.get(note or "", "nothing was run")
+
+
+def _file_status(note: str) -> str:
+    if note == file_notes.FILE_BLOCKED_AR:
+        return "refused"
+    if note == file_notes.FILE_TOO_LARGE_AR:
+        return "too_big"
+    if note == file_notes.FILE_NOT_TEXT_AR or "PDF" in note or "Word" in note:
+        return "unsupported"
+    return "failed" if note == file_notes.FILE_READ_ERROR_AR else "missing"
+
+
+def _page_status(page: Any) -> str:
+    return {transport.TIMEOUT_AR: "timeout", transport.TOO_LARGE_AR: "too_big",
+            net_fetcher.ROBOTS_BLOCKED_AR: "refused", net_fetcher.PDF_UNSUPPORTED_AR: "unsupported",
+            net_fetcher.CONTENT_TYPE_AR: "unsupported", address_guard.BLOCKED_ADDRESS_AR: "refused",
+            address_guard.SCHEME_AR: "refused", address_guard.BAD_URL_AR: "refused"}.get(page.text_ar, "failed")
+
+
+__all__ = ["Session", "Toolbox", "TurnView", "same_link", "site"]
