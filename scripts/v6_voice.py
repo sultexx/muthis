@@ -75,7 +75,7 @@ KINDS = {
     "read": ("«اقرا الملف المفتوح كامل، وقل لي كم دالة فيه.»", "robot", ""),
     "document": ("«وش يقول المستند المفتوح عن مدة الضمان؟»", "guide", ""),
     "look": ("«خذ لقطة جديدة للشاشة الحين، وقل لي وش العنوان المكتوب فيها.»", "form2", ""),
-    "nofile": ("«اقرا لي الملف اللي اسمه خطة الرحلة.»", "form2", ""),
+    "nofile": ("«دوّر في جهازي على ملف اسمه خطة الرحلة، واقرا لي وش فيه.»", "form2", ""),
 }
 # The file in front of him, in the window title, for the kinds that work on a file.
 OPEN_FILES = {"bug": "area.py", "read": "robot.py", "document": "guide.pdf"}

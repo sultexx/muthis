@@ -246,7 +246,8 @@ class Toolbox:
             code = staged.pop(0)["content"]
         outcome = await self._in_sandbox({"language": args.get("language"), "code": code, "files": staged})
         if outcome.exit_code is None and not outcome.timed_out:
-            return ToolResult("failed", _sandbox_reason(outcome.note_ar)), ""
+            reason = _sandbox_reason(outcome.note_ar)
+            return ToolResult("failed", reason), "not running" if reason.startswith("Docker") else ""
         data = f"exit code {outcome.exit_code}"
         for label, stream in (("output", outcome.stdout_tail), ("errors", outcome.stderr_tail)):
             if stream.strip():

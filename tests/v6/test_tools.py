@@ -223,7 +223,7 @@ def test_the_folder_in_the_title_wins_over_a_newer_file(tmp_path):
     (0, False, "", "ok", "finished", "Docker · exit 0"),
     (1, False, "", "error", "finished", "Docker · exit 1"),              # it ran, and the code is wrong
     (None, True, "", "stopped", "finished", "Docker · stopped"),
-    (None, False, "closed", "failed", "failed", "Docker · failed")])     # nothing ran
+    (None, False, "closed", "failed", "failed", "Docker · not running")])     # nothing ran
 async def test_code_that_ended_with_an_error_did_run(code, timed_out, note, status, chip, detail):
     from muthis_plugins.sandbox_exec.runner import DOCKER_UNAVAILABLE_AR
 
