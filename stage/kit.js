@@ -93,16 +93,19 @@ export function looks(parts, tint = {}, { marker = {}, fill = {}, dense = {} } =
     const rim = new T.ShaderMaterial({ side: T.BackSide, clipping: true, clippingPlanes: P.line, uniforms: { size },
       vertexShader: '#include <clipping_planes_pars_vertex>\nuniform vec2 size; void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.);\n#include <clipping_planes_vertex>\nvec4 p = projectionMatrix * mvPosition; vec3 n = normalMatrix * normal; p.xy += normalize(n.xy + vec2(1e-5)) * 2.6 / size * p.w; gl_Position = p; }',
       fragmentShader: '#include <clipping_planes_pars_fragment>\nvoid main(){\n#include <clipping_planes_fragment>\ngl_FragColor = vec4(1.);\n#include <colorspace_fragment>\n}' });
+    const drawLines = [];
     const mine = m => { if (!own.has(m)) { const c = m.clone(); c.name = m.name; c.clippingPlanes = P.real; c.onBeforeCompile = lit; c.emissive.set(0xff5a2c); c.emissiveIntensity = 0; own.set(m, c); } return own.get(m); }, each = (m, f) => Array.isArray(m) ? m.map(f) : f(m);
     for (const o of list) {
       const put = (kind, q) => { q.userData.skip = true; q.visible = false; q.castShadow = false; o.add(q); kids[kind].push(q); };
-      put('line', new T.Mesh(o.geometry, each(o.material, m => m.name === 'cut' ? cut : body))); put('line', new T.LineSegments(edgesOf(o.geometry), line)); put('line', new T.Mesh(clean(o.geometry), rim)); kids.line[kids.line.length - 1].userData.hull = true; put('xray', new T.Mesh(o.geometry, ghost)); kids.xray[kids.xray.length - 1].renderOrder = 6;
+      drawLines.push(()=>{ put('line', new T.Mesh(o.geometry, each(o.material, m => m.name === 'cut' ? cut : body))); put('line', new T.LineSegments(edgesOf(o.geometry), line)); put('line', new T.Mesh(clean(o.geometry), rim)); kids.line[kids.line.length - 1].userData.hull = true; });
+      put('xray', new T.Mesh(o.geometry, ghost)); kids.xray[kids.xray.length - 1].renderOrder = 6;
       o.material = each(o.material, mine); o.userData.cast = o.castShadow;
     }
     const mats = [...own.values()], me = out[key] = { mats, now: 'real', ghost,
       get ink() { if (!me.pen) { me.pen = sketch(parts[key], list, { seen: hook.seen, width, size, beat, planes: P.ink, cut: marker[key] || 0xffe2a8, fill: fill[key] || 0xffffff }); kids.ink = me.pen.kids; } return me.pen; },
       strip() { if (!me.pen) return; for (const q of me.pen.kids) q.removeFromParent(); me.pen = null; kids.ink = []; },
       set(below, above = below, y = FAR) { // `below` under the height y, `above` over it
+        if (below === 'line' || above === 'line') for (const draw of drawLines.splice(0)) draw();
         if (below === 'ink' || above === 'ink') me.ink; for (const k in P) { const a = below === k, b = above === k; P[k][0].constant = a && !b ? y : FAR; P[k][1].constant = b && !a ? -y : FAR; const on = a || b; if (k === 'real') { for (const m of mats) m.visible = on; for (const o of list) o.castShadow = on && o.userData.cast; } else for (const q of kids[k]) q.visible = on; }
         if (below === above) me.now = below; parts[key].ghost = me.now === 'xray' || me.now === 'off';
       }, glow(v) { for (const m of mats) m.emissiveIntensity = v; const q = clamp(v * 3, 0, 1); ghost.uniforms.k.value = k0 * (1 + v * 2.4); line.color.setHex(0xeaf7ff).lerp(HOT, q); me.pen?.U.color.value.setHex(0x12272b).lerp(CORAL, q); } };

@@ -14,8 +14,9 @@ const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'tex
 const allowed = [
   /^\/tags\.css$/,
   /^\/desktop\/(ink|scene|studio|quiet)\.(html|mjs|css)$/,
-  /^\/desktop\/((motion|playback|preview|tools|calculation|facts)\.mjs|fonts\.css)$/,
+  /^\/desktop\/((motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
+  /^\/node_modules\/three\/examples\/jsm\/(loaders\/GLTFLoader|utils\/BufferGeometryUtils)\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,
   /^\/node_modules\/three\/build\/three\.(core|module)\.min\.js$/,
   /^\/node_modules\/@fontsource\/(playpen-sans-arabic|readex-pro)\/((arabic|latin)-(500|700)\.css|files\/[\w-]+\.woff2)$/
@@ -28,6 +29,14 @@ const webPreferences = {
 protocol.registerSchemesAsPrivileged([{ scheme: 'muthis', privileges: { standard: true, secure: true } }]);
 
 function localOnly() {
+  ipcMain.handle('part-asset', async (event,id)=>{
+    if (!event.senderFrame.url.startsWith(origin+'/desktop/') || !/^[a-z][a-z0-9_]{0,39}$/.test(id)) throw Error('part id');
+    const dir=path.join(root,'parts',id);
+    const [raw,bytes]=await Promise.all([readFile(path.join(dir,'part.json'),'utf8'),readFile(path.join(dir,id+'.glb'))]);
+    const meta=JSON.parse(raw);
+    if (meta.id!==id || bytes.length>3000000) throw Error('bad part');
+    return {meta,bytes};
+  });
   const local = session.fromPartition(webPreferences.partition);
   local.setPermissionRequestHandler((_wc, _name, respond) => respond(false));
   local.setPermissionCheckHandler(() => false);
@@ -80,12 +89,17 @@ async function overlay(report) {
     }
     return { view, wc, ready, send };
   };
-  let scene = null;
+  let scene = null, standby;
   const pen = makeLayer('ink', 0);
   const resize = () => {
     const b=display();
     win.setBounds(b);
     for (const v of win.contentView.children) v.setBounds({ ...b, x: 0, y: 0 });
+    if (standby) {
+      const width=Math.round(Math.min(b.width*.8,b.height*1.07)),height=Math.round(b.height*.74);
+      standby.bounds={width,height,x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round(b.height*.055)};
+      standby.win.setBounds(standby.bounds);
+    }
     if (scene) {
       const r=scene.win.getBounds(), width=Math.min(r.width,b.width), height=Math.min(r.height,b.height);
       scene.win.setBounds({width,height,x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round((b.height-height)/2)});
@@ -94,19 +108,29 @@ async function overlay(report) {
   screen.on('display-metrics-changed', resize);
   screen.on('display-added', resize);
   screen.on('display-removed', resize);
-  function openPanel(name) {
+  function makePanel() {
     const b=display(), width=Math.round(Math.min(b.width*.8,b.height*1.07)), height=Math.round(b.height*.74);
     const bounds={x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round(b.height*.055),width,height};
     const panel=new BrowserWindow({ ...frameless, ...bounds, webPreferences, movable:true, focusable:false, title:'مطحس' });
     protect(panel);
     const wc=panel.webContents, ready=load(wc,'scene');
-    const item={name,win:panel,wc,ready,bounds,
+    const item={win:panel,wc,ready,bounds,
       send(m) { ready.then(()=>{if (scene===item) wc.send('message',m);},()=>{if(scene===item) closeScene(true);}); }};
-    const broken=()=>{if (scene===item) closeScene(true);};
+    const broken=()=>{
+      if (scene===item) closeScene(true);
+      if (standby===item) { standby=null; if(!panel.isDestroyed()) panel.destroy(); }
+    };
+    ready.catch(broken);
     wc.once('render-process-gone',broken);
-    item.timeout=setTimeout(broken,15000);
+    panel.once('closed',broken);
+    return item;
+  }
+  function openPanel(name) {
+    const item=standby||makePanel();
+    standby=null;
+    item.name=name;
+    item.timeout=setTimeout(()=>{if(scene===item) closeScene(true);},15000);
     pen.send({t:'locate'});
-    panel.once('closed',()=>{ if (scene===item) closeScene(true); });
     return item;
   }
   function reveal(item) {
@@ -159,9 +183,13 @@ async function overlay(report) {
     ipcMain.off('scene-state', state);
     ipcMain.off('panel-action', action);
     closeScene();
+    standby?.win.destroy();
     pen.wc.close();
   });
-  await pen.ready;
+  // Ready an empty drawing surface concurrently with the pen. No library
+  // geometry is requested before scene.open. A GPU failure leaves the pen up.
+  const empty=standby=makePanel();
+  await Promise.all([pen.ready,empty.ready.catch(()=>{})]);
   // The surface is click-through. Read the cursor in monitor-local DIPs without hooking input.
   let previous;
   const cursor = setInterval(() => {
@@ -205,7 +233,7 @@ async function ordinary(page) {
   await load(win.webContents,page);
   return win;
 }
-async function studio() {
+async function studio(compare=process.argv.includes('--motor')) {
   const win = new BrowserWindow({ width: 1260, height: 780, minWidth: 820, minHeight: 570,
     show: false, backgroundColor: '#0d2226', webPreferences });
   win.setMenu(null);
@@ -217,7 +245,7 @@ async function studio() {
   }));
   await load(win.webContents, 'studio');
   const checks=require('../dev/status.json').map(row=>({...row,checked_ms:Date.now()}));
-  win.webContents.send('message', { t:'recordings', turns, checks, values:require('./preferences.cjs').settings() });
+  win.webContents.send('message', { t:'recordings', compare, turns, checks, values:require('./preferences.cjs').settings() });
   win.show();
   return win;
 }

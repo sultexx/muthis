@@ -4,15 +4,16 @@ Last change: 30 December 2026. `v6-m1` and `stage-2` are joined in this commit. 
 
 ## Stage lane, branch `stage`
 
-- **Implemented `stage-3a`.** One panel across turns, instant transition finish on a cut, local close reports,
-  pointing, values and part facts, visible corrections, three marks through idle + 6 s, voice setting and exit timer.
-- **Tested** 20 Node cases including all 62 core rows, 4 Python cases. `npm run joint` kept the same real panel
-  across four turns and a cut. See `examples/joint` and `examples/stage_messages`. Fake voice and pointer events.
-  Native no-activation style and 706 outside points passed. Reconnected with feed, exited after 5.45 s without.
-- **Measured** one Windows 125% display, RTX 4060 Laptop, 1920×1080 at 144 Hz. Panel open, ink 29.5 ms, cancel 29.9 ms.
-  717/717 intervals ≤20 ms, p95 8.7 ms. Still panel 0 frames, app 0.078% CPU. System CPU 11.4% idle, 26.6% moving.
-  Renderer 100/125/150% errors 1.02/1.39/1.42 px. At 39% initial system CPU one earlier scale run took 121.3 ms to show ink.
-- **Next** pilot motor. Live core integration belongs to the core lane. No new dependencies.
+- **Implemented** `stage-3a` session panels, pointing, close and correction reports, idle sleep, marks, failure proof,
+  voice control and shutdown. `stage-3` adds `npm run motor` and scene `part`, set `{"id":"dc_motor","cut":true,"speed":1}`.
+- **Tested** 20 Node cases incl. 62 recorded rows, 4 Python cases. Real panel, simulated core/voice/pointer. Four turns,
+  one cut, R2=6 Ω, marks at 5 s, WS_EX_NOACTIVATE and GDI exclusion, 706 outside probes. Reconnected with feed, quit after 5.55 s without.
+  Web and studio passed. 4 styles, 105 swept pairs, 72,968 triangles, 2.70 MB. Open 622 ms, 624 ms after circuit.
+- **Measured** Windows 125%, RTX 4060 Laptop, 1920×1080 at 144 Hz. Panel open. First ink 72.5 ms, cancel 25.4, mid-transition 16.3.
+  681/682 within 20 ms, p95 11.0 ms. Still 0 GL calls/frames, app 0.212% CPU. System busy at 21.1% idle, 33.2% moving.
+  Renderer 100/125/150% errors 1.05/1.06/1.61 px (100/150 simulated). Earlier at 39% system CPU one scale test took 121.3 ms.
+- **Next** Sultan judges the two models. Unsourced internal dimensions are illustrative. No new dependencies or stage blockers.
+- **Needed from the other lane** Resolve aliases in `stage/parts/*/part.json` to `{"t":"scene.open","scene":"part","set":{"id":"dc_motor"}}`.
 
 ## Core lane, branch `v6`
 

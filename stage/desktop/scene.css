@@ -16,6 +16,37 @@ button[aria-pressed=true] { color:#12272b; background:#84ddd1 }
 #ink { cursor:grab }
 #ink:active { cursor:grabbing }
 #tags { pointer-events:none }
+#machine { position:fixed; inset:0; pointer-events:none; --panel:#12272bef }
+#machine button { font:500 13px 'Readex Pro',sans-serif; padding:6px 10px; background:#244347 }
+#machine button:hover { background:#3d6164 }
+#machine button:disabled { opacity:.47; cursor:default }
+#machine [aria-pressed=true] { color:#12272b; background:#96e9d8 }
+#machine [data-act=run] { color:white; background:var(--coral) }
+#drive,#pieces { position:absolute; display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
+  gap:4px; padding:6px; background:var(--panel); border-radius:13px; pointer-events:auto; bottom:13px;
+  left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 34px) }
+#pieces { bottom:100px; max-height:calc(100vh - 160px); overflow:auto; width:345px; z-index:1 }
+#pieces button { width:49%; padding:9px 2px }
+#readout { position:absolute; top:58px; left:16px; right:16px; text-align:center; color:#183538;
+  font-size:13px; line-height:1.65; white-space:pre-wrap }
+#readout .rpm { font-weight:700; font-size:16px; font-variant-numeric:tabular-nums }
+#readout .flow, #readout .explain { color:#09665f; font-size:13px }
+:is([data-style=plan],[data-style=xray]) #readout { color:white }
+:is([data-style=plan],[data-style=xray]) #readout :is(.flow,.explain) { color:#9ceadb }
+@media(max-width:600px) {
+  #machine button { font-size:12px; padding:5px 8px }
+  #readout { font-size:12px; top:66px }
+  #readout .rpm { font-size:14px }
+  #readout .flow, #readout .explain { font-size:11px }
+  header { gap:3px; font-size:12px }
+  #reset { font-size:11px }
+}
+[data-style=plan] #readout { top:85px }
+@media(max-height:440px) {
+  #readout .measure { display:none }
+  #readout { top:54px; line-height:1.35 }
+  #drive { bottom:6px }
+}
 #gl, #ink, #tags { position: fixed; inset: 0; width: 100%; height: 100% }
 #sheet canvas { position: fixed; border-radius: 16px; box-shadow: 0 10px 36px #00162345 }
 body[data-style=xray]::before {

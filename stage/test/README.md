@@ -17,6 +17,37 @@ example only. Click the title bar and drag the scene, resize with the lower righ
 drag the model to orbit in 3D, use the wheel to zoom and click a part to see its name.
 F9 cuts a preview. The studio uses no microphone, live provider or desktop capture.
 
+### Motor and engine
+
+`npm run motor` opens the studio directly on the working cutaway beside the four-stroke
+engine. Pick a style in the sidebar to change both. Drag either model to orbit it.
+Select a motor component in the view or from its list for its name and function.
+The local buttons and the following example messages use the same history.
+
+```jsonl
+{"v":1,"t":"scene.open","turn":1,"seq":2,"scene":"part","set":{"id":"dc_motor","style":"real","cut":true,"speed":1}}
+{"v":1,"t":"scene.set","turn":1,"seq":3,"scene":"part","set":{"sel":"armature","iso":["armature"]}}
+{"v":1,"t":"scene.set","turn":1,"seq":4,"scene":"part","set":{"iso":[],"look":{"cover":"xray"},"speed":0.25,"cam":"side"}}
+{"v":1,"t":"scene.set","turn":1,"seq":5,"scene":"part","set":{"look":{},"explode":1,"speed":0,"cam":"auto"}}
+{"v":1,"t":"undo","turn":1,"seq":6}
+```
+
+The arrows follow conventional current from positive to negative. At 6 V with no load,
+the specified output is 6,100 rpm. Multiplying by 27/10 × 37/20 gives 30,469.5 rpm at
+the motor. The displayed rates are nominal. Only the animation slows down, by 1,200
+at speed 1 or 4,800 at 0.25. Disassembly stops rotation. See
+[`part.json`](../parts/dc_motor/part.json) for source pages, dimensions and details
+of the illustrative internal geometry. Rebuild with `node parts/dc_motor/make.mjs`.
+
+`npm run parts` checks the exported nodes, measurements, joints and sources, sweeps
+the mesh pairs along each disassembly interval from the indexed rest pose and checks
+clearance at full separation. The desktop check times a first request in an initialized
+stage through the first drawn frame and window reveal, then times a second request
+after switching from a circuit. It also exercises the panel
+controls and message sequence and compares the shaft angles. It saves
+`test/out/dc_motor-sheet.png` (assembled and apart) and four `pair-*.png` studio
+comparisons. These synthetic pictures stay local.
+
 For the desktop demo, create the environment once.
 
 ```powershell
@@ -46,6 +77,7 @@ npm run body
 npm run panel
 npm run quiet
 npm run review -- --full
+npm run parts
 npm run measure
 npm run measure -- --positions --scale=1
 npm run measure -- --positions --scale=1.25

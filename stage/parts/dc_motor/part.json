@@ -62,9 +62,14 @@
   "views": {
     "auto": [0.79, 0.34],
     "side": [0, 0],
+    "apart": [0.34, 0.83],
     "front": [1.570796327, 0],
     "gears": [1.18, 0.27]
   },
+  "labels": [
+    {"id":"armature", "text":"العضو الدوّار", "anchor":[-3, 1, -6.8], "place":"left", "tone":"#0f9c92"},
+    {"id":"idler", "text":"الترس المركّب", "anchor":[-4.1, 2.3, 2.36], "place":"right", "tone":"#f2380a"}
+  ],
   "section": [
     "cover"
   ],

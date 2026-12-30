@@ -6,7 +6,7 @@ const catalog = {
   tools: ['الأدوات','أمثلة محاكية',{search:'يبحث',open_page:'يفتح صفحة',run_code:'يشغّل كود',read_file:'يقرأ ملف',ask_document:'يسأل مستند',look:'يشوف الشاشة',build:'يبني مجسم',pair:'أداتان معًا',failed:'تعذّر التشغيل',unknown:'أداة جديدة'}],
   marks: ['العلامات','رسم بالريشة',{circle:'دائرة',underline:'خط تحت الكلمة',arrow:'سهم',point:'نقطة',
     box:'إطار',bracket:'قوس وملاحظة',correct:'تصحيح',number:'ترتيب الخطوات'}],
-  scenes: ['المشاهد','المجسّمات',{engine:'محرك',gears:'ترسان',circuit:'دائرة كهربائية',rc:'شحن المكثّف',cpu:'معالج',search:'بحث وحساب تجريبي'}],
+  scenes: ['المشاهد','المجسّمات',{engine:'محرك رباعي الأشواط',part:'محرك تيار مستمر',compare:'المحركان جنبًا لجنب',gears:'ترسان',circuit:'دائرة كهربائية',rc:'شحن المكثّف',cpu:'معالج',search:'بحث وحساب تجريبي'}],
   turns: ['الأدوار','تسجيلات تجريبية',{course:'موعد التسليم',editor:'المحرر',route:'خريطة المعرض',interrupt:'مقاطعة الشرح',engine:'شرح المحرك'}],
   windows: ['النوافذ','معاينة محلية',{welcome:'دليل F9',settings:'الإعدادات',status:'قبل الفحص',demo:'فحص تجريبي'}]
 };
@@ -20,7 +20,7 @@ const tools = {
 const icons = {cut:'listening',search:'search',open_page:'open',run_code:'run',read_file:'read',ask_document:'read',
   look:'look',build:'build',failed:'trouble',pair:'search',unknown:'idle'};
 let group='states', pick='pointing', style='ink', recordings, scene, queue, last;
-let preferences, checks, sceneTime=0, frameId;
+let reference, preferences, checks, sceneTime=0, frameId;
 const surface = $('surface'), desk = $('desk');
 function icon(node, name) {
   const svg = node.id==='logo' ? node : el('svg',{viewBox:'-62 -62 124 124'},node);
@@ -60,7 +60,8 @@ function menu() {
     style=key; select();
     if (scene) {
       player.playing=true;
-      send({t:'scene.set',scene:pick,set:{style}});
+      send({t:'scene.set',scene:pick==='compare'?'part':pick,set:{style}});
+      reference?.contentWindow.previewMessage?.({t:'scene.set',scene:'engine',set:{style}});
       status();
     } else start();
   });
@@ -69,7 +70,7 @@ function select() {
   for (const id of ['items','styles']) for (const b of $(id).children)
     b.setAttribute('aria-pressed',b.dataset.key===(id==='items'?pick:style));
 }
-function close() { scene?.remove(); scene=null; queue=[]; sceneTime=0; }
+function close() { reference?.remove(); reference=null; desk.classList.remove('compare'); scene?.remove(); scene=null; queue=[]; sceneTime=0; }
 const ink = m => surface.contentWindow.previewMessage(m);
 function reserveEditor() {
   // The preview knows its own sample text. Never inspect another application's contents.
@@ -80,10 +81,18 @@ function reserveEditor() {
   });
   ink({t:'layout',textRight:$('editor').hidden?0:Math.max(0,...edges)});
 }
-window.previewReport = (_turn, fields) => {
-  if (scene) { scene.dataset.name=fields.scene; scene.dataset.style=fields.state.style; }
+window.previewReport = (_turn, fields, frame) => {
+  if (!frame) return;
+  frame.dataset.name=fields.scene;
+  frame.dataset.style=fields.state.style;
 };
-window.previewAction = (type,b) => {
+window.previewAction = (type,b,frame) => {
+  if (reference && frame===reference) {
+    if (type==='close'||type==='broken') {
+      reference.remove();reference=null;desk.classList.remove('compare');
+    }
+    return;
+  }
   if ($('quiet')) {
     if (type==='setting') { preferences[b.key]=b.value; ink({t:'preferences',values:preferences}); }
     if (type==='close' || type==='done') $('quiet').remove();
@@ -92,12 +101,12 @@ window.previewAction = (type,b) => {
   if (!scene) return;
   if (type==='close' || type==='broken') close();
   if (type==='broken') ink({t:'say',id:0,text:'تعذّر عرض المجسّم. جرّب فتحه من جديد.',dur_ms:3000});
-  if (type==='bounds') {
+  if (type==='bounds' && !reference) {
     const w=Math.min(desk.clientWidth,Math.max(380,b.width)), h=Math.min(desk.clientHeight,Math.max(300,b.height));
     Object.assign(scene.style,{left:Math.max(0,Math.min(desk.clientWidth-w,b.x))+'px',
       top:Math.max(0,Math.min(desk.clientHeight-h,b.y))+'px',width:w+'px',height:h+'px'});
   }
-  if (type==='origin' && !b.calm) {
+  if (type==='origin' && !b.calm && !reference) {
     const x=b.x-scene.offsetLeft-scene.offsetWidth/2,y=b.y-scene.offsetTop-scene.offsetHeight/2;
     scene.animate([{transform:'translate('+x+'px,'+y+'px) scale(.06)',opacity:.1},{transform:'none',opacity:1}],
       {duration:330,easing:'ease-out'});
@@ -106,6 +115,7 @@ window.previewAction = (type,b) => {
 function send(m) {
   if (m.t==='scene.close' || m.t==='offline') close();
   if (scene && ['turn.start','turn.cancel'].includes(m.t)) {
+    reference?.contentWindow.previewMessage?.(m);
     if (m.t==='turn.cancel') scene.getAnimations().forEach(a=>a.finish());
     if (scene.contentWindow.previewMessage) scene.contentWindow.previewMessage(m);
     else queue.push(m);
@@ -123,6 +133,19 @@ function send(m) {
     };
     frame.src='scene.html';
     desk.insertBefore(frame,surface);
+    if (pick==='compare') {
+      desk.classList.add('compare');
+      const engine=reference=document.createElement('iframe');
+      engine.id='reference';
+      engine.title=catalog.scenes[2].engine;
+      engine.onload=()=>{
+        if(reference!==engine) return;
+        engine.contentWindow.previewMessage({t:'scene.open',scene:'engine',set:{style,speed:.48}});
+        renderScene();
+      };
+      engine.src='scene.html';
+      desk.insertBefore(engine,surface);
+    }
   }
   if (/^scene\.|^undo$|^redo$/.test(m.t)) {
     if (scene?.contentWindow?.previewMessage) scene.contentWindow.previewMessage(m);
@@ -142,6 +165,7 @@ function tick(dt) {
 // A manual step can span several seconds of ink. Submit only one GPU frame.
 function renderScene() {
   scene?.contentWindow?.previewClock?.tick(sceneTime);
+  reference?.contentWindow?.previewClock?.tick(sceneTime);
   sceneTime=0;
 }
 const player = new Player(send,tick);
@@ -190,7 +214,9 @@ function start() {
       const set={style};
       if (pick==='engine' || pick==='gears') set.speed=.55;
       if (pick==='rc') set.run=true;
-      add(0,'scene.open',{scene:pick,set});
+      const motor=pick==='compare'||pick==='part';
+      if (motor) Object.assign(set,{id:'dc_motor',speed:1,cut:true});
+      add(0,'scene.open',{scene:motor?'part':pick,set});
       if (pick==='search') {
         add(0,'tool',{id:1,name:'search',state:'started',detail:'Tavily'});
         add(900,'tool',{id:1,name:'search',state:'finished',detail:'espressif.com',ms:900});
@@ -279,6 +305,7 @@ addEventListener('keydown',e=>{
 window.stage.receive(async m=>{
   if (m.t!=='recordings') return;
   recordings=m.turns;
+  if (m.compare) {group='scenes';pick='compare';style='real';}
   preferences=m.values;
   checks=Object.fromEntries(m.checks.map(item=>[item.service,item]));
   menu();
@@ -286,7 +313,7 @@ window.stage.receive(async m=>{
   // Hold the first completed example for inspection until the next interaction.
   surface.onload=()=>{
     start();
-    player.end=1600;
+    if (!m.compare) player.end=1600;
     new ResizeObserver(reserveEditor).observe(desk);
   };
   surface.src='ink.html';

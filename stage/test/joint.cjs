@@ -78,7 +78,9 @@ async function run() {
   const draw=(t,fields={})=>view.draw({t,turn:peer.turn,...fields});
   async function open(name,set={}) {
     draw('scene.open',{scene:name,set});
-    await view.scene.ready;await until(()=>view.scene?.win.isVisible());await wait(400);
+    const item=view.scene;
+    await item.ready;await until(()=>item.win.isDestroyed()||item.win.isVisible());
+    assert.equal(item.win.isDestroyed(),false,name+' closed before first frame');await wait(400);
   }
   async function close(js) {
     const end=once(view.scene.win,'closed',{signal:AbortSignal.timeout(5000)});
