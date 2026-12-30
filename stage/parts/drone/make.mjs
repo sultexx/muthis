@@ -3,7 +3,7 @@ import {chip,smd} from '../electronics.mjs';
 const a=new Assembly(import.meta.url,{
   ar:'طائرة رباعية المراوح',aliases:['درون','درون رباعي','كوادكوبتر','drone','Crazyflie 2.1','quadcopter'],
   projection:[-32.5269,-32.5269,32.5269,32.5269],dimensionLine:[-32.5269,-32.5269,32.5269,32.5269],section:['battery','cans'],
-  views:{auto:[.21,.87],side:[pi/2,.15],front:[0,0],apart:[.64,.98]},
+  table:true,views:{auto:[.21,-.81],side:[pi/2,.15],front:[0,0],apart:[.64,-.98]},
   headline:'92 mm    ·    4 × Ø 45 mm    ·    Ø 7 mm',
   detail:'المسافة بين محورين متقابلين · قطر المروحة · قطر المحرّك',
   demo:{period:.69,text:'عرض بطيء · المروحتان المتقابلتان تدوران في الاتجاه نفسه'},

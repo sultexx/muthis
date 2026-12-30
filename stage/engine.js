@@ -5,7 +5,7 @@
 export const CRANK = 0.85, ROD = 3.16, MM = 40; // 1 unit is 40 mm: an 80 mm bore, a 68 mm stroke
 const HALF = [Math.PI / 2, Math.PI]; // the half of a turned part behind the cut (phi 0 looks at the viewer)
 
-export function buildEngine(T) {
+export function buildEngine(T, {cornerSteps=4}={}) {
   let throwR = CRANK;
   const V2 = (x, y) => new T.Vector2(x, y);
   const metal = (color, roughness, more = {}) => new T.MeshPhysicalMaterial({ color, metalness: 1, roughness, side: T.DoubleSide, ...more });
@@ -32,7 +32,7 @@ export function buildEngine(T) {
 
   // --- shapes ---
   // A closed outline with its corners rounded; radius may be given per corner as [x, y, r].
-  const soften = (points, r = 0.03, steps = 4) => {
+  const soften = (points, r = 0.03, steps = cornerSteps) => {
     const out = [], n = points.length;
     for (let i = 0; i < n; i++) {
       const [px, py] = points[(i + n - 1) % n], [x, y, own] = points[i], [qx, qy] = points[(i + 1) % n];
@@ -328,16 +328,19 @@ function band3(T, loop, thick, width, z) { // a flat belt that follows a closed 
   g.userData = { length: run, repeat }; return g;
 }
 function stripes(T) {
+  if (typeof document==='undefined') return new T.Texture();
   const c = document.createElement('canvas'); c.width = 32; c.height = 8; const x = c.getContext('2d'); x.fillStyle = '#20242b'; x.fillRect(0, 0, 32, 8); x.fillStyle = '#59616d'; x.fillRect(4, 0, 10, 8);
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; return t;
 }
 function glowMap(T) {
+  if (typeof document==='undefined') return new T.Texture();
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, '#fff'); g.addColorStop(0.25, 'rgba(255,220,160,.8)'); g.addColorStop(1, 'rgba(255,140,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c);
 }
 function noise(T, repeat) { // the skin of a casting
   return canvasTexture(T, 128, 128, (x, w, h) => { const d = x.createImageData(w, h); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let i = 0; i < w * h; i++) { d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = 150 + rnd() * 70 + rnd() * 35; d.data[i * 4 + 3] = 255; } x.putImageData(d, 0, 0); }, [repeat, repeat]);
 }
 function canvasTexture(T, w, h, draw, repeat, color) {
+  if (typeof document==='undefined') return new T.Texture();
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; if (repeat) t.repeat.set(...repeat); if (color) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }

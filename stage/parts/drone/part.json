@@ -6,10 +6,10 @@
   "units": "mm",
   "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
   "views": {
-    "auto": [0.21, 0.87],
+    "auto": [0.21, -0.81],
     "side": [1.5707963267948966, 0.15],
     "front": [0, 0],
-    "apart": [0.64, 0.98]
+    "apart": [0.64, -0.98]
   },
   "section": [
     "battery",
@@ -43,6 +43,7 @@
   ],
   "projection": [-32.5269, -32.5269, 32.5269, 32.5269],
   "dimensionLine": [-32.5269, -32.5269, 32.5269, 32.5269],
+  "table": true,
   "headline": "92 mm    ·    4 × Ø 45 mm    ·    Ø 7 mm",
   "detail": "المسافة بين محورين متقابلين · قطر المروحة · قطر المحرّك",
   "demo": {
