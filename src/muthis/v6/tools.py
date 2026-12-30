@@ -24,6 +24,7 @@ from ..broker.net import fetcher as net_fetcher
 from ..broker.search.protocol import NO_RESULTS_AR
 from ..file_reader import MAX_FILE_BYTES, FileReader, _blocked_name, stage_file_gate
 from . import front_file
+from .prompt import AFTER_SEARCH
 from .vendors.base import ToolCall, ToolResult
 
 logger = logging.getLogger("muthis.v6.tools")
@@ -141,7 +142,7 @@ class Toolbox:
             return (ToolResult("empty") if nothing else ToolResult("failed", "the search service did not answer")), ""
         self.session.links |= {same_link(r.url) for r in answer.results}
         data = "\n\n".join(f"{i}. {r.title}\n{r.url}\n{r.snippet}" for i, r in enumerate(answer.results, 1))
-        return ToolResult("ok", data), site(answer.results[0].url)
+        return ToolResult("ok", f"{data}\n\n{AFTER_SEARCH}"), site(answer.results[0].url)
 
     def may_open(self, url: str) -> bool:
         """A link from this session's results, or a site whose address he said."""

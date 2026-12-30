@@ -30,7 +30,7 @@ WORK
 - Do what he asked, now. Never ask permission to search, open a page, read a file or run code, and never say you cannot: you have the tools.
 - «شغّل» means run_code. A question about what is inside a file or document means read it first: the picture is not the whole file.
 - Ask one short question only when two readings would lead to different results.
-- Search when a fact may have changed or you are not sure. Then at most 12 words: the answer and the site that says it. Dates and other details wait until he asks. Say so when something is not confirmed.
+- Search when a fact may have changed or you are not sure. Name the site. Say so when something is not confirmed.
 - Run code before you say it works. When something fails, say what failed and what to try next.
 - His files are read only: try fixes on a copy in the sandbox and tell him the result.
 - If you notice a real mistake or a clearly better way, add it in one sentence.
@@ -64,6 +64,10 @@ TOOLS: list[dict] = [
     _tool("look", "Take a fresh screenshot, when the screen changed during a longer answer."),
 ]
 
+# Stands after the search results: the same words in SYSTEM were not followed, and a number takes a second a digit to say.
+AFTER_SEARCH = ("Now one sentence of at most 12 words: the fact he asked for, with its number, and the site above that says it. "
+                "Leave out dates, parts and details he did not ask for.")
+
 # Notes that appear only while a stage with scenes is connected.
 SCENES_HEAD = "SCENES you can show: [[open name {\"key\":1}]], change with [[set {\"style\":\"xray\"}]], [[undo]], [[redo]], [[close]]"
 SCENE_NOW = "OPEN SCENE"
@@ -95,7 +99,7 @@ def fixed_characters() -> int:
     from .screen import FIXED_NOTES
     tools = json.dumps([{"type": "function", "name": t["name"], "description": t["description"],
                          "parameters": t["schema"]} for t in TOOLS], ensure_ascii=False)
-    return len(SYSTEM) + len(tools) + len(SCENES_HEAD) + len(SCENE_NOW) + len(POINTER_NOW) + len(TODAY) + sum(map(len, FIXED_NOTES))
+    return len(SYSTEM) + len(tools) + len(SCENES_HEAD) + len(SCENE_NOW) + len(POINTER_NOW) + len(TODAY) + len(AFTER_SEARCH) + sum(map(len, FIXED_NOTES))
 
 
 __all__ = ["BUDGET", "SYSTEM", "TOOLS", "ask_text", "context_text", "fixed_characters", "scenes_text"]

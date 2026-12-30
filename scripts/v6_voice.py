@@ -127,6 +127,36 @@ class RealVoice(TimedSession):
         self.silent_at = self.silent_at or time.monotonic()
 
 
+class StandInEars:
+    """The words that the real transcriber wrote for the same clip before, after its measured wait."""
+    model, words = "stand-in", ""
+
+    def push(self, pcm: bytes) -> None:
+        pass
+
+    def start(self) -> None:
+        pass
+
+    async def finish(self, wav: Any = None) -> str:
+        await asyncio.sleep(random.choice((0.41, 0.42, 0.42, 0.43, 0.46)))
+        return self.words
+
+    async def abort(self) -> None:
+        pass
+
+
+def heard_before() -> dict[str, str]:
+    found = {}
+    for path in sorted(RESULTS.glob("*.json")):
+        for turn in json.loads(path.read_text(encoding="utf-8"))["turns"]:
+            if turn.get("heard"):
+                found[turn["kind"]] = turn["heard"]
+    return found
+
+
+DIGIT_S = 0.85                   # "3.15.3" is a long word: fitted on 13 answers of the real voice, 30 December 2026
+
+
 class StandInVoice:
     """Silence with the times of a real voice. It costs nothing."""
 
@@ -142,10 +172,11 @@ class StandInVoice:
         now = time.monotonic()
         self._started = self._started or now + self._first
         self._audio_s = max(self._audio_s, now - self._started)
-        step = 1000 / CHARS_PER_S
+        length = [DIGIT_S if char.isdigit() else 1 / CHARS_PER_S for char in text]
         base = self._audio_s * 1000
-        self._on_times(list(text), [int(base + i * step) for i in range(len(text))], [int(step)] * len(text))
-        self._audio_s += len(text) / CHARS_PER_S
+        starts = [int(base + 1000 * sum(length[:i])) for i in range(len(text))]
+        self._on_times(list(text), starts, [int(1000 * one) for one in length])
+        self._audio_s += sum(length)
 
     def played_seconds(self) -> float:
         if self._started is None:
@@ -289,6 +320,9 @@ class Drive:
         core = app.build(loop, model=self.args.model, open_microphone=microphone, screen=(1920, 1080),
                          on_done=self._finished, budget=self.limit, make_voice=None, eyes=None)
         core.make_voice = self.make_voice(core.hub)
+        known = heard_before() if self.args.hearing == "stand-in" else {}
+        if known:
+            core.make_transcriber = StandInEars
         core.hub.add(self)
         window = None
         if self.args.screen == "live":
@@ -310,6 +344,7 @@ class Drive:
                     core.eyes = self.eyes.setdefault(kind, still_eyes(self.shots[page], OPEN_FILES.get(kind, "")))
                 core.memory = Memory()
                 microphone._pcm = clips[kind]
+                StandInEars.words = known.get(kind, "")
                 await self._turn(core, microphone, kind, index)
                 await asyncio.sleep(self.args.pause)
         finally:
@@ -380,7 +415,7 @@ class Drive:
                 out.writeframes(bytes(player.kept))
 
     def summary(self) -> None:
-        print(f"\nvoice: {self.args.voice}, screen: {self.args.screen}, model: {self.args.model}, "
+        print(f"\nvoice: {self.args.voice}, hearing: {self.args.hearing}, screen: {self.args.screen}, model: {self.args.model}, "
               f"{self.limit.spent:.4f} USD, {sum(r['characters'] for r in self.records)} characters spoken")
         print(f"{'':10}{'n':>3}" + "".join(f"{name:>20}" for name in ("transcript", "first_token", "first_word", "useful_word",
                                                                        "first_mark", "end")) + "     (median / P95, s)")
@@ -400,8 +435,8 @@ class Drive:
 
     def save(self) -> Path:
         RESULTS.mkdir(parents=True, exist_ok=True)
-        path = RESULTS / f"{datetime.now():%Y-%m-%d_%H%M%S}_{self.args.model.replace('/', '-')}_{self.args.voice}.json"
-        path.write_text(json.dumps({"model": self.args.model, "voice": self.args.voice, "screen": self.args.screen,
+        path = RESULTS / f"{datetime.now():%Y-%m-%d_%H%M%S}-{os.getpid()}_{self.args.model.replace('/', '-')}_{self.args.voice}.json"
+        path.write_text(json.dumps({"model": self.args.model, "voice": self.args.voice, "hearing": self.args.hearing, "screen": self.args.screen,
                                     "first_sound_s": self.args.first_sound, "spent_usd": self.limit.spent,
                                     "turns": self.records}, ensure_ascii=False, indent=1), encoding="utf-8")
         return path
@@ -421,6 +456,7 @@ def main() -> int:
     parser.add_argument("--messages", default="", help="a folder: save what a stage would receive, one file for each turn")
     parser.add_argument("--keep-sound", action="store_true", help="save what the real voice said, beside the records")
     parser.add_argument("--voice", choices=("stand-in", "real"), default="stand-in")
+    parser.add_argument("--hearing", choices=("real", "stand-in"), default="real")
     parser.add_argument("--screen", choices=("still", "live"), default="still")
     parser.add_argument("--first-sound", type=float, nargs="+", default=[0.35],
                         help="measured waits for the first sound; the stand-in picks one for each turn")
