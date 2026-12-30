@@ -42,8 +42,9 @@ core were taken, and the contract dropped nothing that the stage sent. What fail
 3. A mark goes with its own sentence, 2.2 s after it appeared, 3.3 s before he had finished.
 4. `AFTER_SEARCH` orders "one sentence of at most 12 words" after every search, also for «ابحث واشرح لي». Few records: a page was
    opened 7 times of 10 just before a 12-word rule came, 0 of 5 after it, and the last saved answer quotes latestat.com.
-5. Element numbers look like the line numbers of an editor. On code, 11 of the 12 misses with an element list used a bare number:
-   he says line 4, `[[circle 4]]` lands on the menu View.
+5. Luna's 30 wrong marks on code, by cause: 11 took an element number for a line number (he says line 4, `[[circle 4]]` lands on
+   the menu View); 13 were on the right line, 6 to 44 px beside the word, all of them where the program had neither a list nor the
+   text of the screen; 3 were wrong answers; 2 hit the other `3000`; 1 was right and judged wrong. With a list or text: 24 of 40.
 6. The fourth mark and all after it are dropped without a word (`MAX_MARKS`). In `tests/v6/messages/05-dash2.jsonl` the last 52 of 75
    seconds have no mark, and sentences lost their subject.
 7. On 29 December 4 of 5 runs of a broken file ran the model's own corrected copy (`exit 0`), and he said that the file had failed.

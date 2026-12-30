@@ -18,9 +18,10 @@ commits and files are in English.
 | `v6` | `src/muthis/v6/`, `tests/v6/`, `scripts/` | the core milestone |
 | `main` | nothing new: it is v5, the version that runs today | |
 
-Stay in your lane. The core lane owns `contract.py`: when the stage needs a new message, it writes one line in `STATE.md`
-under "The contract", with an example, and works against that line. The core lane also joins the branches: it merges a
-tag of `stage` into `v6`, never the other way round. Never push to `main`, and never merge into it.
+Stay in your lane, and in `STATE.md` write only in your own section. The core lane owns `contract.py`: when the stage
+needs a new message, it writes one line in `STATE.md` under "The contract", with an example, and works against that
+line. The core lane also joins the branches: it merges a tag of `stage` into `v6`, never the other way round. Never
+push to `main`, and never merge into it.
 
 ## How to work
 
