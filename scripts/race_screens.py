@@ -395,7 +395,9 @@ class Window:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         self._edge = subprocess.Popen([EDGE, "--kiosk", "about:blank", "--edge-kiosk-type=fullscreen", f"--remote-debugging-port={port}",
-                                       f"--user-data-dir={self._profile.name}", "--no-first-run", "--force-device-scale-factor=1"],
+                                       f"--user-data-dir={self._profile.name}", "--no-first-run", "--force-device-scale-factor=1",
+                                       # it may open behind another window, and a covered window never draws
+                                       "--disable-features=CalculateNativeWinOcclusion", "--disable-backgrounding-occluded-windows"],
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         async with httpx.AsyncClient() as client:
             for _ in range(100):

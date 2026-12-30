@@ -1,6 +1,7 @@
 """Rows 8 and 9 of the behaviour table with stand-ins for every stage of a turn. `scripts/v6_rows.py` asks the real model."""
 
 import asyncio
+import os
 import time
 from types import SimpleNamespace
 
@@ -10,6 +11,9 @@ from fakes import Rig, SceneStage, ToolCall
 from muthis.v6 import prompt
 from muthis.v6.tools import Toolbox
 
+# He hears silence within 100 ms. With `-n` several test processes share the processor, and then the clock measures them, not the
+# program: 2 of 80 cases took 119 and 196 ms, and none of 60 alone. Run this file alone to judge the time.
+SILENT_S = 0.1 if "PYTEST_XDIST_WORKER" not in os.environ else 0.5
 ASKED = {"search": ToolCall("1", "search", {"query": "esp32"}), "run": ToolCall("1", "run_code", {"language": "python", "code": "while True: pass"}),
          "scene": ToolCall("1", "scene", {"do": "open", "name": "circuit"})}
 
@@ -60,8 +64,8 @@ async def test_row_8_f9_stops_everything_except_the_scene_and_the_next_question_
 
     pressed, before = time.monotonic(), len(stage.got)
     rig.core.press()                                                    # at once a new question
-    await rig.until(lambda: rig.sessions[0].aborted, 0.5)
-    assert time.monotonic() - pressed < 0.1 and not old.live
+    await rig.until(lambda: rig.sessions[0].aborted, 1.0)
+    assert time.monotonic() - pressed < SILENT_S and not old.live
     await asyncio.sleep(0.4)
     rig.core.release()
     await rig.core.settle()

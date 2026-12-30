@@ -106,6 +106,9 @@ class _Uia:
 
     def __init__(self) -> None:
         import sys
+
+        from ..vision.screen_capture import _ensure_process_dpi_awareness
+        _ensure_process_dpi_awareness()          # before the first box is read, or Windows divides them by the zoom
         sys.coinit_flags = 0          # comtypes initialises this thread on import: multithreaded
         import comtypes.client
         self._lib = lib = comtypes.client.GetModule("UIAutomationCore.dll")

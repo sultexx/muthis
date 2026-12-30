@@ -1,5 +1,8 @@
 """The model says what, the code finds where."""
 
+import subprocess
+import sys
+
 import pytest
 
 from muthis.v6.elements import Element, choose, under
@@ -132,3 +135,13 @@ def test_a_statement_that_the_recogniser_cut_into_pieces_is_found_whole():
     whole = joined(pieces)
     assert [ln.text for ln in whole] == ["start = SPEED + SPED"], "the panel beside the code is not a part of it"
     assert place('circle "start = SPEED + SPED" 60,73', lines=pieces + whole) == (50, 100, 245, 120)
+
+
+def test_the_boxes_are_real_pixels_whoever_starts_first():
+    """The first joint run put its mark at 0.8 of the place: the element list was read before anything had told Windows that this
+    program knows about the zoom of the screen, and Windows then divides every box by 1.25."""
+    program = ("import ctypes\nfrom muthis.v6.elements import ElementReader\nreader = ElementReader(screen=(1920, 1080))\nreader.warm()\n"
+               "reader._pool.shutdown(wait=True)\nuser = ctypes.windll.user32\nuser.GetThreadDpiAwarenessContext.restype = ctypes.c_void_p\n"
+               "print(user.GetAwarenessFromDpiAwarenessContext(ctypes.c_void_p(user.GetThreadDpiAwarenessContext())))")
+    ran = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True, timeout=30)
+    assert ran.stdout.strip() == "2", ran.stderr[-300:]

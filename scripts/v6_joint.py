@@ -30,10 +30,13 @@ from v6_voice import REPO, RESULTS, Limit, load_screens, read_clip, spoken_clip 
 from muthis.v6 import app, health, vendors, windows_voice  # noqa: E402
 from muthis.v6.elements import ElementReader  # noqa: E402
 from muthis.v6.screen import Eyes  # noqa: E402
+from muthis.v6.stage_process import tie_to_us  # noqa: E402
 from muthis.v6.windows_voice import WindowsSession  # noqa: E402
 from muthis.voice_probe import ClipStreamFactory  # noqa: E402
 
 HOME = RESULTS.parent / "joint"
+PATH = HOME / f"{datetime.now():%Y-%m-%d_%H%M%S}.json"
+LIMIT_S = 420                                             # for the whole conversation
 STEPS = [("point", "وين زر الدفع؟"), ("search", "ابحث لي عن آخر إصدار من بايثون، وقل لي من وين جبته"),
          ("run", "اكتب كود بايثون يحسب كم عدد أولي تحت عشرة آلاف، وشغله، وقل لي الجواب"), ("open", "افتح لي الدائرة الكهربائية"),
          ("change", "غير المقاومة الثانية إلى ستة آلاف أوم، وقل لي كم صار الجهد"), ("cut", "اشرح لي الدائرة بالتفصيل، خطوة خطوة"),
@@ -87,12 +90,14 @@ def verdict(step: str, turn: dict, box: list[float]) -> tuple[bool, str]:
     return len(turn["reply"].split()) >= 8 and bool(state), f"{len(turn['reply'].split())} more words"
 
 
-async def run(model: str, budget: float) -> list[dict]:
+async def run(model: str, budget: float, steps: list[str]) -> list[dict]:
     window, purse, rows = race_screens.Window(), Limit(budget), []
-    for _, words in STEPS:
+    plan = [(step, words) for step, words in STEPS if not steps or step in steps]
+    for _, words in plan:
         spoken_clip(words, "joint")
     await windows_voice.warm()
     await window.open()
+    tie_to_us(window._edge.pid)                           # it covers his whole screen: it must never outlive this script
     try:
         box = (await window.show("form2"))["pay"]
         async with Joint(load_screens(), window, model, purse) as talk:
@@ -100,11 +105,17 @@ async def run(model: str, budget: float) -> list[dict]:
             talk.core.eyes._elements.warm()
             await asyncio.sleep(1.5)
             cut = None
-            for step, words in STEPS:
+
+            def keep(step: str, turn: Any, **more: Any) -> None:
+                row = {"step": step, **talk.told(turn), **more}
+                row["right"], row["why"] = verdict(step, row, box)
+                rows.append(row)
+                save(model, rows)                         # a run that is stopped keeps what it has
+            for step, words in plan:
                 turn = await talk.press(words)
                 if cut:                                   # the press of this question ended the last one
                     silence = talk.silent_at - talk.pressed_at if talk.silent_at else None
-                    rows.append({"step": "cut", **talk.told(cut), "silence_s": silence and round(silence, 4)})
+                    keep("cut", cut, silence_s=silence and round(silence, 4))
                     cut = None
                 if step == "cut":
                     await until(lambda: turn.voice.heard_text().count(" ") >= 14 or not turn.live, 30)  # noqa: B023
@@ -112,18 +123,22 @@ async def run(model: str, budget: float) -> list[dict]:
                     continue
                 await talk.core.settle()
                 await asyncio.sleep(1.0)
-                rows.append({"step": step, **talk.told(turn)})
-        for row in rows:
-            row["right"], row["why"] = verdict(row["step"], row, box)
+                keep(step, turn)
         return rows
     finally:
         await window.close()
+
+
+def save(model: str, rows: list[dict]) -> None:
+    HOME.mkdir(parents=True, exist_ok=True)
+    PATH.write_text(json.dumps({"model": model, "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--model", default=vendors.DEFAULT)
     parser.add_argument("--budget", type=float, default=0.06)
+    parser.add_argument("--steps", nargs="+", default=[], choices=[step for step, _ in STEPS])
     parser.add_argument("--estimate", action="store_true")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
@@ -135,16 +150,13 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="   %(name)s %(message)s", stream=sys.stdout)
     for name in app.QUIET + ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
-    rows = asyncio.run(run(args.model, args.budget))
-    HOME.mkdir(parents=True, exist_ok=True)
-    path = HOME / f"{datetime.now():%Y-%m-%d_%H%M%S}.json"
-    path.write_text(json.dumps({"model": args.model, "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+    rows = asyncio.run(asyncio.wait_for(run(args.model, args.budget, args.steps), LIMIT_S))
     for row in rows:
         print(f"{'ok  ' if row['right'] else 'FAIL'} {row['step']:7} «{row['asked']}» {[(t['name'], t['status']) for t in row['tools']]} {row['why']}"
               + (f", silent {row['silence_s'] * 1000:.0f} ms after F9" if row.get("silence_s") else "")
               + f"\n       -> {row['heard']}{' [cut]' if row['cut'] else ''}{' | ' + row['line'] if row['line'] else ''}\n          "
               + " ".join(f"{k} {v:.2f}" for k, v in row["times"].items()))
-    print(f"{sum(r['right'] for r in rows)} of {len(rows)} right, {sum(r['cost_usd'] for r in rows):.4f} USD, saved {path.name}")
+    print(f"{sum(r['right'] for r in rows)} of {len(rows)} right, {sum(r['cost_usd'] for r in rows):.4f} USD, saved {PATH.name}")
     return 0
 
 

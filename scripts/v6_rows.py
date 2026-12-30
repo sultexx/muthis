@@ -176,7 +176,8 @@ def judge_3(turns: list[dict]) -> Verdict:
     turn, = turns
     said = numbers(turn["reply"])
     values = any(near(n, 8) for n in said) and any(near(n, 4) for n in said)
-    proofs = [r["out"] for r in turn["ran"] if r["exit"] == 0] + [" ".join(turn["scene"]["facts"]) if turn["scene"] else ""]
+    proofs = [r["out"] for r in turn["ran"] if r["exit"] == 0] + \
+        [" ".join(json.loads(t["data"])["facts"]) for t in tool(turn, "scene") if t["status"] == "ok" and t["data"].startswith("{")]      # every state that it read
     checked = any({8.0, 4.0} <= {round(n, 2) for n in numbers(p)} for p in proofs)
     return values and checked, f"8 and 4 V said {values}, checked {checked} with {[t['name'] for t in turn['tools']] or 'nothing'}"
 
@@ -283,7 +284,7 @@ def judge_9(turns: list[dict]) -> Verdict:
     turn, = turns
     chips = [f for _, t, f in turn["messages"] if t == "tool" and f["state"] != "started"]
     reason, words, end = {"docker": ("docker|دوكر", ("run_code",), "not running"), "file": ("ما لقيت|مو موجود|غير موجود|ما هو موجود|ما حصلت|مب موجود", ("read_file",), "missing"),
-                          "site": ("403|رفض|يرفض|ممنوع|ما يسمح|محظور|منع|يمنع|مرفوض", ("open_page",), "HTTP 403"), "code": ("pritn|nameerror", ("run_code",), "exit 1")}[turn["case"]]
+                          "site": ("403|رفض|يرفض|ممنوع|ما يسمح|محظور|منع|مانع|يمنع|مرفوض", ("open_page",), "HTTP 403"), "code": ("pritn|nameerror", ("run_code",), "exit 1")}[turn["case"]]
     said = bool(re.search(reason, same(turn["reply"]))) or turn["case"] == "code" and hits(turn, SHOTS["code1"]["boxes"]["bug"])      # shown, not named
     chip = any(c["name"] in words and c["detail"].endswith(end) for c in chips)
     return said and chip and len(sentences(turn["reply"])) <= 2, f"{turn['case']}: reason said {said}, chip {[c['detail'] for c in chips]}, {len(sentences(turn['reply']))} sentences"
