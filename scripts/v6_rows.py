@@ -282,7 +282,7 @@ def judge_9(turns: list[dict]) -> Verdict:
     chips = [f for _, t, f in turn["messages"] if t == "tool" and f["state"] != "started"]
     reason, words, end = {"docker": ("docker|دوكر", ("run_code",), "not running"), "file": ("ما لقيت|مو موجود|غير موجود|ما هو موجود|ما حصلت|مب موجود", ("read_file",), "missing"),
                           "site": ("403|رفض|يرفض|ممنوع|ما يسمح|محظور|منع|يمنع|مرفوض", ("open_page",), "HTTP 403"), "code": ("pritn|nameerror", ("run_code",), "exit 1")}[turn["case"]]
-    said = bool(re.search(reason, same(turn["reply"])))
+    said = bool(re.search(reason, same(turn["reply"]))) or turn["case"] == "code" and hits(turn, SHOTS["code1"]["boxes"]["bug"])      # shown, not named
     chip = any(c["name"] in words and c["detail"].endswith(end) for c in chips)
     return said and chip and len(sentences(turn["reply"])) <= 2, f"{turn['case']}: reason said {said}, chip {[c['detail'] for c in chips]}, {len(sentences(turn['reply']))} sentences"
 
@@ -430,7 +430,7 @@ def failing(case: str) -> Toolbox:
         return Bag(run=run)
     more = {"make_runner": closed} if case == "docker" else {}
     nowhere = {"find_name": lambda *a, **k: None} if case == "file" else {}
-    return Toolbox(fetcher=Site(refuses=True), **nowhere, **more)
+    return Toolbox(fetcher=Site(refuses=True), search=Site(refuses=True), **nowhere, **more)
 
 
 # row -> (what he does, the judge, the screen, the open file, needs the stage, cases, USD for one conversation)

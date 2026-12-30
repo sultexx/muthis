@@ -13,6 +13,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import urlsplit, urlunsplit
@@ -36,6 +37,7 @@ PASSAGE_CHARS = 1600
 OUTPUT_CHARS = 4000
 DID_RUN = ("ok", "empty", "error", "stopped")
 PAGED = (".pdf", ".docx")          # read by the document service; anything else is a text file
+COPY_LIKE = 0.6                    # one changed line of three
 LIMIT_S = 45.0                     # for one tool; most have a shorter limit of their own, and the turn has one too
 _STARTS = re.compile(r"(?:python3?|bash|sh)\s+(?:\./|/work/)?[\"']?([^\s\"']+)[\"']?")
 _DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)
@@ -64,6 +66,7 @@ class Session:
     files: dict[str, Path] = field(default_factory=dict)
     last_file: Optional[Path] = None
     last_document: Optional[Path] = None
+    ran: dict[str, str] = field(default_factory=dict)          # his files that ran as they are, with their text then
     ids: int = 0
 
 
@@ -257,14 +260,44 @@ class Toolbox:
         else:
             his = await self._his_program(code, staged)
             staged = [f for f in staged if f is not his]
-        what = says("his file", his["name"]) if his else \
-            says("with his file", ", ".join(f["name"] for f in staged)) if staged else says("new code")
-        language = {".py": "python", ".sh": "bash"}.get(Path(his["name"]).suffix.lower()) if his else None
-        language = language or args.get("language") or "python"
-        outcome = await self._in_sandbox({"language": language, "code": his["content"] if his else code, "files": staged})
+        language = args.get("language") or "python"
+        if his:
+            return await self._one_run(his["content"], language, staged, file=his["name"])
+        source = await self._source(code)
+        if source is None:
+            what = says("with his file", ", ".join(f["name"] for f in staged)) if staged else says("new code")
+            return await self._one_run(code, language, staged, what)
+        mine = self._one_run(code, language, staged, says("changed copy", source["name"]))
+        if self.session.ran.get(source["name"]) == source["content"]:
+            return await mine
+        # He sees and the model reads what his file does, also when the model only ran a corrected copy of it.
+        self.session.ids += 1
+        chip, started = {"id": self.session.ids, "name": "run_code"}, time.monotonic()
+        view.report(**chip, state="started", detail=SOURCES["run_code"])
+
+        async def as_it_is() -> ToolResult:
+            result, seen = ToolResult("timeout"), ""
+            try:
+                result, seen = await self._one_run(source["content"], language, staged, file=source["name"])
+            finally:
+                view.report(**chip, state="finished" if result.status in DID_RUN else "failed", detail=f"{SOURCES['run_code']} · {seen or result.status}",
+                            ms=int((time.monotonic() - started) * 1000))
+            return result
+        first, (second, seen) = await asyncio.gather(as_it_is(), mine)
+        if first.status not in DID_RUN:
+            return second, seen
+        return ToolResult(second.status, f"{first.data}\n\n{second.data}"), seen
+
+    async def _one_run(self, code: str, language: str, staged: list[dict], what: str = "", *, file: str = "") -> tuple[ToolResult, str]:
+        """`file` is the name of his file when `code` is all of it, unchanged."""
+        if file:
+            what, language = says("his file", file), {".py": "python", ".sh": "bash"}.get(Path(file).suffix.lower()) or language
+        outcome = await self._in_sandbox({"language": language, "code": code, "files": staged})
         if outcome.exit_code is None and not outcome.timed_out:
             reason = _sandbox_reason(outcome.note_ar)
             return ToolResult("failed", says(reason)), "not running" if reason == "no docker" else ""
+        if file:
+            self.session.ran[file] = code
         data = says("ran", what, outcome.exit_code)
         for label, stream in (("output", outcome.stdout_tail), ("errors", outcome.stderr_tail)):
             if stream.strip():
@@ -283,14 +316,25 @@ class Toolbox:
         for file in staged:
             if _lines(file["content"]) == lines:
                 return file
+        return next((file for file in await self._read_files() if _lines(file["content"]) == lines), None)
+
+    async def _source(self, code: str) -> Optional[dict]:
+        """His file that `code` is a changed copy of: most of its lines are the same."""
+        lines = _lines(code)
+        alike = [(SequenceMatcher(None, _lines(file["content"]), lines, autojunk=False).ratio(), i, file)
+                 for i, file in enumerate(await self._read_files())]
+        best = max(alike, default=(0.0, 0, None))
+        return best[2] if best[0] >= COPY_LIKE else None
+
+    async def _read_files(self) -> list[dict]:
+        """The last five files that were read, as they are now."""
+        found = []
         for path in list(self.session.files.values())[-5:]:
             try:
-                text = await asyncio.to_thread(path.read_text, encoding="utf-8-sig", errors="replace")
+                found.append({"name": path.name, "content": await asyncio.to_thread(path.read_text, encoding="utf-8-sig", errors="replace")})
             except OSError:
                 continue
-            if _lines(text) == lines:
-                return {"name": path.name, "content": text}
-        return None
+        return found
 
     async def _in_sandbox(self, args: dict) -> Any:
         """When the turn is cut the container is killed, even if Docker is still creating it."""

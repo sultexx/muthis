@@ -75,7 +75,9 @@ def try_words(path: str) -> int:
     for old, new in json.loads(Path(path).read_text(encoding="utf-8")):
         tools = [t for t in (*prompt.TOOLS, prompt.SCENE) if old in t["description"]]
         beside = [k for k in ("FRONT_FILE", "ELEMENTS_HEAD", "SCENES_HEAD") if old in getattr(prompt, k)]
-        assert (old in system) + len(tools) + len(beside) == 1, f"not there exactly once: {old[:60]!r}"
+        labels = [k for k, text in prompt.RESULTS.items() if text == old]
+        assert (old in system) + len(tools) + len(beside) + len(labels) == 1, f"not there exactly once: {old[:60]!r}"
+        prompt.RESULTS.update(dict.fromkeys(labels, new))
         for k in beside:
             setattr(prompt, k, getattr(prompt, k).replace(old, new))
         system = system.replace(old, new)

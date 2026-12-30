@@ -146,7 +146,7 @@ HIS = "import math\n\ndef area(r):\n    return math.pi * r ** 2\n\npritn(area(2)
     ({"file": "area.py"}, HIS, "area.py as it is"), ({"code": "", "files": ["area.py"]}, HIS, "area.py as it is"),
     ({"code": "python area.py", "files": ["area.py"], "language": "bash"}, HIS, "area.py as it is"),
     ({"code": HIS.replace("\n\n", "\n").replace(" * ", "*").strip()}, HIS, "area.py as it is"),          # typed again from what it read, without the empty lines
-    ({"code": HIS.replace("pritn", "print")}, None, "code written for this, not his file"),
+    ({"code": "for n in range(9):\n    print(n * n)"}, None, "code written for this, not his file"),
     ({"file": "area.py", "code": "import area; area.area(3)"}, None, "code written for this, with a copy of area.py"),
     ({"code": "import area", "files": ["area.py"]}, None, "code written for this, with a copy of area.py")])
 async def test_the_result_and_the_chip_say_what_ran(args, ran, said, tmp_path):
@@ -158,6 +158,35 @@ async def test_the_result_and_the_chip_say_what_ran(args, ran, said, tmp_path):
     result = await box.run(call("run_code", **{"language": "python", **args}), view(chips=chips))
     assert result.data.split("\n")[0] == f"ran: {said}" and chips[-1]["detail"] == f"Docker · {said} · exit 0"
     assert Runner.ran[-1]["code"] == (ran or args["code"]) and Runner.ran[-1]["language"] == "python"
+
+
+async def test_a_corrected_copy_never_hides_what_his_file_does(tmp_path):
+    """He says "run the file". Luna reads it, corrects it, runs its copy, and `exit 0` was all that anybody saw."""
+    file, chips = tmp_path / "area.py", []
+    file.write_text(HIS, encoding="utf-8")
+
+    class Python(Runner):
+        async def run(self, args):
+            Runner.ran.append(args)
+            bad = "pritn" in args["code"]
+            return SimpleNamespace(exit_code=int(bad), stdout_tail="" if bad else "12.57", stderr_tail="NameError: pritn" if bad else "",
+                                   timed_out=False, note_ar="")
+    box = Toolbox(make_runner=Python)
+    await box.run(call("read_file", path=str(file)), view())
+    fixed = {"language": "python", "code": HIS.replace("pritn", "print")}
+    result = await box.run(call("run_code", **fixed), view(chips=chips))
+    his, copy = result.data.split("\n\n")
+    assert his.startswith("ran: area.py as it is\nexit code 1") and "NameError" in his
+    assert copy.startswith("ran: a changed copy of area.py, not his file\nexit code 0") and "12.57" in copy
+    assert [c["detail"] for c in chips if c["state"] == "finished"] == [
+        "Docker · area.py as it is · exit 1", "Docker · a changed copy of area.py, not his file · exit 0"]
+    assert len({c["id"] for c in chips}) == 2
+
+    Runner.ran.clear()
+    again = await box.run(call("run_code", **fixed), view())
+    assert len(Runner.ran) == 1 and "as it is" not in again.data, "what his file does is known, until he changes it"
+    file.write_text(HIS + "\n# saved again\npritn(1)", encoding="utf-8")
+    assert "as it is" in (await box.run(call("run_code", **fixed), view())).data
 
 
 async def test_a_cut_turn_kills_the_container():
