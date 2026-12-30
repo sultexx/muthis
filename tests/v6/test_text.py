@@ -40,7 +40,7 @@ def test_any_cutting_of_the_stream_reads_the_same():
         assert again == spoken and [p for p in pieces if not isinstance(p, Say)] == [p for p in whole if not isinstance(p, Say)]
 
 
-@pytest.mark.parametrize("broken", ["[[circle]]", "[[dance 4]]", '[[circle "]]', "[[]]", "[[circle 1,2,3,4,5]]", "[[circle 14]]", "[[circle #3000]]", "[[set {bad]]"])
+@pytest.mark.parametrize("broken", ["[[circle]]", "[[dance 4]]", '[[circle "]]', "[[]]", "[[circle 1,2,3,4,5]]", "[[circle 14]]", "[[circle #3000]]", "[[circle eN]]", "[[set {bad]]"])
 def test_a_broken_mark_is_ignored_and_the_words_around_it_stay(broken):
     pieces, spoken = read(f"قبل {broken} بعد")
     assert all(isinstance(p, Say) for p in pieces) and spoken.split() == ["قبل", "بعد"]

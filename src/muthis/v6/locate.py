@@ -6,6 +6,7 @@ import re
 import unicodedata
 from typing import Optional, Sequence
 
+from . import prompt
 from .elements import Box, Element
 from .marks import Mark
 from .ocr import Line
@@ -194,11 +195,11 @@ def pointer_line(sent: Optional[tuple[int, int]], element: Optional[str], text: 
     """The POINTER line for the model: where the mouse is and what is under it."""
     if sent is None:
         return ""
-    line = f"POINTER {sent[0]},{sent[1]}"
+    line = prompt.POINTER.format(*sent)
     if element:
-        line += f" on {element}"
+        line += prompt.POINTER_ON.format(element)
     if text:
-        line += f" text \"{re.sub(r'\\s+', ' ', text)[:120]}\""
+        line += prompt.POINTER_TEXT.format(re.sub(r"\s+", " ", text)[:120])
     return line
 
 

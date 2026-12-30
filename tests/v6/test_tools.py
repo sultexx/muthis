@@ -139,6 +139,26 @@ async def test_empty_code_runs_a_copy_of_the_file_and_leaves_his_file_alone(tmp_
     assert (file.read_bytes(), file.stat().st_mtime_ns) == before
 
 
+HIS = "import math\n\ndef area(r):\n    return math.pi * r ** 2\n\npritn(area(2))\n"
+
+
+@pytest.mark.parametrize("args, ran, said", [
+    ({"code": "", "files": ["area.py"]}, HIS, "area.py as it is"),
+    ({"code": "python area.py", "files": ["area.py"], "language": "bash"}, HIS, "area.py as it is"),
+    ({"code": HIS.replace("\n\n", "\n").strip()}, HIS, "area.py as it is"),          # typed again from what it read, without the empty lines
+    ({"code": HIS.replace("pritn", "print")}, None, "code written for this, not his file"),
+    ({"code": "import area", "files": ["area.py"]}, None, "code written for this, with a copy of area.py")])
+async def test_the_result_and_the_chip_say_what_ran(args, ran, said, tmp_path):
+    """Luna corrected the file in its own copy, ran that, and said that his file works."""
+    file, chips = tmp_path / "area.py", []
+    file.write_text(HIS, encoding="utf-8")
+    box = Toolbox(make_runner=Runner)
+    await box.run(call("read_file", path=str(file)), view())
+    result = await box.run(call("run_code", **{"language": "python", **args}), view(chips=chips))
+    assert result.data.split("\n")[0] == f"ran: {said}" and chips[-1]["detail"] == f"Docker · {said} · exit 0"
+    assert Runner.ran[-1]["code"] == (ran or args["code"]) and (not ran or Runner.ran[-1]["language"] == "python")
+
+
 async def test_a_cut_turn_kills_the_container():
     killed = []
 
@@ -229,9 +249,9 @@ def test_a_full_path_in_the_title_is_the_file_he_means(tmp_path):
 # ── the chip says whether the tool did its work, the status says how it went ──
 
 @pytest.mark.parametrize("code, timed_out, note, status, chip, detail", [
-    (0, False, "", "ok", "finished", "Docker · exit 0"),
-    (1, False, "", "error", "finished", "Docker · exit 1"),              # it ran, and the code is wrong
-    (None, True, "", "stopped", "finished", "Docker · stopped"),
+    (0, False, "", "ok", "finished", "Docker · code written for this, not his file · exit 0"),
+    (1, False, "", "error", "finished", "Docker · code written for this, not his file · exit 1"),   # it ran, and the code is wrong
+    (None, True, "", "stopped", "finished", "Docker · code written for this, not his file · stopped"),
     (None, False, "closed", "failed", "failed", "Docker · not running")])     # nothing ran
 async def test_code_that_ended_with_an_error_did_run(code, timed_out, note, status, chip, detail):
     from muthis_plugins.sandbox_exec.runner import DOCKER_UNAVAILABLE_AR
@@ -249,7 +269,7 @@ async def test_code_that_ended_with_an_error_did_run(code, timed_out, note, stat
     if status == "error":
         assert "exit code 1" in result.data and "NameError" in result.data
     if note:
-        assert "Docker is not running" in result.data
+        assert "Docker Desktop is not running" in result.data
 
 
 async def test_a_file_that_does_not_exist_is_a_failed_tool():

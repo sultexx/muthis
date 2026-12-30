@@ -17,6 +17,7 @@ from ..vision.image import DownscaledImage
 from .elements import ElementReader, Snapshot, under
 from .front_file import names_in_title
 from .locate import centre, locate, pointer_line
+from . import prompt
 from .marks import Mark
 from .ocr import Page, line_under
 
@@ -24,12 +25,9 @@ logger = logging.getLogger("muthis.v6.screen")
 
 SENT_WIDTH = 1280
 JPEG_QUALITY = 90
+BIG_TEXT = 0.15               # of the screen
 WATCH_EVERY_S = 0.4
 CHANGED_SHARE = 0.02          # of a 96 x 54 thumbnail
-PART_NOTE = "the picture shows only a part of it"
-NO_ELEMENTS = "none, so mark by text and its x,y"
-FIXED_NOTES = ("SCREEN ELEMENTS (picture x, front window \"\")", "POINTER , on  text \"\"",
-               "FRONT FILE \"\": " + PART_NOTE, NO_ELEMENTS)                    # counted by the budget test
 
 
 @dataclass
@@ -48,13 +46,19 @@ class Frame:
         return round(point[0] / self.image.scale_x), round(point[1] / self.image.scale_y)
 
     def elements_text(self) -> str:
-        head = f"SCREEN ELEMENTS (picture {self.image.sent_width}x{self.image.sent_height}, front window \"{self.snapshot.window}\")"
+        head = prompt.ELEMENTS_HEAD.format(self.image.sent_width, self.image.sent_height, self.snapshot.window)
         names = Counter(e.name for e in self.snapshot.elements)
-        lines = [f"e{i} {e.kind} \"{e.name}\"" + (self._place(e.box) if names[e.name] > 1 else "")
+        lines = [f"{self._number(i, e)}{e.kind} \"{e.name}\"" + (self._place(e.box) if names[e.name] > 1 else "")
                  for i, e in enumerate(self.snapshot.elements, 1)]
         files = names_in_title(self.snapshot.window)[:1]
-        note = [f"FRONT FILE \"{PureWindowsPath(files[0]).name}\": {PART_NOTE}"] if files else []
-        return "\n".join([*note, head, *(lines or [NO_ELEMENTS])])
+        note = [prompt.FRONT_FILE.format(PureWindowsPath(files[0]).name)] if files else []
+        return "\n".join([*note, head, *(lines or [prompt.NO_ELEMENTS])])
+
+    def _number(self, i: int, element: Element) -> str:
+        """A text as big as a terminal is there to be read. As a target it only draws a ring around a quarter of the screen."""
+        x1, y1, x2, y2 = element.box
+        big = element.rank >= 3 and (x2 - x1) * (y2 - y1) > BIG_TEXT * self.screen[0] * self.screen[1]
+        return "" if big else f"e{i} "
 
     def _place(self, box) -> str:
         """Where one of several things with the same name is, in the picture."""
@@ -69,7 +73,7 @@ class Frame:
         label = None
         if element:
             number = next((i for i, e in enumerate(self.snapshot.elements, 1) if e == element), None)
-            label = f"e{number} {element.kind}" if number else element.kind
+            label = f"{self._number(number, element)}{element.kind}" if number else element.kind
             label += f" \"{element.name}\""
         line = line_under(point, self.page.ready()) if self.page else None
         return pointer_line(self.to_sent(point), label, line.text if line else None)

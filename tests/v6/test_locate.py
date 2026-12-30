@@ -80,6 +80,16 @@ async def test_buttons_with_the_same_name_can_be_told_apart():
     assert lines == [f'e1 button "Change" {places[0][0]},{places[0][1]}', 'e2 button "Save"', f'e3 button "Change" {places[1][0]},{places[1][1]}']
 
 
+async def test_a_text_as_big_as_a_terminal_can_be_read_but_is_no_target():
+    """Luna marked the whole terminal, a quarter of the screen, three times in five."""
+    from muthis.v6.elements import Element
+    from fakes import fake_eyes
+    frame = await fake_eyes(elements=[Element("button", "Save", (100, 50, 180, 80), 0), Element("text", "NameError: pritn", (200, 400, 1280, 700), 3),
+                                      Element("text", "Ready", (100, 702, 180, 718), 3)]).look()
+    assert frame.elements_text().split("\n")[-3:] == ['e1 button "Save"', 'text "NameError: pritn"', 'e3 text "Ready"']
+    assert 'on text "NameError' in frame.pointer_text((900, 600)) and 'on e1 button' in frame.pointer_text((140, 65))
+
+
 async def test_without_elements_the_model_is_told_to_mark_by_text():
     from fakes import fake_eyes
     text = (await fake_eyes(elements=[]).look()).elements_text()
@@ -113,3 +123,12 @@ def test_a_sign_without_letters_gets_its_statement():
 
 def test_without_a_point_a_word_is_looked_for_everywhere():
     assert place('circle "total"', mouse=(40, 190))[1] == 180
+
+
+def test_a_statement_that_the_recogniser_cut_into_pieces_is_found_whole():
+    from muthis.v6.ocr import joined
+    pieces = [line((20, "14")), line((50, "start")), line((50, "limit"), y=126), line((110, "="), (125, "SPEED")), line((190, "+"), (205, "SPED")),
+              line((600, "Outline"))]
+    whole = joined(pieces)
+    assert [ln.text for ln in whole] == ["start = SPEED + SPED"], "the panel beside the code is not a part of it"
+    assert place('circle "start = SPEED + SPED" 60,73', lines=pieces + whole) == (50, 100, 245, 120)

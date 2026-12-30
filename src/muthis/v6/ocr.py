@@ -88,7 +88,26 @@ async def _read(bitmap, tag: str, scale: float) -> list[Line]:
             words.append(Word(word.text, (round(x), round(y), round(x + r.width / scale), round(y + r.height / scale))))
         if words:
             lines.append(Line(tuple(reading_order(words)), tag))
-    return lines
+    return lines + joined(lines)
+
+
+def joined(lines: list[Line]) -> list[Line]:
+    """The recogniser cuts a line of code at its wide gaps: `start`, `= SPEED_4`, `+ SPED_9`. The whole line as one more.
+    A number in front is the line number of the editor."""
+    out: list[Line] = []
+    run: list[Line] = []
+    middle = lambda line: (line.box[1] + line.box[3]) / 2                                    # noqa: E731
+    pieces = sorted((ln for ln in lines if not is_arabic(ln.text)), key=lambda ln: (round(middle(ln) / 6), ln.box[0]))
+    for piece in [*pieces, None]:
+        if run and piece is not None:
+            before, height = run[-1].box, run[-1].box[3] - run[-1].box[1]
+            if abs(middle(run[-1]) - middle(piece)) <= 0.4 * height and -2 <= piece.box[0] - before[2] <= 2 * height:
+                run.append(piece)
+                continue
+        if len(run) > 1:
+            out.append(Line(tuple(w for part in run for w in part.words), run[0].language))
+        run = [piece] if piece is not None and not piece.text.isdigit() else []
+    return out
 
 
 class Page:
@@ -139,4 +158,4 @@ def line_under(point: Optional[tuple[int, int]], lines: list[Line]) -> Optional[
     return (arabic or latin or hits or [None])[0]
 
 
-__all__ = ["Line", "Page", "Word", "is_arabic", "line_under", "reading_order"]
+__all__ = ["Line", "Page", "Word", "is_arabic", "joined", "line_under", "reading_order"]

@@ -8,6 +8,7 @@ from typing import Any, Callable, Optional
 
 from .contract import scene_values
 from .hub import Hub
+from .prompt import says
 from .vendors.base import ToolResult
 
 DOES = ("open", "set", "undo", "redo", "close")
@@ -18,16 +19,16 @@ SAME_S = 0.4               # the stage has spoken, and nothing is as it was aske
 async def change(hub: Hub, turn: int, args: dict) -> ToolResult:
     do, scene, values = args.get("do"), str(args.get("name") or ""), args.get("set") or {}
     if do not in DOES or not isinstance(values, dict) or not hub.stage_ready:
-        return ToolResult("refused", "do" if hub.stage_ready else "no stage")
+        return ToolResult("refused", str(do) if hub.stage_ready else says("no stage"))
     names = [s["name"] for s in hub.scenes]
     if do == "open" and scene not in names:
-        return ToolResult("missing", f"scene {scene}; there are {', '.join(names)}")
+        return ToolResult("missing", says("no scene", scene, ", ".join(names)))
     if do != "open" and not hub.scene:
-        return ToolResult("missing", "no open scene")
+        return ToolResult("missing", says("no open scene"))
     if do == "close":
         hub.send(turn, "scene.close")
         hub.scene, hub.scene_state = "", None
-        return ToolResult("ok", "closed")
+        return ToolResult("ok", says("closed"))
     before = hub.scene_state
     if do == "open" and (scene != hub.scene or before is None):
         clean, lost = scene_values(values)
@@ -37,7 +38,7 @@ async def change(hub: Hub, turn: int, args: dict) -> ToolResult:
         lost = []
         state = await _answer(hub, lambda: hub.send(turn, do), lambda now: before is None or now["state"] != before["state"])
         if state and before and state["state"] == before["state"]:
-            return ToolResult("empty", f"nothing to {do}")
+            return ToolResult("empty", says("nothing to", do))
     else:                                              # `open` of the scene that is open changes it, and never starts it again
         clean, lost = scene_values(values)
         state = before
@@ -46,7 +47,7 @@ async def change(hub: Hub, turn: int, args: dict) -> ToolResult:
                                   lambda now: all(_taken(key, value, now) for key, value in clean.items()))
         elif not before:
             state = None
-    return ToolResult("ok", told(state, lost)) if state else ToolResult("timeout", f"scene {hub.scene or scene}")
+    return ToolResult("ok", told(state, lost)) if state else ToolResult("timeout", says("scene", hub.scene or scene))
 
 
 def _taken(key: str, value: Any, now: dict) -> bool:

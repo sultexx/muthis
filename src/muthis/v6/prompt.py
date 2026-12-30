@@ -1,4 +1,5 @@
-"""Every fixed character the model receives: the instructions, the tools and the notes. See the budget test."""
+"""Every word the model is told: the instructions, the tools, the notes beside the picture and the labels in a tool result.
+A tool result is a status and data. Its labels say what happened, never what to do next."""
 
 from __future__ import annotations
 
@@ -19,9 +20,9 @@ TALK
 
 SHOW
 - When the answer is something on his screen, mark it in the same breath, right before the words about it:
-  [[circle e12]] [[underline e12]] [[arrow e12]] [[point e12]]   e12 is a line of SCREEN ELEMENTS.
+  [[circle eN]] [[underline eN]] [[arrow eN]] [[point eN]]   eN starts its line in SCREEN ELEMENTS.
   [[circle "pritn" 263,161]]   anything else, like a word in code: only the word that matters, copied exactly, and its x,y in the picture.
-  [[arrow e12|اضغط هنا]]   a note of up to four words, when it helps.
+  [[arrow eN|اضغط هنا]]   a note of up to four words, when it helps.
 - Every thing on the screen that you explain gets its own mark, right before its words.
 - «هذا» and «هنا» mean POINTER, the thing under his mouse.
 - Cannot see it, or not sure which one? Say what to look for, and do not mark.
@@ -55,7 +56,7 @@ _TEXT = {"type": "string"}
 TOOLS: list[dict] = [
     _tool("search", "Search the web. Returns titles, links and short extracts. For what changes (a version, a price, news) the query must hold the month and year of TODAY: without them old copies of the pages come back.", ("query",), query=_TEXT),
     _tool("open_page", "Read one page from the search results, or a link he gave.", ("url",), url=_TEXT),
-    _tool("run_code", "Run code in a sandbox without internet. `files` names files you read; empty `code` runs the first.",
+    _tool("run_code", "Run code in a sandbox without internet. `files` names his files; with empty `code` the first one runs as it is.",
           ("language", "code"), language={"type": "string", "enum": ["python", "bash"]}, code=_TEXT,
           files={"type": "array", "items": _TEXT}),
     _tool("read_file", "Read a whole file on his PC. A name is enough, it is looked for in his folders. No path means the file open in front of him.", (), path=_TEXT),
@@ -75,6 +76,28 @@ SCENE_NOW = "OPEN SCENE"
 POINTER_NOW = "POINTER now"
 IN_SCENE = "on {} in the open scene"
 TODAY = "TODAY"
+
+
+# Beside the picture.
+ELEMENTS_HEAD = "SCREEN ELEMENTS (picture {}x{}, front window \"{}\")"
+NO_ELEMENTS = "none, so mark by text and its x,y"
+FRONT_FILE = "FRONT FILE \"{}\": the picture shows only a part of it"
+POINTER, POINTER_ON, POINTER_TEXT = "POINTER {},{}", " on {}", " text \"{}\""
+
+# In a tool result, beside the data.
+RESULTS = {
+    "no tool": "no such tool", "no query": "no query", "no search": "no search provider", "search silent": "the search service did not answer",
+    "not offered": "not in the search results and not a link he gave", "cut": "(cut here)",
+    "file": "file: {}", "window": "front window: {}", "lines": "{}, lines {}-{} of {}", "page": "[page {}] {}",
+    "his file": "{} as it is", "with his file": "code written for this, with a copy of {}", "new code": "code written for this, not his file",
+    "ran": "ran: {}\nexit code {}", "output": "output:\n{}", "errors": "errors:\n{}",
+    "no docker": "Docker Desktop is not running on his PC, nothing was run", "language": "language not supported", "no code": "no code",
+    "files too big": "files too big", "nothing ran": "nothing was run",
+    "no scene": "scene {}; there are {}", "no open scene": "no open scene", "nothing to": "nothing to {}", "scene": "scene {}", "closed": "closed", "no stage": "no stage"}
+
+
+def says(label: str, *values: object) -> str:
+    return RESULTS[label].format(*values)
 
 
 def tools(stage: bool = False) -> list[dict]:
@@ -104,11 +127,11 @@ def ask_text(words: str, *, pointer: str = "", scene: str = "", part: str = "", 
 
 def fixed_characters(*, stage: bool = True) -> int:
     """All characters the model receives that are neither what he said nor data from a tool or the screen."""
-    from .screen import FIXED_NOTES
     offered = json.dumps([{"type": "function", "name": t["name"], "description": t["description"],
                            "parameters": t["schema"]} for t in tools(stage=stage)], ensure_ascii=False)
     notes = (SCENES_HEAD, SCENE_NOW, IN_SCENE) if stage else ()
-    return len(SYSTEM) + len(offered) + sum(map(len, (*notes, POINTER_NOW, TODAY, *FIXED_NOTES)))
+    beside = (ELEMENTS_HEAD, NO_ELEMENTS, FRONT_FILE, POINTER, POINTER_ON, POINTER_TEXT, POINTER_NOW, TODAY)
+    return len(SYSTEM) + len(offered) + sum(len(note.replace("{}", "")) for note in (*notes, *beside))
 
 
-__all__ = ["BUDGET", "SCENE", "SYSTEM", "TOOLS", "ask_text", "context_text", "fixed_characters", "scenes_text", "tools"]
+__all__ = ["BUDGET", "RESULTS", "SCENE", "SYSTEM", "TOOLS", "ask_text", "context_text", "fixed_characters", "says", "scenes_text", "tools"]

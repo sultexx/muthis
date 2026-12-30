@@ -394,7 +394,8 @@ def failing(case: str) -> Toolbox:
             return Bag(exit_code=None, timed_out=False, note_ar=runner.DOCKER_UNAVAILABLE_AR, stdout_tail="", stderr_tail="")
         return Bag(run=run)
     more = {"make_runner": closed} if case == "docker" else {}
-    return Toolbox(fetcher=Site(refuses=True), find_name=lambda *a, **k: None, **more)
+    nowhere = {"find_name": lambda *a, **k: None} if case == "file" else {}
+    return Toolbox(fetcher=Site(refuses=True), **nowhere, **more)
 
 
 # row -> (what he does, the judge, the screen, the open file, needs the stage, cases, USD for one conversation)

@@ -24,6 +24,7 @@ from ..broker.net import fetcher as net_fetcher
 from ..broker.search.protocol import NO_RESULTS_AR
 from ..file_reader import MAX_FILE_BYTES, FileReader, _blocked_name, stage_file_gate
 from . import front_file
+from .prompt import says
 from .vendors.base import ToolCall, ToolResult
 
 logger = logging.getLogger("muthis.v6.tools")
@@ -35,6 +36,7 @@ OUTPUT_CHARS = 4000
 DID_RUN = ("ok", "empty", "error", "stopped")
 PAGED = (".pdf", ".docx")          # read by the document service; anything else is a text file
 LIMIT_S = 45.0                     # for one tool; most have a shorter limit of their own
+_STARTS = re.compile(r"(?:python3?|bash|sh)\s+(?:\./|/work/)?[\"']?([^\s\"']+)[\"']?")
 _DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)
 _HEADER = re.compile(r"^محتوى الملف .+ \(الأسطر (\d+)-(\d+) من (\d+)\):\n")
 
@@ -98,7 +100,7 @@ class Toolbox:
         work = {"search": self._search_web, "open_page": self._open_page, "run_code": self._run_code,
                 "read_file": self._read_file, "ask_document": self._ask_document, "look": self._look}.get(call.name)
         if work is None:
-            return ToolResult("refused", "no such tool")
+            return ToolResult("refused", says("no tool"))
         self.session.ids += 1
         chip, started = self.session.ids, time.monotonic()
         detail = {"text": SOURCES.get(call.name, "")}
@@ -134,14 +136,14 @@ class Toolbox:
     async def _search_web(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
         query = str(args.get("query") or "").strip()
         if not query or self._search is None:
-            return ToolResult("failed", "no query" if not query else "no search provider"), ""
+            return ToolResult("failed", says("no query" if not query else "no search")), ""
         price = getattr(self._search, "cost_per_query_usd", 0.0)
         view.spend(price)                      # a search that is cut is paid for too
         answer = await self._search.search(query)
         view.spend((answer.cost_usd or 0.0) - price)
         if not answer.results:
             nothing = answer.ok or answer.text_ar == NO_RESULTS_AR
-            return (ToolResult("empty") if nothing else ToolResult("failed", "the search service did not answer")), ""
+            return (ToolResult("empty") if nothing else ToolResult("failed", says("search silent"))), ""
         self.session.links |= {same_link(r.url) for r in answer.results}
         data = "\n\n".join(f"{i}. {r.title}\n{r.url}\n{r.snippet}" for i, r in enumerate(answer.results, 1))
         return ToolResult("ok", data), site(answer.results[0].url)
@@ -158,14 +160,14 @@ class Toolbox:
         if "://" not in url and url:
             url = "https://" + url
         if not self.may_open(url):
-            return ToolResult("refused", "not in the search results and not a link he gave"), ""
+            return ToolResult("refused", says("not offered")), ""
         page = await self._fetcher.fetch_readable(url)
         if not page.ok:
             code = f"HTTP {page.status}" if page.status else ""
             return ToolResult(_page_status(page), code), " · ".join(p for p in (page.domain, code) if p)
         text = page.content.replace(net_extract.EXTRACT_TRUNCATED_AR, "").strip()
-        cut = len(text) > PAGE_CHARS
-        return ToolResult("ok", f"{page.domain}\n{text[:PAGE_CHARS]}{' (cut here)' if cut else ''}"), page.domain
+        cut = f" {says('cut')}" if len(text) > PAGE_CHARS else ""
+        return ToolResult("ok", f"{page.domain}\n{text[:PAGE_CHARS]}{cut}"), page.domain
 
     # ── files ──
 
@@ -187,7 +189,7 @@ class Toolbox:
             path = await self._open_name("", view, documents=True)
         if path is None:
             wanted = args.get("path")
-            return ToolResult("missing", f"file: {wanted}" if wanted else f"front window: {view.title()}"), ""
+            return ToolResult("missing", says("file", wanted) if wanted else says("window", view.title())), ""
         if path.suffix.lower() in PAGED and self._documents is not None:
             return await self._from_document(path, self.session.asked)
         text = await self._reader.read({"path": str(path)})
@@ -196,13 +198,13 @@ class Toolbox:
             return ToolResult(_file_status(text), path.name), path.name
         self.session.files[path.name.casefold()] = path
         self.session.last_file = path
-        body = text[head.end():].replace(file_notes.TRUNCATION_NOTE_AR, "\n(cut here)")
-        return ToolResult("ok", f"{path.name}, lines {head[1]}-{head[2]} of {head[3]}\n{body}"), path.name
+        body = text[head.end():].replace(file_notes.TRUNCATION_NOTE_AR, f"\n{says('cut')}")
+        return ToolResult("ok", f"{says('lines', path.name, head[1], head[2], head[3])}\n{body}"), path.name
 
     async def _ask_document(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
         path = await self._open_name("", view, documents=True)
         if path is None:
-            return ToolResult("missing", f"front window: {view.title()}"), ""
+            return ToolResult("missing", says("window", view.title())), ""
         if path.suffix.lower() not in PAGED:
             return await self._read_file({"path": str(path)}, view)
         if self._documents is None:
@@ -225,7 +227,7 @@ class Toolbox:
                 chosen.append(passage)
         if not chosen:
             return ToolResult("empty", path.name), path.name
-        data = "\n\n".join(f"[page {p.page}] {p.text[:PASSAGE_CHARS]}" if p.page else p.text[:PASSAGE_CHARS]
+        data = "\n\n".join(says("page", p.page, p.text[:PASSAGE_CHARS]) if p.page else p.text[:PASSAGE_CHARS]
                            for p in chosen)
         return ToolResult("ok", f"{path.name}\n{data}"), path.name
 
@@ -244,20 +246,45 @@ class Toolbox:
                 return ToolResult("too_big", path.name), path.name
             staged.append({"name": path.name, "content": await asyncio.to_thread(
                 path.read_text, encoding="utf-8-sig", errors="replace")})
-        code = str(args.get("code") or "")
+        code, his = str(args.get("code") or ""), None
         if not code.strip() and staged:
-            code = staged.pop(0)["content"]
-        outcome = await self._in_sandbox({"language": args.get("language"), "code": code, "files": staged})
+            his = staged.pop(0)
+        else:
+            his = await self._his_program(code, staged)
+            staged = [f for f in staged if f is not his]
+        what = says("his file", his["name"]) if his else \
+            says("with his file", ", ".join(f["name"] for f in staged)) if staged else says("new code")
+        language = "python" if his and his["name"].lower().endswith(".py") else args.get("language")
+        outcome = await self._in_sandbox({"language": language, "code": his["content"] if his else code, "files": staged})
         if outcome.exit_code is None and not outcome.timed_out:
             reason = _sandbox_reason(outcome.note_ar)
-            return ToolResult("failed", reason), "not running" if reason.startswith("Docker") else ""
-        data = f"exit code {outcome.exit_code}"
+            return ToolResult("failed", says(reason)), "not running" if reason == "no docker" else ""
+        data = says("ran", what, outcome.exit_code)
         for label, stream in (("output", outcome.stdout_tail), ("errors", outcome.stderr_tail)):
             if stream.strip():
-                data += f"\n{label}:\n{stream.strip()[-OUTPUT_CHARS:]}"
-        if outcome.timed_out:
-            return ToolResult("stopped", data), "stopped"
-        return ToolResult("ok" if outcome.exit_code == 0 else "error", data), f"exit {outcome.exit_code}"
+                data += "\n" + says(label, stream.strip()[-OUTPUT_CHARS:])
+        status, end = ("stopped", "stopped") if outcome.timed_out else \
+            ("ok" if outcome.exit_code == 0 else "error", f"exit {outcome.exit_code}")
+        return ToolResult(status, data), f"{what} · {end}"
+
+    async def _his_program(self, code: str, staged: list[dict]) -> Optional[dict]:
+        """His file, when the code only starts it or repeats it. The model likes to type a file again that it has read, and
+        leaves out the empty lines: then the file itself runs, so that the line numbers are his."""
+        started = _STARTS.fullmatch(code.strip())
+        if started:
+            return next((f for f in staged if f["name"].casefold() == started[1].casefold()), None)
+        lines = _lines(code)
+        for file in staged:
+            if _lines(file["content"]) == lines:
+                return file
+        for path in list(self.session.files.values())[-5:]:
+            try:
+                text = await asyncio.to_thread(path.read_text, encoding="utf-8-sig", errors="replace")
+            except OSError:
+                continue
+            if _lines(text) == lines:
+                return {"name": path.name, "content": text}
+        return None
 
     async def _in_sandbox(self, args: dict) -> Any:
         """When the turn is cut the container is killed, even if Docker is still creating it."""
@@ -336,11 +363,15 @@ async def _docker_kill(name: str) -> None:
     await process.wait()
 
 
+def _lines(code: str) -> list[str]:
+    return [line.rstrip() for line in code.splitlines() if line.strip()]
+
+
 def _sandbox_reason(note: Optional[str]) -> str:
+    """The label of the reason, see `prompt.RESULTS`."""
     from muthis_plugins.sandbox_exec import runner
-    return {runner.DOCKER_UNAVAILABLE_AR: "Docker is not running, nothing was run",
-            runner.BAD_LANGUAGE_AR: "language not supported", runner.NO_CODE_AR: "no code",
-            runner.FILES_TOO_LARGE_AR: "files too big"}.get(note or "", "nothing was run")
+    return {runner.DOCKER_UNAVAILABLE_AR: "no docker", runner.BAD_LANGUAGE_AR: "language", runner.NO_CODE_AR: "no code",
+            runner.FILES_TOO_LARGE_AR: "files too big"}.get(note or "", "nothing ran")
 
 
 def _file_status(note: str) -> str:
