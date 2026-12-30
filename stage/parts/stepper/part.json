@@ -128,7 +128,7 @@
       "ratio": 0,
       "tint": "#ffcb62",
       "fill": "#ffe0a6",
-      "density": 0.115,
+      "density": 0.048,
       "pulse": [0, 0.5]
     },
     {
@@ -141,7 +141,7 @@
       "ratio": 0,
       "tint": "#ada0ff",
       "fill": "#c9c5ed",
-      "density": 0.115,
+      "density": 0.048,
       "pulse": [0.5, 1]
     },
     {

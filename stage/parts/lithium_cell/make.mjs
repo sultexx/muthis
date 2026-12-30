@@ -22,8 +22,8 @@ for(const sign of [-1,1]){
   for(const x of [26.8,27.6])b.add('teal',shell(lo+.003,lo+pi-.003,9.23,9.26,.45,48).rotateY(pi/2),x);
 }
 // A continuous winding with a stepped demonstration cut exposing the individual foils.
-const roll=a.part('roll','لفائف الأقطاب','تزيد مساحة التبادل بين مادتي القطبين داخل الخلية.','Graphite, copper, cathode, aluminium',[0,0,0],{density:.08,pulse:[0,.4]});
-const foil=a.part('foil','الفاصل والرقائق','يمنع الفاصل تلامس القطبين ويسمح بمرور الأيونات.','Porous separator, aluminium and copper',[0,0,15],{density:.06});
+const roll=a.part('roll','لفائف الأقطاب','تزيد مساحة التبادل بين مادتي القطبين داخل الخلية.','Graphite, copper, cathode, aluminium',[0,0,0],{density:.011,pulse:[0,.4]});
+const foil=a.part('foil','الفاصل والرقائق','يمنع الفاصل تلامس القطبين ويسمح بمرور الأيونات.','Porous separator, aluminium and copper',[0,0,15],{density:.009});
 for(const [body,i,start,end] of [[roll,0,-1.95,1.95],[foil,1,1.956,tau-1.956]]){
   for(const [j,key] of ['copper','carbon','white','steel','navy','resin'].entries()){
     for(let k=0;k<7;k++){

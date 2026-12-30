@@ -45,10 +45,13 @@ for(const s of [-1,1]){
 }
 housing.box('resin',0,0,1.04,83.85,3.17,1.07,.3);
 const leads=a.part('jumpers','سلكا التوصيل','يوصلان فرع الإضاءة بسكتي التغذية.','Insulated copper',[0,0,23]);
+// The exposed pins seat inside each pair of spring contacts. Keep a small
+// inspection clearance so adjacent materials stay distinct in the cutaway.
+const pin=(part,x,y,top)=>part.tube('chrome',x,y,.06,.35,top-.06,0,.035,12);
 for(const [i,c,y] of [[7,'red',9.5],[15,'blue',8.5]]){
   const x=X(i),u=4.5*pitch,v=y*pitch;
   leads.wire(c,[[x,u,5],[x,u,9],[x,(u+v)/2,13],[x,v,9],[x,v,5]],.56,22,10);
-  for(const yy of [u,v])leads.tube('chrome',x,yy,4.38,.29,.92,0,0,10);
+  for(const yy of [u,v])pin(leads,x,yy,5.3);
 }
 const r=a.part('resistor','مقاومة ٣٣٠ أوم','تحد التيار المار في الصمام الضوئي.','Carbon film, ceramic and wire',[0,0,12]);
 const x=X(10.5),y=3.5*pitch;
@@ -59,11 +62,12 @@ axial('resin',0,6.65,1.18);
 for(const s of [-1,1]){
   axial('ceramic',s*2.85,.97,1.36);
   r.ball('resin',x+s*3.08,y,8.6,1.17,14);
+  pin(r,x+s*8.89,y,4.48);
   r.wire('chrome',[[x+s*3,y,8.6],[x+s*7.64,y,8.6],[x+s*8.86,y,7.63],[x+s*8.89,y,4.37]],.25);
 }
 for(const [i,k] of ['orange','orange','enamel','gold'].entries())axial(k,[-1.97,-.93,.1,1.89][i],.52,1.213);
 const led=a.part('led','الصمام المضيء','ينبعث الضوء عند مرور تيار أمامي في الوصلة.','Red epoxy, semiconductor',[0,0,8],{pulse:[.02,.83]});
-for(const x of [-1.27,1.27])led.tube('chrome',x,3.81,4.38,.29,4.4);
+for(const x of [-1.27,1.27])pin(led,x,3.81,8.78);
 led.tube('red',0,3.81,8.44,2.76,.77);
 led.tube('red',0,3.81,9.18,2.51,3.77);
 led.ball('red',0,3.81,12.94,2.5);

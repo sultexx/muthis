@@ -22,7 +22,7 @@ for(const [i,k] of ['blue','violet','yellow','orange','red'].entries()){
 }
 for(let layer=0;layer<2;layer++){
   const z=-8.34+4.61*layer;
-  const coil=a.part(layer?'coilB':'coilA',layer?'الملف الثاني':'الملف الأول','يولّد تياره مجالًا يستقطب أسنان الصفائح المحيطة.','Copper and electrical steel',[0,0,layer?-6:-13],{density:.115,pulse:layer?[.5,1]:[0,.5]});
+  const coil=a.part(layer?'coilB':'coilA',layer?'الملف الثاني':'الملف الأول','يولّد تياره مجالًا يستقطب أسنان الصفائح المحيطة.','Copper and electrical steel',[0,0,layer?-6:-13],{density:.048,pulse:layer?[.5,1]:[0,.5]});
   for(let n=0;n<9;n++)coil.tube(n%2?'enamel':'copper',0,0,z+.43+n*.39,12.25,.356,8.24,.06,28);
   for(const s of [0,1]){
     coil.tube('iron',0,0,z+s*4.08,13.19,.32,7.97);

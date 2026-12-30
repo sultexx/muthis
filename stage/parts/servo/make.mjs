@@ -34,7 +34,7 @@ for(const [i,col] of ['orange','red','enamel'].entries()){
 const shellBody=a.part('shell','غلاف المحرك','يثبّت مغناطيسَي المجال حول العضو الدوّار.','Steel and ferrite',[0,0,-4.55]);
 shellBody.tube('steel',-5.7,0,-10.84,4.83,13.15,4.37);
 for(const s of [-1,1])shellBody.add('iron',shell(s*pi/2-.92,s*pi/2+.92,3.65,4.3,11.9),-5.7,0,-10.35);
-const rotor=a.part('winding','العضو الدوّار','تمر الكهرباء في الملفات فتدير ترس الدخل.','Enamelled copper and steel',[0,0,11],{pivot:[-5.7,0,0],ratio:256});
+const rotor=a.part('winding','العضو الدوّار','تمر الكهرباء في الملفات فتدير ترس الدخل.','Enamelled copper and steel',[0,0,11],{pivot:[-5.7,0,0],density:.105,ratio:256});
 rotor.tube('chrome',-5.7,0,-10.6,.52,14.07);
 rotor.tube('iron',-5.7,0,-9,1.7,10);
 for(let i=0;i<3;i++){

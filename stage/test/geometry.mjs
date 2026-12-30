@@ -4,6 +4,7 @@
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {Box3,Vector3} from 'three';
+import {progress} from '../desktop/joints.mjs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 const dimensions=['x','y','z'];
@@ -83,7 +84,7 @@ function sweep(a,b,origin,travel) {
 }
 const dir=new URL('../parts/',import.meta.url);
 for(const entry of readdirSync(dir,{withFileTypes:true})) {
-  if(!entry.isDirectory())continue;
+  if(!entry.isDirectory() || (process.argv.length>2 && !process.argv.slice(2).includes(entry.name)))continue;
   const id=entry.name,load=file=>readFileSync(new URL(id+'/'+file,dir));
   const data=JSON.parse(load('part.json')), bytes=load(id+'.glb');
   assert.equal(data.id,id);
@@ -100,6 +101,13 @@ for(const entry of readdirSync(dir,{withFileTypes:true})) {
     const speed=k=>data.parts.find(p=>p.id===k).ratio;
     close(speed(from)*ratio,speed(to),1e-10);
   }
+  if(id==='breadboard') {
+    // Each conductor passes through the housing and reaches the spring clips.
+    for(const name of ['jumpers','led','resistor']){
+      assert.ok(nodes[name].box.min.z<nodes.contacts.box.max.z,name+' misses the terminal');
+      assert.ok(nodes[name].box.min.z>0,name+' passes through the terminal base');
+    }
+  }
   if(id==='dc_motor') {
     const d=data.dimensions,face=nodes.front.box.getSize(new Vector3());
     close(face.x,d.width);close(face.y,d.height);
@@ -108,15 +116,26 @@ for(const entry of readdirSync(dir,{withFileTypes:true})) {
     close(scene.getObjectByName('idler').position.length()*1000,data.drive.centres);
     close(data.drive.stages.reduce((r,[a,b])=>r*b/a,1),4.995);
   }
+  if(data.projection) {
+    const extent=new Box3().setFromObject(scene,true).getSize(new Vector3()).multiplyScalar(1000);
+    const d=data.dimensions;
+    close(extent.x,d.width);close(extent.y,d.height);close(extent.z,d.length);
+    assert.ok(data.projection.length===4 && data.projection.every(Number.isFinite));
+    for(const id of data.section) assert.ok(nodes[id],id);
+    for(const angle of ['front','side','auto']) assert.ok(data.views[angle].length===2);
+    for(const label of data.labels||[]) assert.ok(nodes[label.id] && label.anchor.length===3);
+  }
   const failures=[];
   const pieces=data.parts;
   const steps=Array.from(new Set(pieces.flatMap(p=>p.interval||[0,1]))).sort((a,b)=>a-b);
   function shift(p,t) {
-    const [start,end]=p.interval||[0,1];
-    return vector(p.offset).multiplyScalar(Math.min(1,Math.max(0,(t-start)/(end-start))));
+    return vector(p.offset).multiplyScalar(progress(p,t));
   }
   for (const [index,p] of pieces.entries()) {
     assert.ok(p.note && p.ar && p.material && p.offset.length===3 && Number.isInteger(p.order));
+    const [start,end]=p.interval||[0,1];
+    assert.ok(start>=0 && end<=1 && start<end);
+    close(progress(p,0),0);close(progress(p,1),1);close(progress(p,(start+end)/2),.5);
     for(const q of pieces.slice(index+1)) {
       const a=nodes[p.id], b=nodes[q.id], label=p.id+' / '+q.id;
       const delta=t=>shift(p,t).sub(shift(q,t));
