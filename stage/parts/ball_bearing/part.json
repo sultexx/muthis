@@ -1,0 +1,256 @@
+{
+  "id": "ball_bearing",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.42, 0.36],
+    "side": [1.5707963267948966, 0],
+    "front": [0, 0],
+    "apart": [0.78, 0.44]
+  },
+  "section": [
+    "front",
+    "cage",
+    "lip"
+  ],
+  "joints": [
+    {
+      "from": "inner",
+      "to": "cage",
+      "ratio": 0.374
+    }
+  ],
+  "ar": "محمل كروي",
+  "aliases": [
+    "رولمان بلي",
+    "بلية",
+    "608",
+    "رمان بلي",
+    "ball bearing"
+  ],
+  "projection": [-11, -11, 11, 11],
+  "headline": "608    ·    Ø 8 × Ø 22 × 7 mm",
+  "detail": "الحلقة الداخلية تدور والخارجية ثابتة",
+  "demo": {
+    "period": 3,
+    "text": "يدور القفص أبطأ من الحلقة الداخلية وتتدحرج الكرات في المجرى"
+  },
+  "facts": [
+    {
+      "url": "https://www.skf.com/productcatalogue?designation=608%2FC3",
+      "page": "Dimensions",
+      "fact": "608 single row deep groove bearing, 8 mm bore, 22 mm diameter, 7 mm wide. Internal track and teaching split illustrative."
+    }
+  ],
+  "labels": [
+    {
+      "id": "inner",
+      "text": "الحلقة الداخلية",
+      "anchor": [-4, 2.5, 0.05],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "ball1",
+      "text": "الكرات",
+      "anchor": [7.5, 0, 0],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "parts": [
+    {
+      "id": "front",
+      "ar": "كتف الحلقة الخارجية",
+      "note": "يسند الكرات ويحمّل الهيكل القوة الشعاعية.",
+      "material": "Bearing steel",
+      "offset": [0, 0, 10],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.15
+    },
+    {
+      "id": "lip",
+      "ar": "كتف الحلقة الداخلية",
+      "note": "ينقل الحمل من المحور إلى الكرات.",
+      "material": "Bearing steel",
+      "offset": [0, 0, 6],
+      "order": 2,
+      "ratio": 1,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24
+    },
+    {
+      "id": "cage",
+      "ar": "قفص الكرات",
+      "note": "يحافظ على مسافة متساوية بين الكرات.",
+      "material": "Stamped brass",
+      "offset": [0, 0, 16],
+      "order": 3,
+      "ratio": 0.374,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24
+    },
+    {
+      "id": "outer",
+      "ar": "المجرى الخارجي",
+      "note": "يسند الكرات ويحمّل الهيكل القوة الشعاعية.",
+      "material": "Bearing steel",
+      "offset": [0, 0, -10],
+      "order": 4,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.15
+    },
+    {
+      "id": "inner",
+      "ar": "المجرى الداخلي",
+      "note": "ينقل الحمل من المحور إلى الكرات.",
+      "material": "Bearing steel",
+      "offset": [0, 0, -6],
+      "order": 5,
+      "ratio": 1,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24
+    },
+    {
+      "id": "retainer",
+      "ar": "ظهر القفص",
+      "note": "يحافظ على مسافة متساوية بين الكرات.",
+      "material": "Stamped brass",
+      "offset": [0, 0, -16],
+      "order": 6,
+      "ratio": 0.374,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24
+    },
+    {
+      "id": "ball1",
+      "ar": "كرة 1",
+      "note": "تتدحرج بين المجرَيَين لتقليل الاحتكاك.",
+      "material": "Polished bearing steel",
+      "offset": [0, 0, 0],
+      "order": 7,
+      "ratio": -1.4841269841269842,
+      "tint": "#55dacf",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "pivot": [7.5, 0, 0],
+      "orbit": {
+        "rate": 0.374
+      }
+    },
+    {
+      "id": "ball2",
+      "ar": "كرة 2",
+      "note": "تتدحرج بين المجرَيَين لتقليل الاحتكاك.",
+      "material": "Polished bearing steel",
+      "offset": [0, 0, 0],
+      "order": 8,
+      "ratio": -1.4841269841269842,
+      "tint": "#55dacf",
+      "fill": "#ffc19c",
+      "density": 0.24,
+      "pivot": [4.676173513940502, 5.863736118510223, 0],
+      "orbit": {
+        "rate": 0.374
+      }
+    },
+    {
+      "id": "ball3",
+      "ar": "كرة 3",
+      "note": "تتدحرج بين المجرَيَين لتقليل الاحتكاك.",
+      "material": "Polished bearing steel",
+      "offset": [0, 0, 0],
+      "order": 9,
+      "ratio": -1.4841269841269842,
+      "tint": "#55dacf",
+      "fill": "#abdecf",
+      "density": 0.24,
+      "pivot": [-1.6689070046723575, 7.311959341363677, 0],
+      "orbit": {
+        "rate": 0.374
+      }
+    },
+    {
+      "id": "ball4",
+      "ar": "كرة 4",
+      "note": "تتدحرج بين المجرَيَين لتقليل الاحتكاك.",
+      "material": "Polished bearing steel",
+      "offset": [0, 0, 0],
+      "order": 10,
+      "ratio": -1.4841269841269842,
+      "tint": "#55dacf",
+      "fill": "#ffe0a6",
+      "density": 0.24,
+      "pivot": [-6.757266509268143, 3.254128043381687, 0],
+      "orbit": {
+        "rate": 0.374
+      }
+    },
+    {
+      "id": "ball5",
+      "ar": "كرة 5",
+      "note": "تتدحرج بين المجرَيَين لتقليل الاحتكاك.",
+      "material": "Polished bearing steel",
+      "offset": [0, 0, 0],
+      "order": 11,
+      "ratio": -1.4841269841269842,
+      "tint": "#55dacf",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "pivot": [-6.757266509268144, -3.254128043381685, 0],
+      "orbit": {
+        "rate": 0.374
+      }
+    },
+    {
+      "id": "ball6",
+      "ar": "كرة 6",
+      "note": "تتدحرج بين المجرَيَين لتقليل الاحتكاك.",
+      "material": "Polished bearing steel",
+      "offset": [0, 0, 0],
+      "order": 12,
+      "ratio": -1.4841269841269842,
+      "tint": "#55dacf",
+      "fill": "#daebef",
+      "density": 0.24,
+      "pivot": [-1.6689070046723593, -7.311959341363677, 0],
+      "orbit": {
+        "rate": 0.374
+      }
+    },
+    {
+      "id": "ball7",
+      "ar": "كرة 7",
+      "note": "تتدحرج بين المجرَيَين لتقليل الاحتكاك.",
+      "material": "Polished bearing steel",
+      "offset": [0, 0, 0],
+      "order": 13,
+      "ratio": -1.4841269841269842,
+      "tint": "#55dacf",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "pivot": [4.6761735139405, -5.863736118510224, 0],
+      "orbit": {
+        "rate": 0.374
+      }
+    }
+  ],
+  "unit": 3.1892,
+  "dimensions": {
+    "width": 22,
+    "height": 22,
+    "length": 7.008
+  }
+}

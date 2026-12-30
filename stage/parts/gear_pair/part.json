@@ -1,0 +1,182 @@
+{
+  "id": "gear_pair",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.42, 0.36],
+    "side": [1.5707963267948966, 0],
+    "front": [0, 0],
+    "apart": [0.78, 0.44]
+  },
+  "section": [
+    "hubA",
+    "hubB",
+    "capA",
+    "capB"
+  ],
+  "joints": [
+    {
+      "from": "pinion",
+      "to": "wheel",
+      "ratio": -0.5
+    }
+  ],
+  "ar": "زوج تروس مستقيمة",
+  "aliases": [
+    "تعشيق",
+    "ترسين",
+    "spur gears",
+    "تروس",
+    "gear pair"
+  ],
+  "projection": [-26, -21, 36, 21],
+  "headline": "20 : 40    ·    m = 1 mm    ·    30 mm",
+  "detail": "يدور الترس الأكبر بنصف السرعة وفي الاتجاه المعاكس",
+  "demo": {
+    "period": 4,
+    "text": "كل دورتين للدخل تقابلهما دورة للخرج"
+  },
+  "facts": [
+    {
+      "url": "https://khkgears.net/pdf/ss.pdf#page=3",
+      "page": 3,
+      "fact": "SS1-20 and SS1-40 steel spur gears, module 1, pressure angle 20 degrees, face width 10 mm, 22 and 42 mm outside diameters."
+    },
+    {
+      "url": "https://catalog.khkgears.us/item/spur-gears/spur-gears-ss/ss1-20",
+      "page": "Dimensions",
+      "fact": "20 tooth bore 8 mm, hub 16 mm. Centre distance (20 + 40) / 2 = 30 mm."
+    }
+  ],
+  "labels": [
+    {
+      "id": "pinion",
+      "text": "ترس الدخل",
+      "anchor": [-15, 7, 5],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "wheel",
+      "text": "ترس الخرج",
+      "anchor": [15, 14, 5],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "parts": [
+    {
+      "id": "pinion",
+      "ar": "ترس الدخل",
+      "note": "ينقل الحركة بعشرين سنًا.",
+      "material": "Carbon steel",
+      "offset": [0, 0, -10],
+      "order": 1,
+      "ratio": 1,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "pivot": [-15, 0, 0]
+    },
+    {
+      "id": "hubA",
+      "ar": "صرّة الدخل",
+      "note": "تزيد سطح التثبيت حول المحور.",
+      "material": "Machined steel",
+      "offset": [0, 0, 11],
+      "order": 2,
+      "ratio": 1,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24,
+      "pivot": [-15, 0, 0]
+    },
+    {
+      "id": "shaftA",
+      "ar": "محور الدخل",
+      "note": "يدور مع الترس المثبّت عليه.",
+      "material": "Hardened steel",
+      "offset": [0, 0, -36],
+      "order": 3,
+      "ratio": 1,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24,
+      "pivot": [-15, 0, 0]
+    },
+    {
+      "id": "capA",
+      "ar": "مثبّت الدخل",
+      "note": "يمنع انزلاق الترس على امتداد المحور.",
+      "material": "Brass and steel",
+      "offset": [0, 0, 23],
+      "order": 4,
+      "ratio": 1,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24,
+      "pivot": [-15, 0, 0]
+    },
+    {
+      "id": "wheel",
+      "ar": "ترس الخرج",
+      "note": "يستقبل الحركة بأربعين سنًا.",
+      "material": "Carbon steel",
+      "offset": [0, 0, 10],
+      "order": 5,
+      "ratio": -0.5,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "pivot": [15, 0, 0]
+    },
+    {
+      "id": "hubB",
+      "ar": "صرّة الخرج",
+      "note": "تزيد سطح التثبيت حول المحور.",
+      "material": "Machined steel",
+      "offset": [0, 0, 23],
+      "order": 6,
+      "ratio": -0.5,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24,
+      "pivot": [15, 0, 0]
+    },
+    {
+      "id": "shaftB",
+      "ar": "محور الخرج",
+      "note": "يدور مع الترس المثبّت عليه.",
+      "material": "Hardened steel",
+      "offset": [0, 0, -27],
+      "order": 7,
+      "ratio": -0.5,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "pivot": [15, 0, 0]
+    },
+    {
+      "id": "capB",
+      "ar": "مثبّت الخرج",
+      "note": "يمنع انزلاق الترس على امتداد المحور.",
+      "material": "Brass and steel",
+      "offset": [0, 0, 36],
+      "order": 8,
+      "ratio": -0.5,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24,
+      "pivot": [15, 0, 0]
+    }
+  ],
+  "unit": 7.9551,
+  "dimensions": {
+    "width": 61.855,
+    "height": 41.818,
+    "length": 27.449
+  }
+}
