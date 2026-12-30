@@ -39,7 +39,10 @@ async function test(){
   send('turn.start');
   const recent=()=>messages.at(-1);
   fs.mkdirSync(out,{recursive:true});
-  for (const id of fs.readdirSync(parts,{withFileTypes:true}).filter(e=>e.isDirectory()).map(e=>e.name)) {
+  const ids=fs.readdirSync(parts,{withFileTypes:true}).filter(e=>e.isDirectory()).map(e=>e.name);
+  const selected=process.argv.slice(2).filter(id=>ids.includes(id));
+  const sheets=[],late=[];
+  for (const id of selected.length?selected:ids) {
     const meta=JSON.parse(fs.readFileSync(path.join(parts,id,'part.json')));
     const bytes=fs.statSync(path.join(parts,id,id+'.glb')).size;
     assert.ok(bytes<3000000);
@@ -54,6 +57,7 @@ async function test(){
     const run=js=>item.wc.executeJavaScript(js);
     const stats=await run('import("muthis://stage/desktop/scene.mjs").then(mod=>mod.partMetrics())');
     console.log(id,bytes,'bytes',stats.triangles,'triangles',stats.ms,'ms asset to first draw,',Math.round(ms),'ms incl. native window');
+    console.log('receive, parse, construct, draw (ms)',stats.phases);
     assert.ok(stats.triangles>0 && stats.triangles<150000);
     assert.deepEqual(stats.names.sort(),meta.parts.map(p=>p.id).sort());
     for(const p of meta.parts) {
@@ -115,20 +119,44 @@ async function test(){
       await click('run','speed',0);
       await click('style','style','xray');
     }
+    if (meta.demo) {
+      const first=meta.parts.find(p=>!meta.section.includes(p.id)).id;
+      await click('choose');
+      await click(first,'sel',first);
+      await click('iso','iso',[first]);
+      await click('iso','iso',[]);
+      await click('look','look',{[first]:'xray'});
+      await click('look','look',{});
+      await click('cut','cut',true);
+      await click('run','speed',1);
+      await click('slow','speed',.25);
+      await click('side','cam','side');
+      await click('undo','cam','auto');
+      await change({sel:null,speed:1});
+      await wait(950);
+      fs.writeFileSync(path.join(out,id+'-cut.png'),(await item.wc.capturePage()).toPNG());
+      await click('explode','explode',1);
+      await click('explode','explode',0);
+    }
     const pictures=[];
     for (const style of ['real','ink','plan','xray']) {
       for (const explode of [0,1]) {
-        await change({style,sel:null,cut:false,look:{},iso:[],cam:'auto',explode});
+        await change({style,speed:0,sel:null,cut:false,look:{},iso:[],cam:'auto',explode});
         // Resolve all transitions, including drawing every ink stroke.
         display.draw({t:'turn.cancel',turn:1});
         await wait(600);
         const image=(await item.wc.capturePage()).resize({width:600});
         pictures.push(image);
-        const count=await run('import("muthis://stage/desktop/scene.mjs").then(mod=>mod.partMetrics().visible)');
-        assert.equal(count,meta.parts.length,style+' visible groups');
+        const snapshot=await run('import("muthis://stage/desktop/scene.mjs").then(mod=>mod.partMetrics())');
+        assert.equal(snapshot.visible,meta.parts.length,style+' visible groups');
+        if(style==='plan' && meta.projection) {
+          const expected=explode?meta.views.apart:meta.views.front;
+          assert.ok(expected.every((v,i)=>Math.abs(snapshot.view[i]-v)<.001),id+' plan '+snapshot.view);
+        }
       }
     }
     sheet(pictures,path.join(out,id+'-sheet.png'));
+    sheets.push(pictures.map(img=>img.resize({width:400})));
     console.log(id,'panel controls, messages and contact sheet passed');
     peer.read(JSON.stringify({v:1,t:'scene.open',turn:1,seq:++seq,scene:'circuit',set:{style:'ink'}}));
     await until(()=>recent().scene==='circuit' && recent().t==='scene.state');
@@ -137,12 +165,24 @@ async function test(){
     send('scene.open',{id,style:'real',cut:true});
     await until(()=>recent().state?.id===id && recent().state.cut);
     const switched=Math.round(performance.now()-again);
-    console.log(id,'after circuit',switched,'ms');
-    assert.ok(switched<1000,'switch took '+switched+' ms');
-    assert.ok(stats.ms<1000,'model took '+stats.ms+' ms');
-    assert.ok(ms<1000,'panel took '+ms+' ms');
+    const next=await display.scene.wc.executeJavaScript('import("muthis://stage/desktop/scene.mjs").then(mod=>mod.partMetrics())');
+    console.log(id,'after circuit',switched,'ms',next.phases);
+    if(Math.max(switched,stats.ms,ms)>=1000)late.push([id,ms,switched]);
     send('scene.close');
   }
+  if(!selected.length){
+    const {width:w,height:h}=sheets[0][0].getSize();
+    const row=8*w*4;
+    const pixels=Buffer.alloc(row*sheets.length*h);
+    for(const [y,images] of sheets.entries()) for(const [x,img] of images.entries()){
+      const data=img.toBitmap();
+      for(let j=0;j<h;j++)data.copy(pixels,row*(y*h+j)+4*x*w,j*w*4,(j+1)*w*4);
+    }
+    const library=nativeImage.createFromBitmap(pixels,{width:w*8,height:h*sheets.length});
+    fs.writeFileSync(path.join(out,'library.png'),library.toPNG());
+    fs.writeFileSync(path.join(out,'library-preview.png'),library.resize({width:1504}).toPNG());
+  }
+  assert.deepEqual(late,[],'first request or switch over one second '+JSON.stringify(late));
   assert.deepEqual(errors,[]);
 }
 test().then(()=>app.exit(0),e=>{console.error(e);app.exit(1);});

@@ -5,26 +5,64 @@ import { Model } from '../model.js';
 import { Store, glide, mix, ease, clamp } from '../core.js';
 import { STYLES, NAME, bluesheet, whiteboard, dim, center } from '../styles.js';
 
+import { pose, progress as travel, tau, transition, viewFor } from './joints.mjs';
 const $=id=>document.getElementById(id);
-const unit=4; // millimetres per scene unit
 const number=v=>v.toLocaleString('en-US',{maximumFractionDigits:1});
 const ratioOf=drive=>drive.stages.reduce((k,[from,to])=>k*to/from,1);
 const colour=hex=>Number.parseInt(hex.slice(1),16);
 const vector=arr=>new T.Vector3(...arr);
-function travel(info,position) {
-  const [start,end]=info.interval||[0,1];
-  return clamp((position-start)/(end-start),0,1);
+
+
+// Prepare the two material programs used by the library in the empty
+// desktop renderer. No model is read and nothing is drawn on the canvas.
+export function prepareMaterials(space) {
+  const group=new T.Group(),geometry=new T.BoxGeometry();
+  for(const side of [T.FrontSide,T.DoubleSide]) {
+    const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({side}));
+    mesh.castShadow=mesh.receiveShadow=true;
+    group.add(mesh);
+  }
+  const {parts}=looks({sample:group});
+  space.r.compile(group,space.cam,space.scene);
+  return ()=>{
+    for(const material of parts.sample.mats)material.dispose();
+    geometry.dispose();
+  };
+}
+
+// Uniform positive scaling leaves normals and tangents unchanged. Reuse
+// the GLB bounds instead of recomputing them from every vertex on the CPU.
+function scaleMesh(geometry,k) {
+  const pos=geometry.attributes.position;
+  if(pos.isInterleavedBufferAttribute || !(pos.array instanceof Float32Array) ||
+     !geometry.boundingBox || !geometry.boundingSphere) {
+    geometry.scale(k,k,k);
+    if(!geometry.boundingBox)geometry.computeBoundingBox();
+    return;
+  }
+  const xyz=pos.array;
+  for(let i=0;i<xyz.length;i++)xyz[i]*=k;
+  pos.needsUpdate=true;
+  geometry.boundingBox.min.multiplyScalar(k);
+  geometry.boundingBox.max.multiplyScalar(k);
+  geometry.boundingSphere.center.multiplyScalar(k);
+  geometry.boundingSphere.radius*=k;
 }
 
 export class Part extends Model {
   static async create(app,{meta,bytes},start) {
+    const received=performance.now();
     const glb=await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer,'');
-    return new Part(app,meta,glb.scene,start);
+    const parsed=performance.now();
+    const part=new Part(app,meta,glb.scene,start);
+    part.phases=[start,received,parsed,performance.now()];
+    return part;
   }
   constructor(app,meta,root,start) {
     super();
     Object.assign(this,{app,meta,root,start,name:'part',p:{e:0,angle:0},parts:{},triangles:0});
-    const tint={},fill={},dense={};
+    const unit=this.unit=meta.unit||4;
+    const tint={},fill={},dense={},scaled=new Set();
     const ids=meta.parts.map(p=>p.id);
     const schema={id:{one:[meta.id]},style:{one:STYLES},sel:{ids,single:true},iso:{ids},
       look:{map:ids,one:['ink','line','real','xray','off']},cut:{flag:true},
@@ -37,7 +75,10 @@ export class Part extends Model {
       group.info={...info,home:group.position.clone(),shift:vector(info.offset).divideScalar(unit)};
       group.traverse(mesh=>{
         if(!mesh.isMesh) return;
-        mesh.geometry.scale(1000/unit,1000/unit,1000/unit);
+        if(!scaled.has(mesh.geometry)){
+          scaleMesh(mesh.geometry,1000/unit);
+          scaled.add(mesh.geometry);
+        }
         mesh.castShadow=mesh.receiveShadow=true;
         mesh.userData.fine=true;
         this.triangles+=mesh.geometry.index.count/3;
@@ -47,24 +88,32 @@ export class Part extends Model {
       group.box.translate(group.position);
       tint[id]=colour(info.tint);fill[id]=colour(info.fill);dense[id]=info.density;
     }
-    root.rotation.y=Math.PI/2;
+    root.rotation.y=meta.projection?0:Math.PI/2;
+    this.bounds=new T.Box3();
+    for (const p of Object.values(this.parts)) this.bounds.union(p.box);
+
     app.space.add('part',root);
     root.visible=true;
     this.L=looks(this.parts,tint,{fill,dense});
     this.L.size.value.set(app.W,app.H);
     this.floor=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
-      map:softShadow(),transparent:true,depthWrite:false,opacity:.52}));
+      map:softShadow(),transparent:true,depthWrite:false,opacity:meta.table?.27:.52}));
     this.floor.rotation.x=-Math.PI/2;
     this.floor.userData.skip=true;
     app.space.scene.add(this.floor);
     app.space.box([0,0,0],7.1);
     this.controls();
-    this.sheets();
+    app.sheet.place(this.rect());
     this.fitPanel();
   }
-  ready() { this.ms=Math.round(performance.now()-this.start); }
+  ready() {
+    const times=this.phases.concat(performance.now());
+    this.ms=Math.round(times.at(-1)-this.start);
+    this.phases=times.slice(1).map((t,i)=>Math.round(t-times[i]));
+  }
   metrics() {
-    return {visible:Object.values(this.L.parts).filter(p=>p.now!=='off').length,ms:this.ms,names:Object.keys(this.parts),triangles:this.triangles,
+    const {yaw,pitch}=this.app.space.rig.v;
+    return {phases:this.phases,view:[yaw,pitch],visible:Object.values(this.L.parts).filter(p=>p.now!=='off').length,ms:this.ms,names:Object.keys(this.parts),triangles:this.triangles,
       angles:Object.fromEntries(Object.entries(this.parts).map(([id,g])=>[id,g.rotation.z]))};
   }
   get low() {return -4;}
@@ -74,14 +123,15 @@ export class Part extends Model {
     return super.lookOf(s,k);
   }
   tidy() {
+    if (['ink','plan'].includes(this.s.style)) this.sheets();
     this.settleLooks();
     this.L.width.value=1.65;
   }
   sheets() {
     const sheet=this.app.sheet;
     sheet.place(this.rect());
-    sheet.paint('ink','plain',whiteboard);
-    sheet.paint('plan','blue',bluesheet);
+    if(this.s.style==='ink')sheet.paint('ink','plain',whiteboard);
+    if(this.s.style==='plan')sheet.paint('plan','blue',bluesheet);
   }
   // Reserve the actual controls at every window size, including the comparison.
   fitPanel() {
@@ -92,8 +142,7 @@ export class Part extends Model {
   }
   aim(time=.6,jump=false) {
     const s=this.s, plan=s.style==='plan', side=s.cam==='side'||(s.cam==='auto'&&plan);
-    const angle=s.cam==='auto' && s.explode && this.meta.views.apart?'apart':s.cam;
-    const [yaw,pitch]=this.meta.views[side?'side':angle];
+    const [yaw,pitch]=viewFor(this.meta,s);
     const r=this.frameRect;
     const box=new T.Box3();
     for(const [id,part] of Object.entries(this.parts)) {
@@ -102,9 +151,10 @@ export class Part extends Model {
       box.union(part.box.clone().translate(delta));
     }
     if (box.isEmpty()) return;
-    const mid=box.getCenter(new T.Vector3()).applyQuaternion(this.root.quaternion);
-    const dims=box.getSize(new T.Vector3()), width=Math.abs(dims.z*Math.cos(yaw))+Math.abs(dims.x*Math.sin(yaw));
-    const height=dims.y*Math.cos(pitch)+Math.sin(pitch)*(dims.z*Math.abs(Math.sin(yaw))+dims.x*Math.cos(yaw));
+    box.applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(this.root.quaternion));
+    const mid=box.getCenter(new T.Vector3()),dims=box.getSize(new T.Vector3());
+    const width=dims.x*Math.abs(Math.cos(yaw))+dims.z*Math.abs(Math.sin(yaw));
+    const height=dims.y*Math.cos(pitch)+Math.abs(Math.sin(pitch))*(dims.x*Math.abs(Math.sin(yaw))+dims.z*Math.abs(Math.cos(yaw)));
     const scale=Math.min((r.w-(plan?88:28))/width,(r.h-(plan?78:22))/height);
     const g={x:mid.x,y:mid.y,z:mid.z,cx:r.x+r.w/2,cy:r.y+r.h/2,fov:side?3.5:20,
       yaw,pitch,scale:Math.max(1,scale*(side?.98:.93))};
@@ -116,8 +166,11 @@ export class Part extends Model {
   sync(a,b,jump) {
     this.dressUp(a,b,jump);
     if (a.explode!==b.explode) {
-      const start=this.p.e;
-      glide('part.apart',jump?520:1120,t=>{this.p.e=mix(start,b.explode,ease(t));});
+      const start=this.p.e,angle=this.p.angle;
+      glide('part.apart',jump?520:1120,t=>{
+        if(!this.meta.demo) this.p.e=mix(start,b.explode,ease(t));
+        else Object.assign(this.p,transition(start,b.explode,angle,ease(t)));
+      });
     }
     if (a.style!==b.style || a.cam!==b.cam || a.explode!==b.explode || a.iso.join()!==b.iso.join()) {
       this.turned=false;
@@ -138,18 +191,39 @@ export class Part extends Model {
     });
   }
   frame(dt) {
-    const {drive}=this.meta;
+    const {drive,demo}=this.meta;
     const s=this.s, e=this.p.e;
     if (drive && !e && !s.explode)
       this.p.angle+=dt*s.speed*drive.outputRPM*ratioOf(drive)*Math.PI/(30*drive.timeScale);
+    if (demo && !e && !s.explode) this.p.angle+=dt*s.speed*tau/demo.period;
+    const phase=demo?.oscillate?Math.sin(this.p.angle)*demo.oscillate:
+      demo?.steps?Math.floor(this.p.angle*demo.steps/tau)*tau/demo.steps:this.p.angle;
+    if(demo?.cycle && s.speed && !s.explode){
+      const stroke=Math.floor(phase/Math.PI)%demo.cycle.length;
+      const text=demo.cycle[stroke];
+      if (this.stroke!==stroke) {
+        $('readout').querySelector('.flow').textContent=text+(s.speed<1?' · عرض بطيء':'');
+        this.stroke=stroke;
+      }
+    }
     for(const group of Object.values(this.parts)) {
-      const {home,shift,ratio}=group.info;
+      const {home,shift,id,pulse}=group.info;
+      const q=pose(group.info,phase);
       group.position.copy(home).addScaledVector(shift,travel(group.info,e));
-      group.rotation.z=ratio*this.p.angle;
+      group.position.x+=q.x/this.unit;
+      group.position.y+=q.y/this.unit;
+      group.rotation.z=q.rotation;
+      if (pulse) this.L.parts[id].glow((s.sel===id?.31:0)+(s.speed&&!s.explode?q.light*.68:0));
     }
     this.floor.visible=s.style==='real' && !s.iso.length;
-    this.floor.position.set(1.4*e,-1.53-e*1.1,0);
-    this.floor.scale.set(13+17*e,5+4*e,1);
+    if (this.meta.projection) {
+      const {min,max}=this.bounds;
+      this.floor.rotation.x=this.meta.table?0:-Math.PI/2;
+      this.floor.position.set((min.x+max.x)/2,min.y-.06,(min.z+max.z)/2);
+      if(this.meta.table)this.floor.position.set((min.x+max.x)/2,(min.y+max.y)/2,min.z-.045);
+      if (e) this.floor.visible=false;
+    } else this.floor.position.set(1.4*e,-1.53-e*1.1,0);
+    this.floor.scale.set(13+17*e,this.meta.table?11:5+4*e,1);
     this.L.width.value=Math.max(.85,Math.min(1.9,this.app.space.rig.scale*.024));
     this.root.updateMatrixWorld();
     if (s.style==='plan' || s.cut) this.app.ink.dirty=true;
@@ -161,7 +235,7 @@ export class Part extends Model {
     return (this.meta.labels||[]).filter(t=>this.lookOf(s,t.id)!=='off').map(t=>({
       id:t.id,html:t.text,place:t.place,tone:t.tone,note:true,hand:s.style==='ink',labelY:r.y+24,
       at:()=>{
-        const p=vector(t.anchor).divideScalar(unit).applyMatrix4(this.root.matrixWorld);
+        const p=vector(t.anchor).divideScalar(this.unit).applyMatrix4(this.root.matrixWorld);
         return this.app.space.at(p.x,p.y,p.z);
       }
     }));
@@ -170,7 +244,19 @@ export class Part extends Model {
   drawDims(g) {
     const s=this.s;
     if (s.style!=='plan' || s.iso.length || this.turned || !['auto','side'].includes(s.cam) || this.seam || this.p.e>.01) return;
-    const {space}=this.app, {dimensions:d}=this.meta;
+    const {space}=this.app, {dimensions:d,projection}=this.meta,unit=this.unit;
+    if (projection) {
+      if(s.cam!=='auto')return;
+      const [l,b,r,t]=projection,at=(x,y)=>space.at(x/unit,y/unit,0);
+      if (this.meta.dimensionLine) {
+        const [x1,y1,x2,y2]=this.meta.dimensionLine;
+        dim(g,at(x1,y1),at(x2,y2),0,number(Math.hypot(x2-x1,y2-y1))+' mm',1,{size:13});
+        return;
+      }
+      dim(g,at(l,t),at(r,t),-22,number(r-l)+' mm',1,{size:12});
+      dim(g,at(l,b),at(l,t),-23,number(t-b),1,{size:12});
+      return;
+    }
     const xy=(z,y)=>space.at(z/unit,y/unit,0), a=d.gearbox-d.length,b=d.gearbox;
     const opts={size:12},h=d.height/2;
     center(g,xy(a-3.1,0),xy(b+d.extension+1,0),.76);
@@ -183,14 +269,17 @@ export class Part extends Model {
     const {space}=this.app;
     space.ray.setFromCamera(new T.Vector2(x/space.w*2-1,1-y/space.h*2),space.cam);
     const hits=space.ray.intersectObjects(this.meshes??=Object.values(this.parts).flatMap(p=>p.children.filter(c=>c.isMesh)),false);
+    let ghost=null;
     for (const h of hits) {
-      const id=h.object.parent.name;
-      if (this.lookOf(this.s,id)!=='off' && !this.meta.section.includes(id)) return id;
-      if(this.lookOf(this.s,id)==='real') return id;
+      const id=h.object.parent.name, look=this.lookOf(this.s,id);
+      if (look==='off') continue;
+      if (look==='xray') ghost??=id;
+      else return id;
     }
-    return hits.map(h=>h.object.parent.name).find(k=>this.lookOf(this.s,k)!=='off')||null;
+    return ghost;
   }
   describe() {
+    if(this.meta.projection) return {facts:[this.meta.ar,this.meta.headline,this.meta.detail].join('\n')};
     const {dimensions:d,drive}=this.meta;
     const values=[`${this.meta.ar} · ${d.width} × ${d.height} × ${d.length} mm · Ø${d.shaft} × ${d.extension} mm`];
     if(drive) values.push(`${drive.volts} V · ${drive.milliamps} mA · no load · ${drive.stages.map(([a,b])=>b+'/'+a).join(' × ')} = ${ratioOf(drive)}:1 · ${(drive.outputRPM*ratioOf(drive)).toFixed(1)} → ${drive.outputRPM} rpm`);
@@ -220,7 +309,7 @@ export class Part extends Model {
     add('look','شفّف',s=>{const look={...s.look}; if(look[s.sel]) delete look[s.sel];else look[s.sel]='xray'; act({look});});
     add('cut','مقطع',s=>act({cut:!s.cut,iso:[],look:{}}));
     add('explode','فكّه',s=>act({explode:s.explode?0:1,speed:0,iso:[],cam:'auto'}));
-    if (this.meta.drive) {
+    if (this.meta.drive||this.meta.demo) {
       add('run','شغّل',s=>act({speed:s.speed?0:1,explode:0}));
       add('slow','أبطأ',s=>act({speed:s.speed===.25?1:.25,explode:0}));
     }
@@ -248,6 +337,7 @@ export class Part extends Model {
     set('run',s.speed,s.speed?'أوقف':'شغّل');
     set('slow',s.speed===.25,s.speed===.25?'أسرع':'أبطأ');
     b.style.textContent=NAME[s.style];
+    this.stroke=null;
     const box=$('readout');
     box.replaceChildren();
     function line(key,text) {
@@ -256,6 +346,11 @@ export class Part extends Model {
       el.textContent=text;
       box.append(el);
       return el;
+    }
+    if(meta.headline) {
+      line('rpm',meta.headline).dir='ltr';
+      line('measure',meta.detail);
+      if(s.speed && !s.explode && meta.demo)line('flow',meta.demo.text+(s.speed<1?' · عرض بطيء':''));
     }
     const drive=meta.drive;
     if (drive) {

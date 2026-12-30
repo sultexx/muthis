@@ -1,4 +1,5 @@
 import { Space } from '../kit.js';
+import { Part, prepareMaterials } from './part.mjs';
 import { Ink } from '../ink.js';
 import { Sheets, PAPER } from '../styles.js';
 import { Engine } from '../scene-engine.js';
@@ -102,8 +103,9 @@ async function receive(m) {
   if (m.t==='scene.open' && m.scene==='part') {
     loading=true;
     const start=performance.now();
-    const [{Part},asset]=await Promise.all([import('./part.mjs'),(preview?parent.stage:window.stage).asset(m.set?.id)]);
+    const asset=await (preview?parent.stage:window.stage).asset(m.set?.id);
     scene=app.scene=await Part.create(app,asset,start);
+    m={...m,set:{...m.set,id:asset.meta.id}};
     scene.control=(t,set)=>receive({t,set,scene:'part',turn});
     $('name').textContent=asset.meta.ar;
     loading=false;
@@ -146,6 +148,7 @@ async function receive(m) {
       scene.ready();
     }
   }
+  if(opening) releaseMaterials?.();
   report(dropped);
   for (const row of backlog.splice(0)) receive(row);
 }
@@ -242,5 +245,6 @@ $('reset').onclick=()=>{scene.turned=false; scene.aim(.4);wake();};
 $('close').onclick=()=>stage.action('close');
 
 fit();
+const releaseMaterials=preview?null:prepareMaterials(space);
 addEventListener('resize', fit);
 stage.receive(receive);
