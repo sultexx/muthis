@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from muthis.broker.search.protocol import SearchResponse, SearchResult
-from muthis.v6 import front_file
+from muthis.v6 import front_file, prompt
 from muthis.v6.tools import Toolbox, TurnView
 from muthis.v6.vendors.base import ToolCall, ToolResult
 
@@ -299,7 +299,7 @@ async def test_code_that_ended_with_an_error_did_run(code, timed_out, note, stat
     if status == "error":
         assert "exit code 1" in result.data and "NameError" in result.data
     if note:
-        assert "Docker Desktop is not running" in result.data
+        assert prompt.RESULTS["no docker"] in result.data
 
 
 async def test_a_file_that_does_not_exist_is_a_failed_tool():
