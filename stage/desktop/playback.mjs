@@ -41,7 +41,7 @@ export class Player {
   constructor(send, tick) { this.send=send; this.tick=tick; this.rate=1; }
   load(rows, end = null) {
     this.rows=rows; this.index=0; this.time=0; this.playing=true;
-    this.end=end ?? rows.at(-1).at+1700;
+    this.end=end ?? rows.at(-1).at+(rows.some(row=>row.m.t==='mark')?6500:1700);
     this.advance(0);
   }
   advance(ms, step = false) {

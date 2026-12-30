@@ -4,7 +4,7 @@ function setting({key,value}) {
   if (key==='corner') return ['top-left','top-right','bottom-left','bottom-right'].includes(value);
   if (key==='answers') return ['short','full'].includes(value);
   if (!Number.isFinite(value)) return false;
-  return key==='size' ? value>=.5 && value<=1.2 : ['pace','voice'].includes(key) && value>=.5 && value<=2;
+  return key==='size' ? value>=.5 && value<=1.2 : key==='voice' ? value>=.7 && value<=1.2 : key==='pace' && value>=.5 && value<=2;
 }
 function health(m) {
   return services.includes(m.service) && typeof m.ok==='boolean' && Number.isSafeInteger(m.checked_ms)

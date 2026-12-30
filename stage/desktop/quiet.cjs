@@ -22,7 +22,7 @@ function quiet({draw,send,demo=false,save=true}) {
   if (save) {
     try { stored=JSON.parse(readFileSync(file,'utf8')); } catch { /* First run or invalid preferences. */ }
   }
-  let welcome=stored?.welcome===true, panel, page, preview, checks={}, extensions=false;
+  let welcome=stored?.welcome===true, panel, page, preview, checks={};
   const values=settings(stored);
   const persist=()=>{
     if (!save) return;
@@ -54,10 +54,8 @@ function quiet({draw,send,demo=false,save=true}) {
       if (checks[m.service]?.checked_ms>m.checked_ms) return;
       checks[m.service]=m;
     } else if (m.t==='setting' && setting(m)) {
-      extensions=true;
-      if (demo && Object.hasOwn(stored??{},m.key)) send('setting',{key:m.key,value:values[m.key]});
-      else values[m.key]=m.value;
-    } else if (m.t==='offline') { checks={}; extensions=false; }
+      if (!Object.hasOwn(stored??{},m.key)) values[m.key]=m.value;
+    } else if (m.t==='offline') { checks={}; }
     else return;
     publish();
   }
@@ -72,8 +70,7 @@ function quiet({draw,send,demo=false,save=true}) {
       stored={...values};
       persist();
       publish();
-      if (key==='pace') send('pace',{value});
-      if (extensions) send('setting',{key,value});
+      if (key==='voice') send('setting',{key,value});
     }
   }
   ipcMain.on('panel-action',action);

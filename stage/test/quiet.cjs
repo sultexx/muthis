@@ -37,8 +37,8 @@ async function test() {
   }
   await wait(120);
   assert.deepEqual(views.at(-1).values,prefs);
-  assert.equal(sent.filter(m=>m.t==='setting').length,5);
-  assert.equal(sent.find(m=>m.t==='pace').value,.8);
+  assert.deepEqual(sent,[{t:'setting',key:'voice',value:1.2}]);
+  assert.equal(views.at(-1).values.pace,.8);
   console.log('three steps, six unknown checks, simulated checks and five controls passed');
 }
 test().then(()=>app.quit(),e=>{console.error(e);app.exit(1);});

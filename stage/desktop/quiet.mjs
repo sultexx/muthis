@@ -69,7 +69,7 @@ stage.receive(m=>{
       field.value=m.values[field.id];
       update(field);
     }
-    $('pending').textContent=preview?'تجربة داخل الاستوديو فقط.':'تُحفظ تفضيلات الصوت والرد لحين دعمها في النواة.';
+    $('pending').textContent=preview?'تجربة داخل الاستوديو فقط.':'سرعة الرسم للريشة فقط. تفضيل طول الرد محفوظ على جهازك.';
   }
   if (page==='status') { $('demo').hidden=!m.demo; status(m.checks); }
 });

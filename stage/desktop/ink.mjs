@@ -240,8 +240,15 @@ function paint() {
   for (const [id,m] of marks) {
     if (now<m.end) continue;
     ink.dirty=true;
-    m.alpha = m.fade ? Math.max(0,1-(now-m.end)/180) : 0;
-    if (!m.alpha) marks.delete(id);
+    m.alpha = Math.max(0,1-(now-m.end)/180);
+    if (!m.alpha) {
+      marks.delete(id);
+      if (retiring.has(id)) {
+        const next=retiring.get(id);
+        retiring.delete(id);
+        put(next);
+      }
+    }
     else fading=true;
   }
   const visible = !asleep || marks.size || caption.textContent;
@@ -294,7 +301,8 @@ function reset(burst) {
   chip.hidden = true;
   caption.textContent = '';
   marks.clear();
-  sentences.clear();
+  lastWord=0;
+  retiring.clear();
   if (burst) previousMark=null;
   me.wet = [];
   me.trail.replaceChildren();
@@ -314,28 +322,42 @@ function reset(burst) {
   doze();
   paint();
 }
-const sentences = new Map();
-let previousMark;
-function schedule(mark) {
-  stop(mark.timer);
-  const end=sentences.get(mark.message.say);
-  mark.fade=end===undefined;
-  mark.end=end ?? mark.created+3000;
-  mark.timer=later(Math.max(0,mark.end-clock.now()),paint);
+let previousMark, lastWord=0;
+const retiring=new Map();
+function expireAfterAnswer() {
+  for (const mark of marks.values()) {
+    if (retiring.has(mark.message.id)) continue;
+    stop(mark.timer);
+    mark.end=Math.max(lastWord,clock.now())+6000;
+    mark.timer=later(mark.end-clock.now(),paint);
+  }
 }
 function put(m) {
   stop(marks.get(m.id)?.timer);
-  const mark = {message:m,parts:path(m),created:clock.now(),alpha:1};
+  marks.delete(m.id);
+  retiring.delete(m.id);
+  if (marks.size>=3) {
+    // Each outgoing stroke keeps its slot until transparent, even on a burst.
+    const id=[...marks.keys()].find(k=>!retiring.has(k)) ?? retiring.keys().next().value;
+    const old=marks.get(id);
+    stop(old.timer);
+    if (!retiring.has(id)) old.end=clock.now();
+    else retiring.delete(id);
+    retiring.set(id,m);
+    ink.dirty=true;
+    return;
+  }
+  const mark={message:m,parts:path(m),alpha:1,end:Infinity};
   marks.set(m.id,mark);
-  schedule(mark);
+  if(mood==='idle') expireAfterAnswer();
   ink.dirty=true;
 }
 function say(m) {
   if (m.id && speech == null) { waiting.push(m); return; }
   const delay = m.id ? Math.max(0, speech + m.at_ms - clock.now()) : 0;
   const end = (m.id ? speech + m.at_ms : clock.now()) + (m.dur_ms || 4000);
-  sentences.set(m.id,end);
-  for (const mark of marks.values()) if (mark.message.say===m.id) schedule(mark);
+  lastWord=Math.max(lastWord,end);
+  if (mood==='idle') expireAfterAnswer();
   if (end<=clock.now()) { paint(); return; }
   later(delay, () => {
     stop(clearCaption);
@@ -369,7 +391,10 @@ function receive(m) {
         speech = clock.now();
         waiting.splice(0).forEach(say);
       }
-      if (mood==='idle') { doze(); if (!speech) caption.textContent=''; }
+      if (mood==='idle') { doze(); expireAfterAnswer(); if (speech==null) caption.textContent=''; }
+      else for (const [id,mark] of marks) if(!retiring.has(id)) {
+        stop(mark.timer);mark.end=Infinity;mark.alpha=1;
+      }
       break;
     case 'heard': caption.textContent = m.text; break;
     case 'say': say(m); return;
@@ -382,9 +407,13 @@ function receive(m) {
       if (previousMark) put({...previousMark,say:undefined});
       break;
     case 'mark.clear':
-      for (const id of m.all ? marks.keys() : m.ids || []) {
+      for (const [id,next] of retiring) if (m.all || m.ids?.includes(next.id)) retiring.delete(id);
+      for (const id of m.all ? [...marks.keys()] : m.ids || []) {
         stop(marks.get(id)?.timer);
         marks.delete(id);
+        const next=retiring.get(id);
+        retiring.delete(id);
+        if (next) put(next);
       }
       ink.dirty = true;
       break;
