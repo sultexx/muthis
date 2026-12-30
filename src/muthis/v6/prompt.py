@@ -93,6 +93,7 @@ RESULTS = {
     "ran": "ran: {}\nexit code {}", "output": "output:\n{}", "errors": "errors:\n{}",
     "no docker": "Docker Desktop is not running on his PC, nothing was run", "language": "language not supported", "no code": "no code",
     "files too big": "files too big", "nothing ran": "nothing was run",
+    "scanned": "{}: its pages are pictures without text", "no text": "{}: no text in it", "no passages": "{}: the search inside long documents did not start",
     "no scene": "scene {}; there are {}", "no open scene": "no open scene", "nothing to": "nothing to {}", "was open": "it was open already, nothing changed", "scene": "scene {}", "closed": "closed", "no stage": "no stage"}
 
 

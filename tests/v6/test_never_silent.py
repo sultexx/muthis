@@ -90,7 +90,7 @@ async def test_without_a_voice_the_answer_or_the_line_is_shown(impatient, fail):
 
 
 async def test_the_last_request_has_no_tools_so_the_model_must_answer():
-    rig = Rig(*[[search(i)] for i in range(MAX_CALLS - 1)], ["هذا اللي لقيته."], toolbox=SlowToolbox())
+    rig = Rig(*[[ToolCall(f"c{i}", "search", {"query": f"q{i}"})] for i in range(MAX_CALLS - 1)], ["هذا اللي لقيته."], toolbox=SlowToolbox())
     await rig.turn()
     assert rig.brain.turns[0].final == [False] * (MAX_CALLS - 2) + [True]
     assert spoken(rig) == ["هذا اللي لقيته."] and rig.core.toolbox.finished == MAX_CALLS - 1

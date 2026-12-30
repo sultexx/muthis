@@ -16,13 +16,15 @@ from __future__ import annotations
 
 import array
 import asyncio
+import json
 import logging
 import math
+import re
 import time
 from typing import Any, AsyncIterator, Callable, Optional
 
 from . import prompt, scenes
-from .clauses import ClauseCutter
+from .clauses import ClauseCutter, is_sentence_end
 from .elements import mouse_position
 from .hearing import NoCredit
 from .hub import Hub
@@ -39,6 +41,10 @@ logger = logging.getLogger("muthis.v6.turn")
 MAX_CALLS = 6                    # model calls in one turn; the last one gets no tools
 HEAR_LIMIT_S = 8.0               # from the release to his words, all ways of transcribing together
 SILENCE_LIMIT_S = 8.0            # a model that sends nothing for so long is left
+WORK_LIMIT_S = 45.0              # for all requests and tools of a turn; then the next request is the last
+MAX_WORDS = 80                   # of an answer that he did not ask to be long
+ACTS = ("scene", "look")         # asked twice they act twice; the other tools run once for the same arguments
+_LONG_ASKED = re.compile(r"\b[وف]?(?:اشرح|علمني|بالتفصيل|خذ وقتك|كمل)")
 MAX_MARKS = 12                   # a safety limit; the stage shows three at a time
 MAX_EARLY = 3                    # pictures sent before the release
 FRAME_LIMIT_S = 0.6              # how long a release waits for a frame that is still being taken
@@ -55,6 +61,12 @@ CREDIT_LINE = "رصيد ElevenLabs خلص، فما أقدر أسمعك ولا أ
 EMPTY_LINE = "ما طلع عندي جواب، اسألني بطريقة ثانية."
 BROKEN_LINE = "صار عندي خطأ، عيد سؤالك."
 STOPPED_LINE = "وانقطع الرد عندي هنا."
+
+
+def may_be_long(words: str) -> bool:
+    """He asked for an explanation, or to go on."""
+    plain = re.sub("[\u064b-\u0652\u0640]", "", words).translate(str.maketrans("أإآ", "ااا"))
+    return bool(_LONG_ASKED.search(" ".join(plain.split())))
 
 
 def loudness(block: bytes) -> float:
@@ -178,6 +190,9 @@ class Turn:
         self._first_frame: Optional[asyncio.Task] = None
         self._drawing: set[asyncio.Task] = set()
         self._asked_marks = 0
+        self._full = self._ran_away = False                     # it is long enough; and more was coming
+        self._ran: dict[str, asyncio.Task] = {}                 # tool and arguments, and its one run
+        self._deadline = math.inf
         self._pictures = 0
         self._cutter = ClauseCutter()
         self._speaking = False
@@ -293,17 +308,19 @@ class Turn:
         if self.frame is not None and self.frame.snapshot.mouse and mouse and \
                 sum(abs(a - b) for a, b in zip(mouse, self.frame.snapshot.mouse)) > 12:
             pointer = self.frame.pointer_text(mouse)
-        self._asked = True
+        self._asked, final = True, False
+        self._deadline = time.monotonic() + WORK_LIMIT_S
         stream = self.thought.ask(self._question(pointer))
-        for left in range(MAX_CALLS - 1, -1, -1):
+        while True:
             self.time.model_calls += 1
-            running = await self._read(stream, tools=left > 0)
+            running = await self._read(stream, tools=not final)
             if not running:
                 return
             results = [(call, await task) for call, task in running]
             # «لحظة أشوف» before a tool is not an answer. A scene that changed is one.
             self._answered = any(call.name == "scene" and result.status == "ok" for call, result in results)
-            stream = self.thought.answer_tools(results, final=left == 1)
+            final = self.time.model_calls >= MAX_CALLS - 1 or time.monotonic() >= self._deadline
+            stream = self.thought.answer_tools(results, final=final)
 
     def _question(self, pointer: str) -> str:
         """His words, with the open scene and what his mouse is on."""
@@ -334,25 +351,45 @@ class Turn:
                     self.time.mark("first_token")
                     for piece in reader.feed(event.text):
                         await self._piece(piece)
+                    if self._ran_away:
+                        break
                 elif isinstance(event, ToolCall) and tools:
                     self.time.mark("first_token")
                     self.time.tools.append(event.name)
-                    running.append((event, asyncio.ensure_future(self.core.toolbox.run(event, self._view()))))
+                    running.append((event, self._run_tool(event)))
                 elif isinstance(event, Finished):
                     self.time.cost_usd += event.cost_usd
             for piece in reader.finish():
                 await self._piece(piece)
             for clause in self._cutter.finish():
                 await self._speak(clause, flush=bool(running))
+            if self._ran_away:
+                logger.info("[turn %d] the answer passed %d words and was ended", self.number, MAX_WORDS)
+                await stream.aclose()
+                self._drop(running)
+                return []
             return running
         except BaseException:
-            for _, task in running:
-                task.cancel()
-            if running:
-                self.core.later(asyncio.gather(*(t for _, t in running), return_exceptions=True))
+            self._drop(running)
             raise
 
+    def _run_tool(self, call: ToolCall) -> asyncio.Task:
+        key = f"{call.name} {json.dumps(call.args, sort_keys=True, ensure_ascii=False)}"
+        task = self._ran.get(key)
+        if task is None or call.name in ACTS:
+            task = self._ran[key] = asyncio.ensure_future(self.core.toolbox.run(call, self._view()))
+        return task
+
+    def _drop(self, running: list[tuple[ToolCall, asyncio.Task]]) -> None:
+        for _, task in running:
+            task.cancel()
+        if running:
+            self.core.later(asyncio.gather(*(t for _, t in running), return_exceptions=True))
+
     async def _piece(self, piece: Any) -> None:
+        if self._full:
+            self._ran_away = self._ran_away or (isinstance(piece, Say) and bool(re.search(r"\w", piece.text)))
+            return
         if isinstance(piece, Say):
             for clause in self._cutter.feed(piece.text):
                 await self._speak(clause)
@@ -373,6 +410,9 @@ class Turn:
     async def _speak(self, text: str, *, flush: bool = False) -> None:
         if not self.live:
             return
+        if self._full:
+            self._ran_away = True
+            return
         first = not self.reply
         self.reply, self._answered = f"{self.reply} {text}".strip(), True
         self.time.mark("first_clause")
@@ -383,6 +423,7 @@ class Turn:
             self._later(self._note_first_sound())
         if self._caption_only:
             self._caption(self.reply)
+        self._full = len(self.reply.split()) > MAX_WORDS and is_sentence_end(text) and not may_be_long(self.words)
 
     async def _note_first_sound(self) -> None:
         while self.live and self.voice.first_audio_at is None and not self.voice.failed:
@@ -476,7 +517,8 @@ class Turn:
 
     def _view(self) -> TurnView:
         return TurnView(scene=self._change_scene, title=lambda: self.frame.snapshot.window if self.frame else "", look=self._look_again,
-                        report=lambda **fields: self._send("tool", **fields), spend=self._spend)
+                        report=lambda **fields: self._send("tool", **fields), spend=self._spend,
+                        left=lambda: self._deadline - time.monotonic())
 
     def _spend(self, usd: float) -> None:
         self.time.cost_usd += usd
@@ -512,7 +554,7 @@ class Turn:
             return
         heard = self.voice.heard_text() if cut else self.reply
         if cut or heard:
-            self.core.memory.add(self.words, heard, cut=cut)
+            self.core.memory.add(self.words, heard, cut=cut or self._ran_away)
 
     def _bill(self) -> None:
         self.time.cost_usd += self.thought.extra_cost + getattr(self.transcriber, "cost_usd", 0.0)

@@ -1,6 +1,6 @@
 """The six tools. A result is one status word plus data; it never tells the model how to talk.
 
-Status words: ok, empty, missing, refused, failed, timeout, too_big, unsupported. Two more say that code did
+Status words: ok, empty, missing, refused, failed, timeout, too_big, unsupported, no_text. Two more say that code did
 run: `error` (it ended with an error) and `stopped` (it reached its time limit).
 
 The `tool` message has another question to answer: did the tool do its work? `failed` means that nothing ran.
@@ -18,6 +18,7 @@ from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 from .. import file_reader_notes as file_notes
+from ..broker.docs import notes as document_notes
 from ..broker.net import address_guard, transport
 from ..broker.net import extract as net_extract
 from ..broker.net import fetcher as net_fetcher
@@ -35,7 +36,7 @@ PASSAGE_CHARS = 1600
 OUTPUT_CHARS = 4000
 DID_RUN = ("ok", "empty", "error", "stopped")
 PAGED = (".pdf", ".docx")          # read by the document service; anything else is a text file
-LIMIT_S = 45.0                     # for one tool; most have a shorter limit of their own
+LIMIT_S = 45.0                     # for one tool; most have a shorter limit of their own, and the turn has one too
 _STARTS = re.compile(r"(?:python3?|bash|sh)\s+(?:\./|/work/)?[\"']?([^\s\"']+)[\"']?")
 _DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)
 _HEADER = re.compile(r"^محتوى الملف .+ \(الأسطر (\d+)-(\d+) من (\d+)\):\n")
@@ -51,6 +52,7 @@ class TurnView:
     scene: Optional[Callable[[dict], Awaitable[ToolResult]]] = None
     report: Report = lambda **fields: None
     spend: Callable[[float], None] = lambda usd: None       # called when the money is spent, not when it is known
+    left: Callable[[], float] = lambda: LIMIT_S             # seconds of work that the turn still has
 
 
 @dataclass
@@ -116,7 +118,7 @@ class Toolbox:
             subject = site(str(call.args.get("url") or ""))
         report("started", subject)
         try:
-            async with asyncio.timeout(LIMIT_S):
+            async with asyncio.timeout(max(0.0, min(LIMIT_S, view.left()))):
                 result, seen = await work(call.args, view)
         except asyncio.CancelledError:
             raise
@@ -215,11 +217,14 @@ class Toolbox:
         """A short document whole, a long one as the passages that answer the question."""
         opened = await self._documents.open(path)
         if not opened.ok:
-            return ToolResult("failed", path.name), path.name
+            status, label = _document_status(opened.note_ar or "", path)
+            return ToolResult(status, says(label, path.name) if label else path.name), f"{path.name} · {status}"
         self.session.last_document = path
         if opened.text:
             return ToolResult("ok", f"{path.name}\n{opened.text}"), path.name
-        passages, _ = await asyncio.to_thread(self._documents.query, question)
+        passages, note = await asyncio.to_thread(self._documents.query, question)
+        if note:
+            return ToolResult("failed", says("no passages", path.name)), f"{path.name} · failed"
         chosen, parents = [], set()
         for passage in passages:
             if passage.parent not in parents and len(chosen) < PASSAGES:
@@ -384,6 +389,23 @@ def _file_status(note: str) -> str:
     if note == file_notes.FILE_NOT_TEXT_AR or "PDF" in note or "Word" in note:
         return "unsupported"
     return "failed" if note == file_notes.FILE_READ_ERROR_AR else "missing"
+
+
+def _document_status(note: str, path: Path) -> tuple[str, str]:
+    """The status of a document that was not opened, and the label that explains it."""
+    def is_like(template: str) -> bool:
+        return note.startswith(template.split("{")[0])
+    if note == document_notes.PDF_SCANNED_AR:
+        return "no_text", "scanned"
+    if note == document_notes.DOC_EMPTY_AR:
+        return "no_text", "no text"
+    if is_like(document_notes.DOC_TOO_LARGE_AR):
+        return "too_big", ""
+    if is_like(document_notes.DOC_UNSUPPORTED_AR):
+        return "unsupported", ""
+    if note == document_notes.DOC_ENCODER_UNAVAILABLE_AR:
+        return "failed", "no passages"
+    return ("failed" if path.is_file() else "missing"), ""
 
 
 def _page_status(page: Any) -> str:

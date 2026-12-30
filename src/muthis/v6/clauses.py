@@ -29,6 +29,11 @@ def bare(text: str) -> str:
     return re.sub(r"\s+", " ", _MARKUP.sub("", _ADDRESS.sub("", _LINK.sub(r"\1", text)))).strip()
 
 
+def is_sentence_end(piece: str) -> bool:
+    """A piece ends at a comma only when it is the first one or very long."""
+    return not piece.rstrip().endswith(tuple(_SOFT))
+
+
 class ClauseCutter:
     """`feed` returns complete pieces. A dot or comma inside a number or a name never cuts."""
 
@@ -84,4 +89,4 @@ class ClauseCutter:
         return None
 
 
-__all__ = ["ClauseCutter", "bare"]
+__all__ = ["ClauseCutter", "bare", "is_sentence_end"]
