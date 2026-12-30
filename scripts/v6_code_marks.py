@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import html
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime
@@ -29,6 +31,8 @@ import race_screens as pages  # noqa: E402
 from v6_voice import RESULTS, p95, read_screens  # noqa: E402
 
 from muthis.v6 import vendors  # noqa: E402
+from muthis.v6.prompt import says  # noqa: E402
+from muthis.v6.vendors.base import ToolCall, ToolResult  # noqa: E402
 
 HOME = RESULTS.parent / "code"
 ASK = "وش الغلط هنا؟ علّم لي عليه"
@@ -132,6 +136,27 @@ print("المجموع:", sum(items), "ريال، والعدد:", len(<<bug|item>
 print("المتوسط:", sum(items) / len(items))
 ''', "$ python cart.py\nNameError: name 'item' is not defined. Did you mean: 'items'?"),
 ]
+
+
+def source(page: pages.Page) -> str:
+    """The code of a screen, without the numbers beside its lines."""
+    body = re.search(r"<pre>(.*?)</pre>", page.body, re.S)[1]
+    return "\n".join(re.sub(r"^ *\d+  ", "", html.unescape(re.sub(r"<[^>]+>", "", line))) for line in body.split("\n"))
+
+
+SOURCES = {page.title: source(page) for page in [*(p for p in pages.PAGES if p.id in OLD), *TEN]}
+
+
+def stand_in(call: ToolCall, shot: dict) -> ToolResult:
+    """`read_file` gives the code in front of him, in the words of the real tool. The other tools find nothing."""
+    text = SOURCES.get(shot["title"].split(" - ")[0].strip())
+    if call.name != "read_file" or text is None:
+        return ToolResult("empty")
+    count = text.count("\n") + 1
+    return ToolResult("ok", f"{says('lines', shot['title'].split(' - ')[0], 1, count, count)}\n{text}")
+
+
+race.stand_in = stand_in
 
 
 class Screens(race.Screens):

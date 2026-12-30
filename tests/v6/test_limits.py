@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_the_fixed_text_does_not_grow():
-    """4,156 characters, then 4,943 in one milestone. A new rule replaces an old one."""
-    assert prompt.fixed_characters() <= prompt.BUDGET == 6000
+    """4,156 characters, then 4,943 in one milestone. A new rule replaces an old one. The scene may take 400 more."""
+    assert prompt.fixed_characters() <= 5100 < prompt.BUDGET == 6000
     assert prompt.fixed_characters(stage=False) < 4700
 
 
