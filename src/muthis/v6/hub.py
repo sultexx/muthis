@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import Any, Optional, Protocol
+from contextlib import contextmanager
+from typing import Any, Iterator, Optional, Protocol
 
 from . import contract
-from .contract import Bad, Message, scene_values
+from .contract import LOOK_KEYS, Bad, Message, scene_values
 
 logger = logging.getLogger("muthis.v6.hub")
 
@@ -29,6 +31,7 @@ class Hub:
         self.scene_state: Optional[dict] = None  # the last scene.state
         self.voice = 1.0                        # the speed of the voice he chose; the pen is the stage's own
         self.health: dict[str, dict] = {}       # the last real check of every service
+        self._readers: list[asyncio.Queue] = []  # whoever waits for the next word about the open scene
         self._reset()
 
     def _reset(self) -> None:
@@ -113,28 +116,29 @@ class Hub:
     def stage_ready(self) -> bool:
         return bool(self.scenes)
 
-    def change_scene(self, turn: int, op: str, scene: str, values: Optional[dict]) -> list[str]:
-        """A change the model wrote. Returns what was refused, which goes back to the model as data."""
+    @contextmanager
+    def reports(self) -> Iterator[asyncio.Queue]:
+        """Every `scene.state` from now on; None when the scene is gone."""
+        queue: asyncio.Queue = asyncio.Queue()
+        self._readers.append(queue)
+        try:
+            yield queue
+        finally:
+            self._readers.remove(queue)
+
+    def _told(self, state: Optional[dict]) -> None:
+        for queue in self._readers:
+            queue.put_nowait(state)
+
+    def change_look(self, turn: int, values: dict) -> list[str]:
+        """`[[set ...]]` inside an explanation: only how the open scene looks. Values that change its numbers go through the
+        tool `scene`, whose result the model reads first. Returns what was refused, for the model."""
         if turn != self.live or not self.stage_ready:
             return []
-        if op in ("undo", "redo", "close"):
-            if not self.scene:
-                return [op]
-            self.send(turn, "scene.close" if op == "close" else op)
-            if op == "close":
-                self.scene, self.scene_state = "", None
-            return []
-        if op == "open":
-            if scene not in {s["name"] for s in self.scenes}:
-                return [f"scene {scene}"]
-            clean, dropped = scene_values(values or {})
-            self.scene, self.scene_state = scene, None
-            self.send(turn, "scene.open", scene=scene, set=clean)
-            return dropped
         if not self.scene:
             return ["no open scene"]
-        keys = (self.scene_state or {}).get("keys")
-        clean, dropped = scene_values(values or {}, set(keys) if keys else None)
+        clean, dropped = scene_values({k: v for k, v in values.items() if k in LOOK_KEYS})
+        dropped += [str(k)[:40] for k in values if k not in LOOK_KEYS]
         if clean:
             self.send(turn, "scene.set", scene=self.scene, set=clean)
         return dropped
@@ -157,16 +161,19 @@ class Hub:
             return False
         if t == "scene.state":
             self.scene, self.scene_state = fields["scene"], fields
+            self._told(fields)
         elif t == "scene.set" and self.scene_state and fields["scene"] == self.scene:
             self.scene_state = {**self.scene_state, "state": {**self.scene_state["state"], **fields["set"]}}
         elif t == "scene.close" and fields["scene"] == self.scene:
             self.scene, self.scene_state = "", None
+            self._told(None)
         elif t == "error":
             logger.warning("[stage] %s: %s", fields["about"], fields["message"])
         return True
 
     def stage_gone(self) -> None:
         self.scenes, self.scene, self.scene_state = [], "", None
+        self._told(None)
 
 
 __all__ = ["Hub", "Sink"]

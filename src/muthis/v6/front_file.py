@@ -130,6 +130,9 @@ def find(name: str, title: str = "", *, folders: Optional[list[Path]] = None) ->
     path = Path(name)
     if path.is_absolute():
         return path if path.is_file() else None
+    for shown in map(Path, names_in_title(title)):
+        if shown.is_absolute() and shown.name.casefold() == path.name.casefold() and shown.is_file():
+            return shown                       # the title says where it is
     direct = _link_target(path.name)
     if direct is not None and direct.is_file() and direct.name.casefold() == path.name.casefold() and folders is None:
         return direct

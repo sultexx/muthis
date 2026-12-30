@@ -10,7 +10,7 @@ from typing import Callable, Optional
 # An opening like these is heard, but it is not an answer yet.
 OPENINGS = {"ابشر", "لحظه", "ثواني", "ثانيه", "طيب", "تمام", "حاضر", "سم", "اوكي", "اوكيه", "خلني", "اشوف", "شوف", "يلا",
             "هلا", "ايه", "ايوه", "اي", "نعم", "اكيد", "ولا", "يهمك", "عيوني", "من", "دقيقه", "وحده", "طال", "عمرك"}
-ORDER = ("transcript", "first_token", "first_clause", "first_word", "useful_word", "first_mark", "end")
+ORDER = ("transcript", "first_token", "first_clause", "first_word", "useful_word", "first_mark", "first_drawing", "end")
 
 
 def useful_word_index(text: str) -> int:

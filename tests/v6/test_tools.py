@@ -219,6 +219,15 @@ def test_the_folder_in_the_title_wins_over_a_newer_file(tmp_path):
     assert Path(found).read_text(encoding="utf-8") == "demo"
 
 
+def test_a_full_path_in_the_title_is_the_file_he_means(tmp_path):
+    for name in ("shown", "other"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "area.py").write_text(name, encoding="utf-8")
+    title = f"{tmp_path / 'shown' / 'area.py'} - Notepad++"
+    for folders in ([tmp_path / "other"], []):
+        assert front_file.find("area.py", title, folders=folders) == tmp_path / "shown" / "area.py"
+
+
 # ── the chip says whether the tool did its work, the status says how it went ──
 
 @pytest.mark.parametrize("code, timed_out, note, status, chip, detail", [

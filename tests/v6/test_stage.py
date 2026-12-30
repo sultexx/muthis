@@ -5,7 +5,7 @@ import json
 
 import pytest
 import websockets
-from fakes import Recorder, Rig
+from fakes import Recorder, Rig, ToolCall
 
 from muthis.v6 import contract
 from muthis.v6.hub import Hub
@@ -36,14 +36,13 @@ def test_scene_changes_are_clamped_and_the_answer_says_what_was_dropped():
     hub, stage = Hub(), Recorder()
     hub.add(stage)
     hub.begin(1, cancelled=False)
-    assert hub.change_scene(1, "open", "circuit", {}) == [], "without a stage there are no scenes"
+    assert hub.change_look(1, {"style": "xray"}) == [], "without a stage there are no scenes"
     hub.receive(contract.Message("hello", {"scenes": [{"name": "circuit", "about": "a circuit"}]}))
-    assert hub.change_scene(1, "open", "rocket", {}) == ["scene rocket"]
-    assert hub.change_scene(1, "open", "circuit", {"R1": 1000}) == []
+    assert hub.change_look(1, {"style": "xray"}) == ["no open scene"]
     hub.receive(contract.Message("scene.state", {"scene": "circuit", "state": {"R1": 1000}, "keys": ["R1"]}, turn=1))
-    dropped = hub.change_scene(1, "set", "", {"speed": 99, "R9": 5, "style": "xray"})
+    dropped = hub.change_look(1, {"speed": 99, "R1": 5, "style": "xray"})
     assert stage.of("scene.set") == [{"scene": "circuit", "set": {"speed": 4, "style": "xray"}}]
-    assert any("speed" in d for d in dropped) and "R9" in dropped
+    assert any("speed" in d for d in dropped) and "R1" in dropped, "a number changes only through the tool"
 
 
 def test_both_sides_drop_an_old_turn():
@@ -111,13 +110,17 @@ async def test_the_token_works_once_and_only_on_this_computer():
 
 
 async def test_a_model_opens_and_changes_a_scene_and_sees_its_state_next_turn():
-    rig = Rig(['[[open circuit {"R1":1000}]] هذي دائرة بسيطة.'], ['[[set {"style":"xray"}]] وهذا داخلها.'], ["تمام."])
+    rig = Rig([ToolCall("1", "scene", {"do": "open", "name": "circuit", "set": {"R1": 1000}})], ["هذي دائرة بسيطة."],
+              ['[[set {"style":"xray"}]] وهذا داخلها.'], ["تمام."])
     server, _, stage, task = await connected(rig.hub)
     await stage.send("hello", scenes=[{"name": "circuit", "about": "an RC circuit"}])
     await asyncio.sleep(0.05)
     await rig.turn()
     assert "circuit: an RC circuit" in rig.brain.turns[0].contexts[-1].text
     assert (await stage.until("scene.open"))[0]["set"] == {"R1": 1000}
+    result = rig.brain.turns[0].results[0][0][1]
+    assert result.status == "ok" and json.loads(result.data) == {"scene": "circuit", "state": {"R1": 1000}, "facts": ["f = 159 Hz"]}
+    assert "first_drawing" in rig.done[0].time.at and rig.brain.turns[0].tools[-1] == "scene"
     await rig.turn()
     assert 'OPEN SCENE {"scene":"circuit","state":{"R1":1000}' in rig.brain.turns[1].asked
     assert (await stage.until("scene.set"))[0]["set"] == {"style": "xray"}
@@ -131,10 +134,11 @@ async def test_a_model_opens_and_changes_a_scene_and_sees_its_state_next_turn():
 
 
 async def test_scenes_are_never_mentioned_without_a_stage():
-    rig = Rig(['[[open circuit {"R1":1000}]] تمام كذا.'])
+    rig = Rig(['[[set {"style":"xray"}]] تمام كذا.'])
     await rig.turn()
+    assert "scene" not in rig.brain.turns[0].tools
     assert "SCENES" not in rig.brain.turns[0].contexts[-1].text and "SCENE" not in rig.brain.turns[0].asked
-    assert "scene.open" not in rig.stage.names()
+    assert not any(t.startswith("scene.") for t in rig.stage.names())
 
 
 async def test_a_gap_in_seq_asks_for_sync_and_sync_gets_the_full_state():
@@ -158,16 +162,16 @@ async def test_a_gap_in_seq_asks_for_sync_and_sync_gets_the_full_state():
 
 
 def test_a_look_for_one_part_travels_from_the_model_to_the_stage_and_back():
-    from muthis.v6.marks import MarkReader, SceneChange
+    from muthis.v6.marks import Look, MarkReader
     hub, stage = Hub(), Recorder()
     hub.add(stage)
     hub.begin(1, cancelled=False)
     hub.receive(contract.Message("hello", {"scenes": [{"name": "engine", "about": ""}]}))
-    hub.change_scene(1, "open", "engine", {})
+    hub.receive(contract.Message("scene.state", {"scene": "engine", "state": {}}, turn=1))
     reader = MarkReader()
     pieces = reader.feed('[[set {"look":{"cover":"xray","rotor":"glass"}}]] شف الداخل.') + reader.finish()
-    change = next(p for p in pieces if isinstance(p, SceneChange))
-    assert hub.change_scene(1, change.op, change.scene, change.values) == ["look.rotor"]
+    look = next(p for p in pieces if isinstance(p, Look))
+    assert hub.change_look(1, look.values) == ["look.rotor"]
     assert stage.of("scene.set") == [{"scene": "engine", "set": {"look": {"cover": "xray"}}}]
     back = contract.unpack('{"v":1,"turn":1,"seq":1,"t":"scene.state","scene":"engine",'
                            '"state":{"style":"real","look":{"cover":"xray"}},"keys":["style"]}')

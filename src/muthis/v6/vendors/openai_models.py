@@ -32,9 +32,9 @@ PREPARE_GRACE_S = 0.35            # how long a release waits for a preparation t
 PICTURE_TOKENS = 1500             # for the estimate of a cut request only
 
 
-def tool_list() -> list[dict]:
+def tool_list(tools: list[dict]) -> list[dict]:
     return [{"type": "function", "name": t["name"], "description": t["description"], "parameters": t["schema"],
-             "strict": False} for t in TOOLS]
+             "strict": False} for t in tools]
 
 
 def _picture(image: bytes, media: str) -> dict:
@@ -56,8 +56,8 @@ class OpenAIBrain:
         self.client = client
         self._spare: Optional[asyncio.Task] = None
 
-    def base(self) -> dict:
-        return {"model": self.setting.model, "instructions": SYSTEM, "tools": tool_list(), "store": False,
+    def base(self, tools: list[dict] = TOOLS) -> dict:
+        return {"model": self.setting.model, "instructions": SYSTEM, "tools": tool_list(tools), "store": False,
                 "reasoning": {"effort": self.setting.thinking}, "max_output_tokens": MAX_OUTPUT,
                 "include": ["reasoning.encrypted_content"]}
 
@@ -77,8 +77,8 @@ class OpenAIBrain:
             spare = None
         return spare or asyncio.ensure_future(self._connect())
 
-    def begin(self, history: list[tuple[str, str]]) -> "OpenAITurn":
-        return OpenAITurn(self, history)
+    def begin(self, history: list[tuple[str, str]], tools: list[dict] = TOOLS) -> "OpenAITurn":
+        return OpenAITurn(self, history, tools)
 
     async def aclose(self) -> None:
         if self._spare is not None:
@@ -102,8 +102,8 @@ async def _hang_up(connecting: asyncio.Task) -> None:
 
 
 class OpenAITurn:
-    def __init__(self, brain: OpenAIBrain, history: list[tuple[str, str]]) -> None:
-        self._brain = brain
+    def __init__(self, brain: OpenAIBrain, history: list[tuple[str, str]], tools: list[dict]) -> None:
+        self._brain, self._tools = brain, tools
         self._line = brain.take()
         self._items: list[dict] = [
             {"role": role, "content": [{"type": "input_text" if role == "user" else "output_text", "text": text}]}
@@ -139,7 +139,7 @@ class OpenAITurn:
         started = clock()
         try:
             _, socket = await asyncio.shield(self._line)
-            await socket.response.create(**self._brain.base(), input=[*self._items, _context(context)], generate=False)
+            await socket.response.create(**self._brain.base(self._tools), input=[*self._items, _context(context)], generate=False)
             while True:
                 event = await asyncio.wait_for(socket.recv(), EVENT_LIMIT_S)
                 if event.type == "response.completed":
@@ -189,7 +189,7 @@ class OpenAITurn:
             yield event
 
     async def _run(self, items: list[dict], *, final: bool = False) -> AsyncIterator[Event]:
-        base = {**self._brain.base(), **({"tool_choice": "none"} if final else {})}
+        base = {**self._brain.base(self._tools), **({"tool_choice": "none"} if final else {})}
         if self._live:
             said_something = False
             try:
@@ -197,7 +197,7 @@ class OpenAITurn:
                 by = clock() + SOCKET_LIMIT_S
                 _, socket = await asyncio.wait_for(asyncio.shield(self._line), SOCKET_LIMIT_S)
                 more = {"previous_response_id": self._last_id} if self._last_id else {}
-                self._meter.asked(SYSTEM, tool_list(), self._full)
+                self._meter.asked(SYSTEM, tool_list(self._tools), self._full)
                 await socket.response.create(**base, input=items, **more)
                 async for event in self._read(self._from_socket(socket, max(0.5, by - clock()))):
                     said_something = said_something or not isinstance(event, Finished)
@@ -211,7 +211,7 @@ class OpenAITurn:
                     raise ModelFailed(type(error).__name__) from None
                 logger.warning("[openai] socket lost (%s), sending a plain request", type(error).__name__)
         try:
-            self._meter.asked(SYSTEM, tool_list(), self._full)
+            self._meter.asked(SYSTEM, tool_list(self._tools), self._full)
             stream = await self._brain.client.responses.create(**base, input=self._full, stream=True)
             async with stream:
                 async for event in self._read(stream):
@@ -252,9 +252,10 @@ class OpenAITurn:
             elif kind == "response.output_item.added" and event.item.type == "message" and said.strip():
                 again = ""
             elif kind == "response.output_item.done" and event.item.type == "message":
-                if again and not _repeats(again, said):
-                    said += again
-                    yield TextDelta("\n" + again)
+                new = _new_in(again or "", said)
+                if new:
+                    said += new
+                    yield TextDelta("\n" + new)
                 again = None
             elif kind == "response.function_call_arguments.delta":
                 self._meter.heard(event.delta)
@@ -298,13 +299,16 @@ class OpenAITurn:
         await _hang_up(self._line)
 
 
-def _repeats(later: str, first: str) -> bool:
+_MARK = re.compile(r"\[\[.*?\]\]")
+
+
+def _new_in(later: str, first: str) -> str:
     """The model may send its answer as `commentary` and then once more as `final_answer`. The voice is still busy with
-    the first when the second is complete, so waiting for it costs no time."""
-    if "[[" in later and "[[" not in first:
-        return False
-    new, old = (set(re.findall(r"\w+", re.sub(r"\[\[.*?\]\]", " ", text))) for text in (later, first))
-    return len(new & old) >= 0.6 * len(new)
+    the first when the second is complete, so waiting for it costs no time. Of a repeated answer only a mark is new."""
+    new, old = (set(re.findall(r"\w+", _MARK.sub(" ", text))) for text in (later, first))
+    if len(new & old) < 0.6 * len(new):
+        return later
+    return " ".join(_MARK.findall(later)) if "[[" not in first else ""
 
 
 def _reason(event: Any) -> str:

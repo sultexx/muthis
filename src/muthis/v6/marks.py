@@ -1,7 +1,7 @@
 """Reads the model's text as it arrives: what is spoken, what is drawn, what changes a scene.
 
 A mark is `[[circle 12]]`, `[[underline "text"]]`, `[[arrow 12|note]]` or `[[point 640,360]]`.
-A scene change is `[[open name {...}]]`, `[[set {...}]]`, `[[undo]]`, `[[redo]]` or `[[close]]`.
+A new look of the open scene is `[[set {...}]]`; the other changes of a scene go through the tool `scene`.
 A mark is never spoken. A broken one is ignored.
 """
 
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Optional, Union
 
 MARK_KINDS = ("circle", "underline", "arrow", "point")
-SCENE_OPS = ("open", "set", "undo", "redo", "close")
+SCENE_OPS = ("open", "set", "undo", "redo", "close")        # none of these words is ever spoken
 MAX_NOTE_WORDS = 4
 _LIMIT = 600          # an unclosed mark never holds back more text than this
 _QUOTES = "\"“”«»'‘’„"
@@ -36,13 +36,11 @@ class Mark:
 
 
 @dataclass(frozen=True)
-class SceneChange:
-    op: str
-    scene: str = ""
-    values: Optional[dict] = None
+class Look:
+    values: dict
 
 
-Piece = Union[Say, Mark, SceneChange]
+Piece = Union[Say, Mark, Look]
 
 
 def _target(text: str) -> Optional[dict]:
@@ -64,7 +62,7 @@ def _target(text: str) -> Optional[dict]:
     return None
 
 
-def parse_mark(body: str) -> Optional[Union[Mark, SceneChange]]:
+def parse_mark(body: str) -> Optional[Union[Mark, Look]]:
     """One mark without its brackets, or None when it is broken."""
     verb = _VERB.match(body)
     if not verb:
@@ -78,22 +76,12 @@ def parse_mark(body: str) -> Optional[Union[Mark, SceneChange]]:
             note, rest = " ".join(rest[bar + 1:].strip().strip(_QUOTES).split()[:MAX_NOTE_WORDS]), rest[:bar]
         target = _target(rest)
         return Mark(name, note=note, **target) if target else None
-    if name in SCENE_OPS:
-        if name in ("undo", "redo", "close"):
-            return SceneChange(name) if not rest else None
-        scene = ""
-        if name == "open":
-            head = re.match(r"([\w-]+)\s*", rest)
-            if not head:
-                return None
-            scene, rest = head[1], rest[head.end():]
+    if name == "set":
         try:
-            values = json.loads(rest) if rest else {}
+            values = json.loads(rest)
         except ValueError:
             return None
-        if not isinstance(values, dict) or (name == "set" and not values):
-            return None
-        return SceneChange(name, scene, values)
+        return Look(values) if isinstance(values, dict) and values else None
     return None
 
 
@@ -179,4 +167,4 @@ class MarkReader:
         return max(2, found.end() if found else 2)
 
 
-__all__ = ["MARK_KINDS", "Mark", "MarkReader", "Piece", "SCENE_OPS", "Say", "SceneChange", "parse_mark"]
+__all__ = ["Look", "MARK_KINDS", "Mark", "MarkReader", "Piece", "SCENE_OPS", "Say", "parse_mark"]

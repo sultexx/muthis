@@ -5,7 +5,7 @@ import random
 import pytest
 
 from muthis.v6.clauses import ClauseCutter
-from muthis.v6.marks import Mark, MarkReader, Say, SceneChange
+from muthis.v6.marks import Look, Mark, MarkReader, Say
 from muthis.v6.memory import Memory
 from muthis.v6.numbers import speak_numbers
 
@@ -51,12 +51,10 @@ def test_a_mark_that_never_closes_is_not_spoken():
     assert spoken.strip() == "الزر هنا"
 
 
-def test_scene_changes_are_read_like_marks():
+def test_a_new_look_is_read_like_a_mark_and_no_scene_word_is_spoken():
     pieces, spoken = read('خلني أغيّرها [[open circuit {"R1":1000}]] و [[set {"style":"xray","a":[[1,2]]}]] و [[undo]] تم.')
-    changes = [p for p in pieces if isinstance(p, SceneChange)]
-    assert [(c.op, c.scene, c.values or {}) for c in changes] == [
-        ("open", "circuit", {"R1": 1000}), ("set", "", {"style": "xray", "a": [[1, 2]]}), ("undo", "", {})]
-    assert "xray" not in spoken
+    assert [p.values for p in pieces if isinstance(p, Look)] == [{"style": "xray", "a": [[1, 2]]}]
+    assert not {"xray", "open", "undo", "circuit"} & set(spoken.split())
 
 
 def cut(*parts):
@@ -104,7 +102,8 @@ def test_memory_keeps_eight_turns_and_marks_a_cut_one():
     ("## العنوان", "العنوان"), ("- أول شي", "أول شي"),
     ("شوف [صفحة بايثون](https://python.org/x) الحين.", "شوف صفحة بايثون الحين."),
     ("الرابط https://python.org/a?b=1 موجود.", "الرابط موجود."),
-    ("الناتج 6 * 7 يساوي 42.", "الناتج 6 * 7 يساوي 42."), ("ملف snake_case.py تمام.", "ملف snake_case.py تمام.")])
+    ("الناتج 6 * 7 يساوي 42.", "الناتج 6 * 7 يساوي 42."), ("ملف snake_case.py تمام.", "ملف snake_case.py تمام."),
+    (r"الجهد \(V_A=8\text{ V}\) تمام.", "الجهد VA=8 V تمام."), (r"افتح C:\Temp\my_file.txt الحين.", r"افتح C:\Temp\my_file.txt الحين.")])
 def test_written_markup_never_reaches_the_voice(written, spoken):
     cutter = ClauseCutter()
     pieces = [piece for c in written for piece in cutter.feed(c)] + cutter.finish()

@@ -47,6 +47,7 @@ class TurnView:
     """What the tools may know about the live turn."""
     title: Callable[[], str]
     look: Callable[[], Awaitable[Optional[ToolResult]]]
+    scene: Optional[Callable[[dict], Awaitable[ToolResult]]] = None
     report: Report = lambda **fields: None
     spend: Callable[[float], None] = lambda usd: None       # called when the money is spent, not when it is known
 
@@ -93,6 +94,8 @@ class Toolbox:
 
     async def run(self, call: ToolCall, view: TurnView) -> ToolResult:
         """One tool call. Never raises except when the turn is cancelled."""
+        if call.name == "scene" and view.scene is not None:
+            return await self._change_scene(call.args, view)
         work = {"search": self._search_web, "open_page": self._open_page, "run_code": self._run_code,
                 "read_file": self._read_file, "ask_document": self._ask_document, "look": self._look}.get(call.name)
         if work is None:
@@ -290,6 +293,23 @@ class Toolbox:
 
     async def _look(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
         return await view.look() or ToolResult("failed"), ""
+
+    # ── scenes ──
+
+    async def _change_scene(self, args: dict, view: TurnView) -> ToolResult:
+        """Only a scene that loads has a chip, `build`: a change of the open one is seen at once."""
+        opens, started = args.get("do") == "open", time.monotonic()
+        self.session.ids += opens
+        chip = {"id": self.session.ids, "name": "build"}
+        if opens:
+            view.report(**chip, state="started", detail=str(args.get("name") or ""))
+        result = await view.scene(args)
+        took = int((time.monotonic() - started) * 1000)
+        if opens:
+            good = result.status == "ok"
+            view.report(**chip, state="finished" if good else "failed", detail=str(args.get("name") or "") if good else result.status, ms=took)
+        logger.info("[tools] scene %s %s in %d ms", args.get("do"), result.status, took)
+        return result
 
     async def aclose(self) -> None:
         await self.settle()

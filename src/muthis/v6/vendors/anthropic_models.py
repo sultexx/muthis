@@ -31,8 +31,8 @@ PICTURE_TOKENS = 1500            # for the estimate of a cut request only
 _CACHE = {"type": "ephemeral"}
 
 
-def tool_list() -> list[dict]:
-    return [{"name": t["name"], "description": t["description"], "input_schema": t["schema"]} for t in TOOLS]
+def tool_list(tools: list[dict]) -> list[dict]:
+    return [{"name": t["name"], "description": t["description"], "input_schema": t["schema"]} for t in tools]
 
 
 def _picture(image: bytes, media: str) -> dict:
@@ -49,10 +49,10 @@ class AnthropicBrain:
         self.client = client
         self._warm = False
 
-    def base(self) -> dict:
+    def base(self, tools: list[dict] = TOOLS) -> dict:
         mode = {"thinking": {"type": "disabled"}} if self.setting.thinking == "disabled" \
             else {"output_config": {"effort": self.setting.thinking}}
-        return {"model": self.setting.model, "tools": tool_list(),
+        return {"model": self.setting.model, "tools": tool_list(tools),
                 "system": [{"type": "text", "text": SYSTEM, "cache_control": _CACHE}], **mode}
 
     async def warm(self) -> None:
@@ -66,16 +66,16 @@ class AnthropicBrain:
         except Exception as error:  # noqa: BLE001
             logger.warning("[anthropic] warm failed (%s)", type(error).__name__)
 
-    def begin(self, history: list[tuple[str, str]]) -> "AnthropicTurn":
-        return AnthropicTurn(self, history)
+    def begin(self, history: list[tuple[str, str]], tools: list[dict] = TOOLS) -> "AnthropicTurn":
+        return AnthropicTurn(self, history, tools)
 
     async def aclose(self) -> None:
         await self.client.close()
 
 
 class AnthropicTurn:
-    def __init__(self, brain: AnthropicBrain, history: list[tuple[str, str]]) -> None:
-        self._brain = brain
+    def __init__(self, brain: AnthropicBrain, history: list[tuple[str, str]], tools: list[dict]) -> None:
+        self._brain, self._tools = brain, tools
         self._messages: list[dict] = [{"role": role, "content": text} for role, text in history]
         self._context: list[dict] = []
         self._preparing: Optional[asyncio.Task] = None
@@ -100,7 +100,7 @@ class AnthropicTurn:
     async def _prepare(self, context: list[dict]) -> bool:
         try:
             reply = await self._brain.client.messages.create(
-                **self._brain.base(), max_tokens=0,
+                **self._brain.base(self._tools), max_tokens=0,
                 messages=[*self._messages, {"role": "user", "content": [*context, {"type": "text", "text": "."}]}])
             self._meter.prepared(self._usage(reply.usage, reply.model, "").cost_usd)
             return True
@@ -132,9 +132,9 @@ class AnthropicTurn:
 
     async def _run(self, *, final: bool = False) -> AsyncIterator[Event]:
         choice = {"tool_choice": {"type": "none"}} if final else {}
-        self._meter.asked(SYSTEM, tool_list(), self._messages)
+        self._meter.asked(SYSTEM, tool_list(self._tools), self._messages)
         try:
-            async with self._brain.client.messages.stream(**self._brain.base(), **choice, max_tokens=MAX_OUTPUT,
+            async with self._brain.client.messages.stream(**self._brain.base(self._tools), **choice, max_tokens=MAX_OUTPUT,
                                                           messages=self._messages) as stream:
                 async for event in stream:
                     if event.type == "text":

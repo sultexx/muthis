@@ -46,8 +46,10 @@ async def test_a_second_message_that_says_something_new_is_kept_and_starts_a_new
     assert text == "الملف مفتوح قدامك\n[[circle 3]] الخطأ بالسطر السابع."
 
 
-async def test_a_mark_that_only_the_second_message_has_is_kept():
-    assert "[[circle 3]]" in await heard(message("commentary", "الخطأ بالسطر السابع."), message("final_answer", "[[circle 3]]"))
+async def test_a_mark_that_only_the_second_message_has_is_kept_without_its_words():
+    for second in ("[[circle 3]]", "[[circle 3]] الخطأ بالسطر السابع."):
+        both = message("commentary", "الخطأ بالسطر السابع."), message("final_answer", second)
+        assert await heard(*both) == "الخطأ بالسطر السابع.\n[[circle 3]]"
 
 
 def test_the_model_knows_what_day_it_is():

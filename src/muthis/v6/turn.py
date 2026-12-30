@@ -21,12 +21,12 @@ import math
 import time
 from typing import Any, AsyncIterator, Callable, Optional
 
-from . import prompt
+from . import prompt, scenes
 from .clauses import ClauseCutter
 from .elements import mouse_position
 from .hearing import NoCredit
 from .hub import Hub
-from .marks import Mark, MarkReader, Say, SceneChange
+from .marks import Look, Mark, MarkReader, Say
 from .memory import Memory
 from .screen import Eyes, Frame
 from .timing import Timeline, useful_word_index
@@ -89,7 +89,7 @@ class Core:
         self.number = 0
         self.turn: Optional[Turn] = None
         self.hearing: Any = None         # the transcriber of the current hold; the microphone feeds it
-        self.refused: list[str] = []     # scene changes that were not allowed, told to the model once
+        self.refused: list[str] = []     # new looks of a scene that were not allowed, told to the model once
         self._cleanup: set[asyncio.Task] = set()
 
     # ── the key ──
@@ -168,7 +168,7 @@ class Turn:
         self.live = True
         self.time = Timeline(number, core.clock)
         self.voice = core.make_voice(on_say=self._said, on_problem=self._voice_problem)
-        self.thought = core.brain.begin(core.memory.messages())
+        self.thought = core.brain.begin(core.memory.messages(), prompt.tools(stage=core.hub.stage_ready))
         self.frame: Optional[Frame] = None
         self.words = ""                  # what he said
         self.reply = ""                  # everything the model wrote for the voice
@@ -294,22 +294,23 @@ class Turn:
                 sum(abs(a - b) for a, b in zip(mouse, self.frame.snapshot.mouse)) > 12:
             pointer = self.frame.pointer_text(mouse)
         self._asked = True
-        stream = self.thought.ask(prompt.ask_text(self.words, pointer=pointer, scene=self._scene()))
+        stream = self.thought.ask(self._question(pointer))
         for left in range(MAX_CALLS - 1, -1, -1):
             self.time.model_calls += 1
             running = await self._read(stream, tools=left > 0)
             if not running:
                 return
             results = [(call, await task) for call, task in running]
-            self._answered = False                           # «لحظة أشوف» before a tool is not an answer
+            # «لحظة أشوف» before a tool is not an answer. A scene that changed is one.
+            self._answered = any(call.name == "scene" and result.status == "ok" for call, result in results)
             stream = self.thought.answer_tools(results, final=left == 1)
 
-    def _scene(self) -> Optional[dict]:
+    def _question(self, pointer: str) -> str:
+        """His words, with the open scene and what his mouse is on."""
         state = self.core.hub.scene_state
-        if not state:
-            return None
         refused, self.core.refused = self.core.refused, []
-        return {**state, **({"refused": refused} if refused else {})}
+        return prompt.ask_text(self.words, pointer=pointer, scene=scenes.told(state) if state else "",
+                               part=scenes.under_mouse(state), refused=refused)
 
     @staticmethod
     async def _alive(stream: Any) -> AsyncIterator[Any]:
@@ -362,10 +363,10 @@ class Turn:
             if self._asked_marks <= MAX_MARKS:
                 # Words that still wait in the cutter belong to the same sentence as the mark.
                 self._later(self._draw(piece, len(self.voice.sentences) + 1))
-        elif isinstance(piece, SceneChange):
-            refused = self.core.hub.change_scene(self.number, piece.op, piece.scene, piece.values)
-            self.core.refused += refused
-            self._answered = self._answered or (self.core.hub.stage_ready and not refused)
+        elif isinstance(piece, Look):
+            for clause in self._cutter.sentence_over():
+                await self._speak(clause)
+            self._later(self._new_look(piece, len(self.voice.sentences) + 1))
 
     # ── voice ──
 
@@ -457,10 +458,24 @@ class Turn:
             self.marks.append({"kind": mark.kind, "box": box, "note": mark.note, "text": mark.text,
                                "element": mark.element})
 
+    async def _new_look(self, look: Look, sentence_id: int) -> None:
+        """Like a mark: with the sentence that it belongs to."""
+        if self.voice.started and not await self.voice.wait_for(sentence_id):
+            return
+        refused = self.core.hub.change_look(self.number, look.values)
+        self.core.refused += refused
+        self._answered = self._answered or (self.core.hub.stage_ready and not refused)
+
     # ── tools ──
 
+    async def _change_scene(self, args: dict) -> ToolResult:
+        result = await scenes.change(self.core.hub, self.number, args)
+        if result.status == "ok":
+            self.time.mark("first_drawing")
+        return result
+
     def _view(self) -> TurnView:
-        return TurnView(title=lambda: self.frame.snapshot.window if self.frame else "", look=self._look_again,
+        return TurnView(scene=self._change_scene, title=lambda: self.frame.snapshot.window if self.frame else "", look=self._look_again,
                         report=lambda **fields: self._send("tool", **fields), spend=self._spend)
 
     def _spend(self, usd: float) -> None:

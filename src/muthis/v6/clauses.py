@@ -16,9 +16,16 @@ _ADDRESS = re.compile(r"\s*\(?https?://[^\s)]+\)?")
 _MARKUP = re.compile(r"\*{1,3}(?=\S)|(?<=\S)\*{1,3}|`+|^\s*(?:#{1,6}|[-*•])\s+", re.M)
 
 
+_FORMULA = ((re.compile(r"\\[()\[\]]|\$(?=\\)"), " "), (re.compile(r"\\(?:text|mathrm|mathbf|operatorname)\s*\{([^{}]*)\}"), r"\1"),
+            (re.compile(r"(?<=\w)_\{?(\w+)\}?(?=\W|$)(?<![a-z]{2})"), r"\1"), (re.compile(r"\\[,;! ]"), " "))
+
+
 def bare(text: str) -> str:
-    """The words without written markup: stars, backticks, headings, list signs and link addresses.
-    A star between two spaces is a multiplication and stays."""
+    """The words without written markup: stars, backticks, headings, list signs, link addresses and the brackets of
+    formulas. A star between two spaces is a multiplication and stays."""
+    if "\\" in text:
+        for mark, plain in _FORMULA:
+            text = mark.sub(plain, text)
     return re.sub(r"\s+", " ", _MARKUP.sub("", _ADDRESS.sub("", _LINK.sub(r"\1", text)))).strip()
 
 

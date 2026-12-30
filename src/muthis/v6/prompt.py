@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from typing import Optional
+from typing import Sequence
 
 BUDGET = 6000
 
@@ -44,7 +44,7 @@ EXAMPLES
 «هذا الكود يشتغل؟»  (run_code) يشتغل، بس يوقف لو كتبت حرف بدل رقم."""
 
 
-def _tool(name: str, description: str, required: tuple[str, ...] = (), **properties: dict) -> dict:
+def _tool(name: str, description: str, required: tuple[str, ...] = (), /, **properties: dict) -> dict:
     return {"name": name, "description": description,
             "schema": {"type": "object", "properties": properties, "required": list(required),
                        "additionalProperties": False}}
@@ -64,15 +64,25 @@ TOOLS: list[dict] = [
     _tool("look", "Take a fresh screenshot, when the screen changed during a longer answer."),
 ]
 
+# Offered only while a stage with scenes is connected.
+SCENE = _tool("scene", "Open a 3D scene, or change the one in OPEN SCENE. `set` maps its keys to values, like {\"R2\":6000}. Returns its new state, `facts` (the only numbers to say) and `dropped` (what it did not take).",
+              ("do",), do={"type": "string", "enum": ["open", "set", "undo", "redo", "close"]}, name=_TEXT, set={"type": "object"})
+
 # Stands after the search results: the same words in SYSTEM were not followed, and a number takes a second a digit to say.
 AFTER_SEARCH = ("Now one sentence of at most 12 words: the fact he asked for, with its number, and the site above that says it. "
                 "Leave out dates, parts and details he did not ask for.")
 
 # Notes that appear only while a stage with scenes is connected.
-SCENES_HEAD = "SCENES you can show: [[open name {\"key\":1}]], change with [[set {\"style\":\"xray\"}]], [[undo]], [[redo]], [[close]]"
+SCENES_HEAD = ("SCENES for the tool `scene`. While you explain the open one, change its look in the text: [[set {\"style\":\"xray\"}]] "
+               "(style ink, plan, real or xray; explode, speed 0 to 1; step; sel, iso with part ids)")
 SCENE_NOW = "OPEN SCENE"
 POINTER_NOW = "POINTER now"
+IN_SCENE = "on {} in the open scene"
 TODAY = "TODAY"
+
+
+def tools(stage: bool = False) -> list[dict]:
+    return [*TOOLS, SCENE] if stage else TOOLS
 
 
 def scenes_text(scenes: list[dict]) -> str:
@@ -84,22 +94,25 @@ def context_text(elements: str, pointer: str, scenes: str = "") -> str:
     return "\n\n".join(part for part in (elements, pointer, scenes, f"{TODAY} {date.today():%Y-%m-%d, %A}") if part)
 
 
-def ask_text(words: str, *, pointer: str = "", scene: Optional[dict] = None) -> str:
-    """What goes at the end, once he has released the key."""
+def ask_text(words: str, *, pointer: str = "", scene: str = "", part: str = "", refused: Sequence[str] = ()) -> str:
+    """What goes at the end, once he has released the key. `part` is what his mouse is on, inside the open scene."""
     parts = []
-    if pointer:
+    if part:
+        parts.append(f"{POINTER_NOW} {IN_SCENE.format(part)}")
+    elif pointer:
         parts.append(pointer.replace("POINTER", POINTER_NOW, 1))
     if scene:
-        parts.append(f"{SCENE_NOW} {json.dumps(scene, ensure_ascii=False, separators=(',', ':'))}")
+        parts.append(f"{SCENE_NOW} {scene}" + (f" refused {json.dumps(list(refused), ensure_ascii=False)}" if refused else ""))
     return "\n\n".join([*parts, words])
 
 
-def fixed_characters() -> int:
+def fixed_characters(*, stage: bool = True) -> int:
     """All characters the model receives that are neither what he said nor data from a tool or the screen."""
     from .screen import FIXED_NOTES
-    tools = json.dumps([{"type": "function", "name": t["name"], "description": t["description"],
-                         "parameters": t["schema"]} for t in TOOLS], ensure_ascii=False)
-    return len(SYSTEM) + len(tools) + len(SCENES_HEAD) + len(SCENE_NOW) + len(POINTER_NOW) + len(TODAY) + len(AFTER_SEARCH) + sum(map(len, FIXED_NOTES))
+    offered = json.dumps([{"type": "function", "name": t["name"], "description": t["description"],
+                           "parameters": t["schema"]} for t in tools(stage=stage)], ensure_ascii=False)
+    notes = (SCENES_HEAD, SCENE_NOW, IN_SCENE) if stage else ()
+    return len(SYSTEM) + len(offered) + sum(map(len, (*notes, POINTER_NOW, TODAY, AFTER_SEARCH, *FIXED_NOTES)))
 
 
-__all__ = ["BUDGET", "SYSTEM", "TOOLS", "ask_text", "context_text", "fixed_characters", "scenes_text"]
+__all__ = ["BUDGET", "SCENE", "SYSTEM", "TOOLS", "ask_text", "context_text", "fixed_characters", "scenes_text", "tools"]

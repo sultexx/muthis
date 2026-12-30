@@ -132,6 +132,9 @@ SHARED: dict[str, Check] = {
 }
 
 
+LOOK_KEYS = tuple(SHARED)          # what an explanation may change by itself: none of them changes a number
+
+
 def scene_values(value: Any, known: Optional[set[str]] = None) -> tuple[dict, list[str]]:
     """A scene change. `known` is the open scene's own keys; None means the stage will judge them."""
     if not isinstance(value, dict):
@@ -256,5 +259,5 @@ def unpack(raw: str | bytes, table: dict[str, Fields] = STAGE_TO_CORE) -> Messag
     return Message(t, clean, turn, seq, tuple(dropped))
 
 
-__all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "LOOKS", "Message", "REASONS", "SERVICES", "SHARED", "STAGE_TO_CORE", "STATES",
+__all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "LOOKS", "LOOK_KEYS", "Message", "REASONS", "SERVICES", "SHARED", "STAGE_TO_CORE", "STATES",
            "TOOL_STATES", "VERSION", "check", "pack", "plain_text", "scene_values", "unpack"]

@@ -151,8 +151,9 @@ class FakeBrain:
     def __init__(self, *script, log=None):
         self.script, self.turns, self.log = list(script), [], log if log is not None else []
 
-    def begin(self, history):
+    def begin(self, history, tools=()):
         self.turns.append(FakeThought(self, history))
+        self.turns[-1].tools = [t["name"] for t in tools]
         return self.turns[-1]
 
     async def warm(self):
