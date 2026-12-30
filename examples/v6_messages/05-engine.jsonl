@@ -1,0 +1,14 @@
+{"v":1,"turn":5,"seq":1,"t":"turn.start"}
+{"v":1,"turn":5,"seq":2,"t":"state","value":"listening"}
+{"v":1,"turn":5,"seq":3,"t":"state","value":"thinking"}
+{"v":1,"turn":5,"seq":4,"t":"state","value":"speaking"}
+{"v":1,"turn":5,"seq":5,"t":"say","id":1,"text":"هذا مقطع المحرك. راقب حركة المكبس.","at_ms":0,"dur_ms":4100}
+{"v":1,"turn":5,"seq":6,"t":"scene.open","scene":"engine","set":{"style":"real","speed":0.65}}
+{"v":1,"turn":5,"seq":7,"t":"say","id":2,"text":"بالمخطط تقدر تقرأ المقاسات.","at_ms":4800,"dur_ms":3000}
+{"v":1,"turn":5,"seq":8,"t":"scene.set","scene":"engine","set":{"style":"plan"}}
+{"v":1,"turn":5,"seq":9,"t":"say","id":3,"text":"وبالأشعة تشوف الأجزاء الداخلية.","at_ms":8160,"dur_ms":2950}
+{"v":1,"turn":5,"seq":10,"t":"scene.set","scene":"engine","set":{"style":"xray"}}
+{"v":1,"turn":5,"seq":11,"t":"say","id":4,"text":"وهذا رسمه بالحبر.","at_ms":11500,"dur_ms":2900}
+{"v":1,"turn":5,"seq":12,"t":"scene.set","scene":"engine","set":{"style":"ink"}}
+{"v":1,"turn":5,"seq":13,"t":"scene.close"}
+{"v":1,"turn":5,"seq":14,"t":"state","value":"idle"}

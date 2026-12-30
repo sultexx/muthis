@@ -1,0 +1,24 @@
+@import url('fonts.css');
+@import url('../tags.css');
+body { --line: #ffffff6e; color: white }
+html { background:#e8eeec; touch-action:none }
+html:has(body[data-style=xray]) { background:#10232e }
+header { position:fixed; top:0; right:0; left:0; height:45px; padding:0 10px 0 6px; display:flex;
+  align-items:center; background:#12272b; cursor:move; gap:7px; font-size:14px; white-space:nowrap }
+button { color:inherit; background:#234449; border:0; cursor:pointer; font:inherit; padding:5px 11px; border-radius:8px }
+button:hover, button:focus-visible { background:#345e62 }
+button[aria-pressed=true] { color:#12272b; background:#84ddd1 }
+#part { flex:1; margin-inline-start:6px; color:#84ddd1; overflow:hidden; text-overflow:ellipsis }
+#close { font-size:23px; line-height:23px; background:transparent }
+#close:hover { background:var(--coral) }
+#grip { position:fixed; bottom:0; right:0; width:22px; height:22px; cursor:nwse-resize;
+  background:repeating-linear-gradient(-45deg,transparent 0 4px,#739392 4px 6px); clip-path:polygon(100% 0,100% 100%,0 100%) }
+#ink { cursor:grab }
+#ink:active { cursor:grabbing }
+#tags { pointer-events:none }
+#gl, #ink, #tags { position: fixed; inset: 0; width: 100%; height: 100% }
+#sheet canvas { position: fixed; border-radius: 16px; box-shadow: 0 10px 36px #00162345 }
+body[data-style=xray]::before {
+  content: ''; position: fixed; left: var(--sx); top: var(--sy); width: var(--sw); height: var(--sh);
+  background: radial-gradient(ellipse, #061621f5 10%, #061621c9 48%, transparent 72%);
+}

@@ -1,0 +1,32 @@
+@import url('fonts.css');
+body { background:#f4f8f7; color:var(--ink); overflow-y:auto; font-size:15px }
+:root { scrollbar-width:thin }
+header, label, article, article div { display:flex; align-items:center }
+header { background:#12272b; color:white; gap:10px; height:68px; padding:0 20px; -webkit-app-region:drag }
+#logo { width:38px }
+h1 { margin:0; font:700 22px var(--hand); flex:1 }
+button,select { font:inherit; border:0; border-radius:10px; padding:8px 14px; cursor:pointer; color:inherit }
+button { -webkit-app-region:no-drag }
+#close { background:#254147; font-size:23px; line-height:19px; padding:7px 11px }
+#close:hover { background:var(--coral) }
+main { padding:10px 24px 18px }
+label,article { min-height:63px; border-bottom:1px solid #ccdad8; justify-content:space-between; gap:10px }
+select { background:#dfebe9; min-width:145px }
+input { accent-color:var(--teal); direction:ltr; width:42% }
+output { margin-inline-start:auto; color:var(--teal); direction:ltr; font-variant-numeric:tabular-nums }
+p,small,time { color:#516c70; font-size:14px; line-height:1.7 }
+article i { flex:none; width:12px; height:12px; background:#8b9ca0; border-radius:100% }
+article[data-ok=true] i { background:#09816a }
+article[data-ok=false] i { background:#d63719 }
+article div { flex:1; flex-wrap:wrap; justify-content:space-between }
+article small { width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+article div { min-width:0 }
+time { font-size:12px }
+#demo { color:#9d2e13; margin:0; text-align:center }
+#welcome { padding:26px 10px; text-align:center }
+#count { color:var(--teal) }
+kbd { display:inline-block; font:700 54px 'Readex Pro'; margin:32px auto; padding:8px 42px;
+  border-radius:20px; background:white; border:2px solid #cedcda; box-shadow:0 6px 0 #c7dbd8 }
+h2 { font:700 25px var(--hand); margin:0 }
+#next { background:var(--coral); color:white; min-width:145px; margin-top:15px }
+@media(max-height:490px) { header { height:51px } label,article { min-height:51px } #welcome { padding:8px } kbd { margin:10px auto; font-size:38px } }

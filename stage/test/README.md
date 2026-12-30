@@ -1,10 +1,73 @@
 # Tests of the stage
 
-They drive the real page in a headless browser. No key and no network are needed, apart from the packages below.
+## Desktop on Windows
+
+From `stage/`, use Node 22.12 or newer and Python 3.11 or newer. Install once while online.
+
+```powershell
+npm ci
+npx --no install-electron
+npm run studio
+```
+
+The studio stays open until closed. It uses the five silent recordings in
+`examples/v6_messages`, a simulated editor, simulated service checks and the same ink and
+model renderers as the desktop. The sixth scene, the search calculation, is a studio
+example only. Click the title bar and drag the scene, resize with the lower right grip,
+drag the model to orbit in 3D, use the wheel to zoom and click a part to see its name.
+F9 cuts a preview. The studio uses no microphone, live provider or desktop capture.
+
+For the desktop demo, create the environment once.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install websockets==17.4
+npm start
+```
+
+The demo places marks at invented positions on the actual desktop. Close it from the tray.
+The tray also opens the F9 guide, studio, settings and status. Desktop preferences are local
+in the ignored `.local/` directory. Studio changes last only for that preview session.
+
+A launcher can set `MUTHIS_STAGE_URL` for a real v1 server. An optional `MUTHIS_STAGE_FEED`
+is a separate one-use loopback WebSocket URL provided by the launcher. Keep this socket open
+across server restarts. Each text frame carries one fresh v1 URL. Both addresses have the
+same restricted form, with a random port and one-use token. Pass them privately through the
+environment and never log them. Without a fresh URL the disconnected stage waits. See
+`dev/fake_core.py` for the launcher and simulated extensions.
+
+```powershell
+npm test
+.\.venv\Scripts\python test/test_replay.py
+.\.venv\Scripts\python test/restart.py
+npm run body
+npm run panel
+npm run quiet
+npm run review -- --full
+npm run measure
+npm run measure -- --positions --scale=1
+npm run measure -- --positions --scale=1.25
+npm run measure -- --positions --scale=1.5
+```
+
+The first three check the protocol, real server, token rotation, reconnection and replay.
+The Electron tests sample slide positions, exercise window controls, probe the native panel
+edges, lose a WebGL context, open another scene, play all recordings and check all styles.
+Use `npm run review` for a shorter pass. The measurement opens the
+actual transparent window. It checks native hit testing, capture exclusion with a one-pixel
+GDI sample of a synthetic swatch, and mark coordinates in the physical canvas. The scale
+option changes Electron's renderer pixel ratio while leaving Windows settings alone.
+The full run times two animation frames and a readback of the mark after delivery, checks for late work and idle
+CPU, samples five seconds of running engine after warm-up and opens every advertised scene.
+Add `--shots` to save only the synthetic renderers in `test/out/`.
+
+## Web prototype
+
+These tests drive the real page in a headless browser. No key or network is needed after setup.
 
 ```
 cd test
-npm i playwright three@0.172.0 @fontsource/readex-pro @fontsource/playpen-sans-arabic eecircuit-engine@1.9.0
+npm ci
 npx playwright install chromium      # or set CHROME to an installed Chrome
 ```
 

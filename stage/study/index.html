@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>شكل مطحس وحركته</title>
+<meta name="claude:search" content="An animated character study for a desktop voice companion: an ink drop with a pen nib that slides across a mock screen, circles a mistake, and turns into a magnifier, a container, a page, an eye or a cube while a tool runs. Buttons play one whole turn or any single state. Arabic, deep teal and coral. Also: mascot, cursor buddy, motion design.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Playpen+Sans+Arabic:wght@500;700&family=Readex+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--deep:#0d2226;--mid:#163238;--ink:#12272b;--coral:#f2380a;--teal:#5fd0c4;--text:#eef5f3;--soft:#a9c2c1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--deep);color:var(--text);color-scheme:dark;font:16px/1.65 'Readex Pro',system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:'Playpen Sans Arabic','Readex Pro',sans-serif;line-height:1.25;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4.4vw,44px)}h2{font-size:clamp(23px,3vw,32px)}p{margin:0;max-width:62ch;color:var(--soft)}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px);max-width:1320px;margin:auto}
+button{font:500 15px 'Readex Pro',sans-serif;color:var(--text);background:var(--mid);border:0;border-radius:22px;min-height:44px;padding:0 18px;cursor:pointer}
+button:hover{background:#21454c}button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}button[aria-pressed=true]{background:var(--text);color:var(--ink)}
+#play{background:var(--coral);color:#fff;font-weight:600}#play:hover{background:#d92c02}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:end;justify-content:space-between;padding-bottom:16px}
+#desk{display:block;width:100%;border-radius:18px;background:#dfe7e6;direction:ltr}#desk[data-dark]{background:#1a1d24}
+#desk text{font:500 17px Consolas,'Cascadia Mono',monospace}#desk .ar{font:500 21px 'Readex Pro',sans-serif;direction:rtl;unicode-bidi:embed}
+#desk .win{fill:#fff}#desk[data-dark] .win{fill:#242833}#desk .barr{fill:#eef2f1}#desk[data-dark] .barr{fill:#2d323f}
+#desk .t1{fill:#1d2b2e}#desk[data-dark] .t1{fill:#dfe6ea}#desk .t2{fill:#6d8285}#desk[data-dark] .t2{fill:#8f9bab}#desk .t3{fill:#0a6f67}#desk[data-dark] .t3{fill:#7fd8cd}
+.keys{display:flex;flex-wrap:wrap;gap:8px;padding-top:14px}
+</style>
+<main>
+<section class="band" style="padding-bottom:0">
+<div class="top"><div><h1>يطحس، ويصير الأداة اللي يشتغل فيها</h1><p>قطرة حبر رأسها ريشة. تنزلق للمكان، تكتب برأسها، وتتحول قدامك لما تشتغل أداة فعلًا.</p></div>
+<div class="keys" style="padding:0"><button id="play">شغّل دور كامل</button><button id="dark" aria-pressed="false">شاشة غامقة</button></div></div>
+<svg id="desk" viewBox="0 0 1200 620" role="img" aria-label="مطحس فوق شاشة فيها كود"></svg>
+<div class="keys" id="keys"></div>
+</section>
+<style>
+.forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:34px 22px;padding-top:26px}
+.forms svg{display:block;width:100%;height:auto;max-height:190px}.forms h3{font:600 18px 'Readex Pro',sans-serif;margin:6px 0 2px}.forms p{font-size:15px}
+.forms div{text-align:center}.forms p{margin:auto;max-width:30ch}
+.proof{background:var(--coral);color:#fff}.proof p{color:#fff}
+</style>
+<section class="band"><h2>كل أداة لها شكل، وتحته الدليل إنها اشتغلت</h2><div class="forms" id="forms"></div></section>
+<section class="proof"><div class="band"><h2>ما يتحول إلا إذا الأداة اشتغلت</h2><p style="padding-top:8px">الشكل والدليل يجون من نفس رسالة الأداة: البداية، والنتيجة، والوقت. إذا فشلت الأداة يذوب ويقول وش اللي ما ضبط. النتائج المكتوبة هنا أمثلة للعرض.</p></div></section>
+</main>
+<script type="module">
+import { Drop, el } from './drop.js';
+const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
+const desk = $('desk'), box = (x, y, w, h, c, r = 0) => el('rect', { x, y, width: w, height: h, rx: r, class: c }, desk), say = (x, y, s, c) => { const t = el('text', { x, y, class: c, 'xml:space': 'preserve' }, desk); t.textContent = s; return t; };
+let wrong; if (innerWidth < 700) desk.setAttribute('viewBox', '262 90 880 520');
+box(60, 44, 1080, 500, 'win', 14); box(60, 44, 1080, 46, 'barr', 14); box(60, 76, 1080, 14, 'barr'); box(60, 90, 200, 440, 'barr');
+say(86, 74, 'circle.py  -  lab', 't2'); ['lab', 'circle.py', 'notes.md', 'data.csv'].forEach((s, i) => say(i ? 104 : 84, 130 + i * 32, s, i === 1 ? 't1' : 't2'));
+[['import math', 't3'], ['', 't1'], ['def area(r):', 't3'], ['>return math.pi * r ** 2', 't1'], ['', 't1'], ['radius = 4', 't1'], ['pritn("area", area(radius))', 't1'], ['', 't1'], ['# lab 3, question 2', 't2']].forEach(([s, c], i) => { say(292, 138 + i * 36, String(i + 1), 't2'); const line = say(s[0] === '>' ? 368 : 330, 138 + i * 36, s.replace('>', ''), c); if (i === 6) wrong = line; });
+const marks = el('g', {}, desk), ring = el('path', { fill: 'none', stroke: '#fff', 'stroke-width': 10, 'stroke-linecap': 'round', opacity: 0 }, marks), ring2 = el('path', { fill: 'none', stroke: '#f2380a', 'stroke-width': 5, 'stroke-linecap': 'round' }, marks);
+const cap = el('g', { opacity: 0 }, desk), capBox = el('rect', { height: 50, rx: 25, fill: '#12272b', stroke: '#ffffff40' }, cap), capText = el('text', { class: 'ar', fill: '#fff', 'text-anchor': 'middle', y: 32 }, cap);
+const chip = el('g', { opacity: 0 }, desk), chipBox = el('rect', { height: 40, rx: 20, fill: '#fff' }, chip), chipDot = el('circle', { r: 5.5, cy: 20 }, chip), chipText = el('text', { class: 'ar', fill: '#12272b', y: 27, style: 'font-size:17px' }, chip);
+const HOME = [1066, 470], me = new Drop(desk, { x: HOME[0], y: HOME[1], scale: .82 });
+const ellipse = p => { const a = -4.9 + p * 6.75, k = 1 + .02 * Math.sin(a * 3); const w = wrong.getSubStringLength(0, 5) / 2; return [330 + w + (w + 15) * k * Math.cos(a), 348 + 23 * k * Math.sin(a)]; };
+let writing = -1, job = 0, tag = null;
+function caption(s) { if (!s) { cap.setAttribute('opacity', 0); return; } capText.textContent = s; const w = capText.getComputedTextLength() + 54; capBox.setAttribute('width', w); capBox.setAttribute('x', -w / 2); cap.setAttribute('transform', 'translate(600 556)'); cap.setAttribute('opacity', 1); }
+function proof(s, color = '#f2380a') { tag = s; if (!s) { chip.setAttribute('opacity', 0); return; } chipText.textContent = s; const w = chipText.getComputedTextLength() + 56; chipBox.setAttribute('width', w); chipText.setAttribute('x', w - 34); chipText.setAttribute('text-anchor', 'start'); chipDot.setAttribute('cx', w - 19); chipDot.setAttribute('fill', color); chip.w = w; chip.setAttribute('opacity', 1); }
+function draw(p) { let d = ''; for (let i = 0; i <= 60 * p; i++) { const [x, y] = ellipse(i / 60); d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); } ring.setAttribute('d', d); ring2.setAttribute('d', d); ring.setAttribute('opacity', p > 0 ? .95 : 0); }
+function clean() { writing = -1; draw(0);  caption(''); proof(''); me.lift(); }
+const at = (x, y) => me.go(x, y), OK = '#097e75';
+const TELL = {
+  idle: ['هادي', async () => at(...HOME)], listening: ['يسمع', async () => at(...HOME)], thinking: ['يفكّر', async () => at(...HOME)],
+  speaking: ['يتكلّم', async () => { at(930, 470); caption('المشكلة في السطر السابع، اسم الأمر مكتوب غلط.'); }],
+  pointing: ['يأشّر', async live => { at(470, 420); await wait(560); if (live()) writing = 0; }],
+  search: ['يبحث', async live => { at(860, 300); proof('Tavily · يبحث'); await wait(1900); if (live()) proof('docs.python.org · 0.9 ث', OK); }],
+  run: ['يشغّل كود', async live => { at(860, 300); proof('Docker · يشغّل النسخة'); await wait(2200); if (live()) proof('اشتغل بدون أخطاء · 0.8 ث', OK); }],
+  read: ['يقرأ ملف', async live => { at(860, 300); proof('circle.py · يقرأ'); await wait(1800); if (live()) proof('circle.py · 9 أسطر', OK); }],
+  look: ['يشوف الشاشة', async () => { at(860, 300); proof('يشوف شاشتك'); }], build: ['يبني مجسم', async () => { at(860, 300); proof('يبني المجسم'); }],
+  trouble: ['ما ضبطت', async () => { at(860, 320); proof('Docker مو شغّال'); caption('ما قدرت أشغّل الكود، افتح Docker وجرّب.'); }],
+};
+async function show(name) { const mine = ++job, live = () => mine === job; clean(); me.set(name); for (const b of $('keys').children) b.setAttribute('aria-pressed', b.dataset.k === name); await TELL[name][1](live); if (calm) me.jump(); }
+$('keys').innerHTML = Object.entries(TELL).map(([k, [ar]]) => `<button data-k="${k}" aria-pressed="false">${ar}</button>`).join('') + '<button data-k="cut" aria-pressed="false">قاطعته بـ F9</button>';
+$('keys').onclick = e => { const k = e.target.dataset.k; if (!k) return; if (k === 'cut') { job++; clean(); me.set('listening'); me.burst(); at(me.x, me.y); { const mine = job; setTimeout(() => mine === job && at(...HOME), 380); } for (const b of $('keys').children) b.setAttribute('aria-pressed', b.dataset.k === k); } else show(k); };
+$('dark').onclick = e => { const on = desk.toggleAttribute('data-dark'); e.target.setAttribute('aria-pressed', on); };
+async function turn() {
+  const mine = ++job, live = () => mine === job, go = async (ms, f) => { if (live()) { f(); await wait(ms); } };
+  for (const b of $('keys').children) b.setAttribute('aria-pressed', false);
+  clean();
+  await go(500, () => { me.set('idle'); at(...HOME); }); await go(1700, () => { me.set('listening'); caption('«وش الغلط هنا؟»'); }); await go(900, () => { me.set('thinking'); caption(''); });
+  await go(520, () => { me.set('pointing'); at(470, 420); }); await go(1500, () => { writing = 0; caption('كتبت pritn بدل print.'); });
+  await go(650, () => { me.set('run'); at(860, 300); proof('Docker · يشغّل النسخة'); caption('أجرّبها لك بعد التعديل.'); }); await go(1500, () => {}); await go(1500, () => proof('اشتغل بدون أخطاء · 0.8 ث', OK));
+  await go(2400, () => { me.set('speaking'); at(930, 470); caption('عدّل الاسم ويشتغل.'); }); await go(0, () => { clean(); me.set('idle'); at(...HOME); });
+}
+$('play').onclick = turn;
+const CARDS = [['search', 'يبحث', 'Tavily، وبعدها اسم الموقع والوقت'], ['run', 'يشغّل كود', 'Docker، وبعدها اشتغل أو وش الخطأ'], ['read', 'يقرأ ملف', 'اسم الملف وعدد الأسطر اللي قراها'], ['look', 'يشوف الشاشة', 'لقطة جديدة في نص الشرح'], ['build', 'يبني مجسم', 'اسم القطعة، وبعدها يطلع المجسم'], ['thinking', 'يفكّر', 'الحبر يطلع داخله، بدون نقاط تحميل'], ['listening', 'يسمع', 'سطحه يهتز مع مستوى صوتك'], ['trouble', 'ما ضبطت', 'يذوب، ويقول السبب بجملة']];
+const small = CARDS.map(([state, name, text]) => { const d = document.createElement('div'), s = el('svg', { viewBox: '-110 -70 220 140', 'aria-hidden': 'true' }); d.append(s); d.insertAdjacentHTML('beforeend', `<h3>${name}</h3><p>${text}</p>`); $('forms').append(d); const one = new Drop(s, { scale: 1.02 }).set(state); one.jump(); one.t = Math.random() * 2; one.svg = s; for (let i = 0; i < 50; i++) one.step(.03); return one; });
+const seen = new IntersectionObserver(list => { for (const e of list) for (const o of small) if (o.svg === e.target) o.on = e.isIntersecting; }); small.forEach(o => seen.observe(o.svg));
+let last = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000 || .016); last = now;
+  if (writing >= 0) { writing = Math.min(1, writing + dt / .75); draw(writing); me.write(...ellipse(writing)); if (writing === 1) { writing = 2; me.lift(); at(650, 366); } }
+  me.step(dt);
+  if (tag) { const w = chip.w, x = Math.max(80, Math.min(1120 - w, me.x - w / 2)); chip.setAttribute('transform', `translate(${x.toFixed(1)} ${(me.y + 52).toFixed(1)})`); }
+  for (const o of small) if (o.on) o.step(dt);
+  if (!calm || last < 3000) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+if (calm) { $('keys').addEventListener('click', () => { for (let i = 0; i < 90; i++) me.step(.03); }); } else document.fonts.ready.then(() => setTimeout(turn, 500));
+window.study = { me, show, turn };
+</script></body></html>

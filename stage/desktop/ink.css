@@ -1,0 +1,21 @@
+@import url('fonts.css');
+canvas { position: fixed; top: 0; left: 0 }
+#marks { width: 100vw; height: 100vh }
+#pen { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
+#caption, [data-tool] {
+  position: fixed; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border-radius: 20px; box-shadow: 0 3px 16px #061c2440;
+}
+#caption {
+  max-width: 84vw; bottom: 8vh; left: 50%; transform: translateX(-50%);
+  color: white; background: #12272bf5; font-size: clamp(17px,1.4vw,23px);
+  padding: 10px 22px; line-height: 1.55; border: 1px solid #ffffff42;
+}
+#caption:empty { display: none }
+[data-tool] {
+  background:#fffffff5; padding:8px 15px; font-size:15px; transform:translateX(-50%);
+  border:1px solid #16323826; text-align:center;
+}
+[data-tool]::before { content:""; display:inline-block; margin-inline-end:9px; background:var(--coral); width:9px; height:9px; border-radius:50% }
+[data-state=finished]::before { background:var(--teal) }
+[data-state=failed]::before { border-radius:1px; transform:rotate(45deg) }

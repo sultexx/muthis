@@ -18,8 +18,9 @@ commits and files are in English.
 | `v6` | `src/muthis/v6/`, `tests/v6/`, `scripts/` | the core milestone |
 | `main` | nothing new: it is v5, the version that runs today | |
 
-Stay in your lane. When you need a change in the other one, write one line in `STATE.md` under "Needed from the other
-lane", with an example message. Never push to `main`, and never merge into it.
+Stay in your lane. The core lane owns `contract.py`: when the stage needs a new message, it writes one line in `STATE.md`
+under "The contract", with an example, and works against that line. The core lane also joins the branches: it merges a
+tag of `stage` into `v6`, never the other way round. Never push to `main`, and never merge into it.
 
 ## How to work
 
@@ -68,6 +69,7 @@ Commit small and often on your branch. At the end of every big task, all of this
 | `src/muthis/v6/contract.py` | the messages, standard library only |
 | `src/muthis/v6/stage_server.py`, `hub.py` | the socket the stage connects to, and what `sync` sends again |
 | `src/muthis/v6/turn.py` | one turn of the core, from F9 to the last word |
+| `src/muthis/v6/prompt.py` | every word the model is told, 6,000 characters at most. A tool result is a status and data, never an order. A new rule replaces an old one and names the test it fixes |
 | `tests/v6/` | tests of the core: `python -m pytest tests/v6` |
 | `src/muthis/` outside `v6/` | v5. The core reuses some of its modules |
 | `docs/archive/v5/` | old documents, not rules |

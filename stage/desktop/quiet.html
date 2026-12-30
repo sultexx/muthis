@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<title>مطحس</title>
+<link rel="stylesheet" href="quiet.css">
+<body>
+<header><svg viewBox="-62 -62 124 124" id="logo"></svg><h1></h1><button id="close" aria-label="إغلاق">×</button></header>
+<main>
+  <section id="settings" hidden>
+    <label>زاوية مطحس<select id="corner">
+      <option value="bottom-right">أسفل اليمين</option><option value="bottom-left">أسفل اليسار</option>
+      <option value="top-right">أعلى اليمين</option><option value="top-left">أعلى اليسار</option>
+    </select></label>
+    <label>حجم القطرة<output for="size"></output><input type="range" id="size" min=".5" max="1.2" step=".02"></label>
+    <label>سرعة الرسم<output for="pace"></output><input type="range" id="pace" min=".5" max="2" step=".05"></label>
+    <label>سرعة الصوت<output for="voice"></output><input type="range" id="voice" min=".5" max="2" step=".05"></label>
+    <label>طول الرد<select id="answers"><option value="short">مختصر</option><option value="full">كامل</option></select></label>
+    <p id="pending">تُحفظ تفضيلات الصوت والرد لحين دعمها في النواة.</p>
+  </section>
+  <section id="status" hidden>
+    <p id="demo" hidden>محاكاة للتجربة فقط، ما فحصنا جهازك.</p>
+    <div id="services"></div>
+  </section>
+  <section id="welcome" hidden>
+    <div id="count"></div><kbd>F9</kbd><h2></h2><p></p>
+    <button id="next">التالي</button>
+  </section>
+</main>
+<script type="module" src="quiet.mjs"></script>
+</body></html>

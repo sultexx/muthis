@@ -1,0 +1,80 @@
+const { app } = require('electron');
+const { Session, endpoint } = require('./session.cjs');
+const { localOnly, overlay, studio } = require('./window.cjs');
+const { quiet } = require('./quiet.cjs');
+const url = process.env.MUTHIS_STAGE_URL;
+delete process.env.MUTHIS_STAGE_URL;
+const feed = process.env.MUTHIS_STAGE_FEED;
+delete process.env.MUTHIS_STAGE_FEED;
+const demo = process.argv.includes('--demo');
+
+app.on('window-all-closed', () => {});
+async function run() {
+  await app.whenReady();
+  localOnly();
+  if (process.argv.includes('--studio')) {
+    const win = await studio();
+    win.once('closed', () => app.quit());
+    return;
+  }
+  if (!endpoint(url) && !endpoint(feed)) throw new Error();
+  let link, socket, retry, stopping=false;
+  const display = await overlay((turn, fields) => {
+    if (!link) return;
+    if (!fields) link.scene = null;
+    else if (turn === link.turn && !link.cancelled && !link.waiting) {
+      link.scene = fields;
+      link.send('scene.state', fields);
+    }
+  });
+  display.win.on('closed', () => app.quit());
+  const windows=quiet({draw:display.draw,send:(t,fields)=>link?.send(t,fields),demo});
+  function offline() {
+    link=null;
+    display.draw({t:'offline'});
+    windows.receive({t:'offline'});
+  }
+  // A server consumes its URL on admission. Retry startup races only. After an
+  // open, wait for a fresh URL on the launcher's private loopback connection.
+  function connect(address,delay=300) {
+    if (stopping || !endpoint(address)) return;
+    clearTimeout(retry);
+    const old=socket;
+    const ws=socket=new WebSocket(address);
+    if (old) { old.close(); offline(); }
+    let opened=false;
+    ws.onopen=()=>{
+      if (socket!==ws || stopping) return;
+      opened=true;
+      link=new Session(raw=>{if (ws.readyState===WebSocket.OPEN) ws.send(raw);},
+        m=>['health','setting'].includes(m.t)?windows.receive(m):display.draw(m));
+      link.start();
+      link.send('pace',{value:windows.values.pace});
+    };
+    ws.onmessage=e=>{if (socket===ws && !stopping) link?.read(e.data);};
+    ws.onerror=()=>{}; // close owns cleanup, no URL in diagnostics
+    ws.onclose=()=>{
+      if (socket!==ws || stopping) return;
+      socket=null;
+      offline();
+      if (!opened) retry=setTimeout(()=>connect(address,Math.min(15000,delay*2)),delay);
+    };
+  }
+  const input=endpoint(feed) ? new WebSocket(feed) : null;
+  if (input) {
+    input.onmessage=e=>{ if (typeof e.data==='string' && e.data.length<320) connect(e.data); };
+    input.onerror=()=>{};
+  }
+  app.once('before-quit',()=>{
+    stopping=true;
+    clearTimeout(retry);
+    input?.close();
+    socket?.close();
+  });
+  connect(url);
+  await windows.first();
+}
+run().catch(()=>{
+  console.error('Stage could not start. Check the local launcher.');
+  app.exit(1);
+});
