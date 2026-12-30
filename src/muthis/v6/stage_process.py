@@ -17,12 +17,15 @@ ENV_URL, ENV_DIR = "MUTHIS_STAGE_URL", "MUTHIS_STAGE_DIR"
 RESTARTS = 3
 CLOSED_BY_HIM_S = 2.0          # a stage that ends well this soon after its connection was closed from the tray
 ELECTRON = Path("node_modules/electron/dist/electron.exe")
+# The panel is hidden until its scene is ready, and Chromium starves a hidden page: the engine opened in 8 to 12 s, and in
+# 1.1 s with this switch (30 December 2026, laptop at 11 to 26% load).
+SWITCHES = ("--disable-renderer-backgrounding",)
 
 Spawn = Callable[[Path, dict], Awaitable[Any]]
 
 
 async def spawn(folder: Path, env: dict) -> Any:
-    process = await asyncio.create_subprocess_exec(str(folder / ELECTRON), str(folder), env=env, cwd=str(folder),
+    process = await asyncio.create_subprocess_exec(str(folder / ELECTRON), *SWITCHES, str(folder), env=env, cwd=str(folder),
                                                    stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
                                                    stderr=asyncio.subprocess.DEVNULL)
     tie_to_us(process.pid)
