@@ -50,7 +50,7 @@ class Frame:
     def elements_text(self) -> str:
         head = f"SCREEN ELEMENTS (picture {self.image.sent_width}x{self.image.sent_height}, front window \"{self.snapshot.window}\")"
         names = Counter(e.name for e in self.snapshot.elements)
-        lines = [f"{i} {e.kind} \"{e.name}\"" + (self._place(e.box) if names[e.name] > 1 else "")
+        lines = [f"e{i} {e.kind} \"{e.name}\"" + (self._place(e.box) if names[e.name] > 1 else "")
                  for i, e in enumerate(self.snapshot.elements, 1)]
         files = names_in_title(self.snapshot.window)[:1]
         note = [f"FRONT FILE \"{PureWindowsPath(files[0]).name}\": {PART_NOTE}"] if files else []
@@ -69,7 +69,7 @@ class Frame:
         label = None
         if element:
             number = next((i for i, e in enumerate(self.snapshot.elements, 1) if e == element), None)
-            label = f"{number} {element.kind}" if number else element.kind
+            label = f"e{number} {element.kind}" if number else element.kind
             label += f" \"{element.name}\""
         line = line_under(point, self.page.ready()) if self.page else None
         return pointer_line(self.to_sent(point), label, line.text if line else None)

@@ -24,7 +24,8 @@ def place(text, mouse=None, **kwargs):
 
 
 def test_an_element_number_is_its_box():
-    assert place("circle 2") == (300, 50, 420, 80) and place("circle 9") is None
+    assert place("circle e2") == (300, 50, 420, 80) and place('circle e2 "Save as copy"') == (300, 50, 420, 80)
+    assert place("circle e9") is None
 
 
 def test_quoted_text_is_found_inside_a_longer_token():
@@ -74,9 +75,9 @@ async def test_buttons_with_the_same_name_can_be_told_apart():
     from fakes import fake_eyes
     frame = await fake_eyes(elements=[Element("button", "Change", (1000, 200, 1100, 240), 1), Element("button", "Save", (100, 300, 200, 340), 1),
                                       Element("button", "Change", (1000, 400, 1100, 440), 1)]).look()
-    lines = [line for line in frame.elements_text().split("\n") if line[:1].isdigit()]
+    lines = [line for line in frame.elements_text().split("\n") if line[:1] == "e"]
     places = [frame.to_sent((1050, y)) for y in (220, 420)]
-    assert lines == [f'1 button "Change" {places[0][0]},{places[0][1]}', '2 button "Save"', f'3 button "Change" {places[1][0]},{places[1][1]}']
+    assert lines == [f'e1 button "Change" {places[0][0]},{places[0][1]}', 'e2 button "Save"', f'e3 button "Change" {places[1][0]},{places[1][1]}']
 
 
 async def test_without_elements_the_model_is_told_to_mark_by_text():
@@ -92,3 +93,23 @@ def test_the_prompt_teaches_a_place_beside_quoted_text():
     reader = MarkReader()
     marks = [m for m in reader.feed(SYSTEM) + reader.finish() if isinstance(m, Mark) and m.text]
     assert marks and all(m.xy for m in marks)
+
+
+# ── what the fifteen code screens of 30 December showed ──
+
+
+def test_a_word_that_was_not_read_never_moves_the_mark_to_the_same_word_on_another_line():
+    """`3000` stood on two lines and only one was read: the mark went to the wrong one."""
+    lines = [line((50, "app."), (100, "listen"), y=100), line((50, "log"), (90, "3000"), y=126)]
+    assert place('circle "3000" 80,73', lines=lines) == (50, 100, 160, 120), "the statement on the line it pointed at"
+    assert place('circle "3000" 40,91', lines=lines) == (90, 126, 130, 146)
+
+
+def test_a_sign_without_letters_gets_its_statement():
+    lines = [line((50, "if"), (80, "age"), (150, "18:"), y=100), line((50, "print"), y=126)]
+    assert place('circle "=>" 82,73', lines=lines) == (50, 100, 180, 120)
+    assert place('circle "=>" 900,73', lines=lines) == (1328, 88, 1372, 132), "nothing written there: his point stands"
+
+
+def test_without_a_point_a_word_is_looked_for_everywhere():
+    assert place('circle "total"', mouse=(40, 190))[1] == 180

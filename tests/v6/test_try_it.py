@@ -352,7 +352,7 @@ async def test_only_the_voice_setting_changes_the_voice_and_the_pen_does_not():
 # ── he hears nothing of ElevenLabs, and still gets a whole turn ──
 
 async def test_a_whole_turn_without_elevenlabs(monkeypatch):
-    rig = Rig(["[[circle 1]] زر الحفظ فوق يسار."])
+    rig = Rig(["[[circle e1]] زر الحفظ فوق يسار."])
     reserve = []
 
     def make_voice(**callbacks):

@@ -214,6 +214,7 @@ async def turn(brain, item: Item, screens: Screens, *, late: bool = False, paddi
                 if isinstance(event, (TextDelta, ToolCall)) and row["first_token"] is None:
                     row["first_token"] = time.perf_counter() - started
                 if isinstance(event, TextDelta):
+                    row["wrote"] = row.get("wrote", "") + event.text
                     take(reader.feed(event.text))
                 elif isinstance(event, ToolCall):
                     row["tools"].append(event.name)
@@ -238,7 +239,8 @@ async def turn(brain, item: Item, screens: Screens, *, late: bool = False, paddi
     row["text"] = re.sub(r"\s+", " ", row["text"]).strip()
     for mark in marks[:3]:
         box = await frame.find(mark)
-        row["marks"].append({"mark": f"{mark.kind} {mark.element or mark.text or mark.xy}", "box": box})
+        row["marks"].append({"mark": f"{mark.kind} {mark.element and f'e{mark.element}' or mark.text or mark.xy}", "box": box,
+                             "xy": mark.xy and [round(v * s) for v, s in zip(mark.xy, (frame.image.scale_x, frame.image.scale_y) * 2)]})
     row["ok"] = not row["error"] and judge(item, row, screens)
     return row
 

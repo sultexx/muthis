@@ -34,22 +34,22 @@ async def heard(*messages):
 
 
 @pytest.mark.parametrize("second", [
-    ["[[circle 17]] هذي أحدث فاتورة حسب التاريخ ", "الظاهر: INV-2045.pdf."], [""], [],
-    ["[[circle 17]] آخر فاتورة حسب التاريخ هي INV-2045.pdf، بتاريخ 12/23/2026."]])
+    ["[[circle e17]] هذي أحدث فاتورة حسب التاريخ ", "الظاهر: INV-2045.pdf."], [""], [],
+    ["[[circle e17]] آخر فاتورة حسب التاريخ هي INV-2045.pdf، بتاريخ 12/23/2026."]])
 async def test_an_answer_that_comes_twice_is_spoken_once(second):
-    first = "[[circle 17]] آخر فاتورة حسب التاريخ هي INV-2045.pdf، بتاريخ 12/23/2026."
+    first = "[[circle e17]] آخر فاتورة حسب التاريخ هي INV-2045.pdf، بتاريخ 12/23/2026."
     assert await heard(message("commentary", first), message("final_answer", *second)) == first
 
 
 async def test_a_second_message_that_says_something_new_is_kept_and_starts_a_new_sentence():
-    text = await heard(message("commentary", "الملف مفتوح قدامك"), message("final_answer", "[[circle 3]] الخطأ ", "بالسطر السابع."))
-    assert text == "الملف مفتوح قدامك\n[[circle 3]] الخطأ بالسطر السابع."
+    text = await heard(message("commentary", "الملف مفتوح قدامك"), message("final_answer", "[[circle e3]] الخطأ ", "بالسطر السابع."))
+    assert text == "الملف مفتوح قدامك\n[[circle e3]] الخطأ بالسطر السابع."
 
 
 async def test_a_mark_that_only_the_second_message_has_is_kept_without_its_words():
-    for second in ("[[circle 3]]", "[[circle 3]] الخطأ بالسطر السابع."):
+    for second in ("[[circle e3]]", "[[circle e3]] الخطأ بالسطر السابع."):
         both = message("commentary", "الخطأ بالسطر السابع."), message("final_answer", second)
-        assert await heard(*both) == "الخطأ بالسطر السابع.\n[[circle 3]]"
+        assert await heard(*both) == "الخطأ بالسطر السابع.\n[[circle e3]]"
 
 
 def test_the_model_knows_what_day_it_is():

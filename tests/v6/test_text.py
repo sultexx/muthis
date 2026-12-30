@@ -20,7 +20,7 @@ def read(text, sizes=None):
     return pieces, "".join(p.text for p in pieces if isinstance(p, Say))
 
 
-ANSWER = 'شوف [[circle 12]] الزر، [[underline "pritn"]] وهنا [[arrow 12|اضغط هنا]] و [[point 640,360]] تمام.'
+ANSWER = 'شوف [[circle e12]] الزر، [[underline "pritn"]] وهنا [[arrow e12|اضغط هنا]] و [[point 640,360]] تمام.'
 
 
 def test_the_four_forms_of_a_mark():
@@ -40,7 +40,7 @@ def test_any_cutting_of_the_stream_reads_the_same():
         assert again == spoken and [p for p in pieces if not isinstance(p, Say)] == [p for p in whole if not isinstance(p, Say)]
 
 
-@pytest.mark.parametrize("broken", ["[[circle]]", "[[dance 4]]", '[[circle "]]', "[[]]", "[[circle 1,2,3,4,5]]", "[[set {bad]]"])
+@pytest.mark.parametrize("broken", ["[[circle]]", "[[dance 4]]", '[[circle "]]', "[[]]", "[[circle 1,2,3,4,5]]", "[[circle 14]]", "[[circle #3000]]", "[[set {bad]]"])
 def test_a_broken_mark_is_ignored_and_the_words_around_it_stay(broken):
     pieces, spoken = read(f"قبل {broken} بعد")
     assert all(isinstance(p, Say) for p in pieces) and spoken.split() == ["قبل", "بعد"]

@@ -95,10 +95,10 @@ def settings(id, heading, nav, on, rows, ask, target, question, accept, reject=(
                 question, accept, reject)
 
 
-def editor(id, file, files, code, term, ask, target, question, accept, reject=(), ids=None, status="Ln 7, Col 12"):
-    """`target` words inside the code are wrapped by `<<id|text>>`."""
+def editor(id, file, files, code, term, ask, target, question, accept, reject=(), ids=None, status="Ln 7, Col 12", start=1):
+    """`target` words inside the code are wrapped by `<<id|text>>`. `start` is the number of the first line."""
     lines = []
-    for n, line in enumerate(code.strip("\n").split("\n"), 1):
+    for n, line in enumerate(code.strip("\n").split("\n"), start):
         body, rest, first = "", line, ""
         while "<<" in rest:
             before, _, rest = rest.partition("<<")

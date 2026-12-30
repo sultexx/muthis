@@ -12,7 +12,6 @@ import pytest
 
 from muthis.broker.search.protocol import SearchResponse, SearchResult
 from muthis.v6 import front_file
-from muthis.v6.prompt import AFTER_SEARCH
 from muthis.v6.tools import Toolbox, TurnView
 from muthis.v6.vendors.base import ToolCall, ToolResult
 
@@ -55,7 +54,6 @@ async def test_a_page_opens_only_from_the_results_or_when_he_said_it():
     spent = []
     found = await box.run(call("search", query="python"), view(spent=spent))
     assert found.status == "ok" and "3.14.4" in found.data and sum(spent) == 0.008
-    assert found.data.endswith(AFTER_SEARCH), "the last thing the model reads before it answers"
     page = await box.run(call("open_page", url="https://www.python.org/downloads"), view())
     assert page.status == "ok" and len(page.data) < 9100
     assert (await box.run(call("open_page", url="https://python.org/other"), view())).status == "refused"

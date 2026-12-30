@@ -11,6 +11,10 @@ from .marks import Mark
 from .ocr import Line
 
 RAW_HALF = 22          # half the side of the box drawn around a raw coordinate
+# On code the model's point is on the right line (5 pixels off at P95) and loose along it (242), 30 Dec 2026. So its line
+# decides, and a match on another line is another word: often the recogniser did not read the right one.
+SAME_LINE = 4          # in the sent picture
+ALONG_LINE = 60
 
 _ARABIC = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي", "ـ": None})
 _EASTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
@@ -144,6 +148,13 @@ def centre(box: Box) -> tuple[float, float]:
     return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
 
 
+def _line_at(point: tuple[float, float], lines: Sequence[Line], scale: tuple[float, float]) -> Optional[Box]:
+    """The most complete reading of the line at a point: the whole statement, when its word was not read."""
+    boxes = [b for b in (line.box for line in lines) if b[1] <= point[1] <= b[3]
+             and b[0] - ALONG_LINE * scale[0] <= point[0] <= b[2] + ALONG_LINE * scale[0]]
+    return max(boxes, key=lambda b: b[2] - b[0], default=None)
+
+
 def _nearest(boxes: Sequence[Box], point: Optional[tuple[float, float]]) -> Box:
     if point is None or len(boxes) == 1:
         return boxes[0]
@@ -169,8 +180,13 @@ def locate(mark: Mark, *, elements: Sequence[Element], lines: Sequence[Line], sc
             wanted = plain(mark.text)
             boxes = [e.box for e in elements if wanted and plain(e.name) == wanted] or \
                     [e.box for e in elements if len(wanted) > 2 and wanted in plain(e.name)]
+        if boxes and raw:
+            reach = SAME_LINE * scale[1]
+            boxes = [b for b in boxes if b[1] - reach <= near[1] <= b[3] + reach]
         if boxes:
             return _nearest(boxes, near)
+        if raw:
+            return _line_at(near, lines, scale) or raw
     return raw
 
 

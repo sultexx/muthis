@@ -1,6 +1,7 @@
 """Reads the model's text as it arrives: what is spoken, what is drawn, what changes a scene.
 
-A mark is `[[circle 12]]`, `[[underline "text"]]`, `[[arrow 12|note]]` or `[[point 640,360]]`.
+A mark is `[[circle e12]]`, `[[underline "text"]]`, `[[arrow e12|note]]` or `[[point 640,360]]`. A number alone is no target:
+beside code it was a line, a port or a guess more often than an element.
 A new look of the open scene is `[[set {...}]]`; the other changes of a scene go through the tool `scene`.
 A mark is never spoken. A broken one is ignored.
 """
@@ -45,8 +46,9 @@ Piece = Union[Say, Mark, Look]
 
 def _target(text: str) -> Optional[dict]:
     text = text.strip()
-    if re.fullmatch(r"#?\d+", text):
-        return {"element": int(text.lstrip("#"))}
+    element = re.match(r"[eE](\d+)\s*(?:$|[\"“«])", text)
+    if element:
+        return {"element": int(element[1])}
     box = _XY.match(text)
     if box:
         return {"xy": tuple(float(v) for v in box.groups() if v is not None)}
@@ -163,7 +165,7 @@ class MarkReader:
     @staticmethod
     def _broken_end(text: str) -> int:
         """How much of an unclosed mark to drop, so the words after it are still spoken."""
-        found = re.match(r"\[\[\s*[A-Za-z]*\s*(?:\d+(?:,\d+)*|\"[^\"\n]*\")?(?:\|[^\s\]]*)?\]?", text)
+        found = re.match(r"\[\[\s*[A-Za-z]*\s*(?:[eE]?\d+(?:,\d+)*|\"[^\"\n]*\")?(?:\|[^\s\]]*)?\]?", text)
         return max(2, found.end() if found else 2)
 
 

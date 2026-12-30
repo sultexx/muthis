@@ -11,7 +11,7 @@ from muthis.v6.vendors.base import ModelFailed
 
 
 async def test_a_pointing_answer_is_one_request_and_the_mark_is_not_spoken():
-    rig = Rig(["[[circle 1]] زر الحفظ", " فوق يسار، اضغطه."])
+    rig = Rig(["[[circle e1]] زر الحفظ", " فوق يسار، اضغطه."])
     await rig.turn()
     assert len(rig.brain.turns) == 1 and rig.brain.turns[0].results == []
     assert rig.stage.of("mark") == [{"id": 1, "kind": "circle", "box": [100, 50, 180, 80], "note": "", "say": 1}]
@@ -34,7 +34,7 @@ async def test_the_picture_reaches_the_model_while_the_key_is_still_down():
     rig = Rig(["تمام."])
     await rig.press()
     context = rig.brain.turns[0].contexts[0]
-    assert context.image and '1 button "Save"' in context.text and 'POINTER 140,65 on 1 button "Save"' in context.text
+    assert context.image and 'e1 button "Save"' in context.text and 'POINTER 140,65 on e1 button "Save"' in context.text
     assert rig.brain.turns[0].asked is None
     rig.core.release()
     await rig.core.settle()
@@ -49,7 +49,7 @@ async def test_audio_is_streamed_to_the_transcriber_of_its_own_hold():
 
 
 async def test_a_mark_after_the_voice_started_waits_for_its_sentence():
-    rig = Rig(["هذي أول جملة طويلة شوي.", 0.1, " [[circle 2]] وهذي الثانية."], session={"speed": 4.0})
+    rig = Rig(["هذي أول جملة طويلة شوي.", 0.1, " [[circle e2]] وهذي الثانية."], session={"speed": 4.0})
     await rig.turn()
     mark_at = next(at for _, t, _, at in rig.stage.got if t == "mark")
     speaking_at = next(at for _, t, f, at in rig.stage.got if t == "state" and f["value"] == "speaking")
@@ -60,7 +60,7 @@ async def test_a_mark_after_the_voice_started_waits_for_its_sentence():
 
 
 async def test_a_mark_with_no_words_after_it_is_still_drawn():
-    rig = Rig(["افتح هذا الزر من فوق.", 0.1, "[[circle 2]]"])
+    rig = Rig(["افتح هذا الزر من فوق.", 0.1, "[[circle e2]]"])
     await rig.turn()
     assert [m["say"] for m in rig.stage.of("mark")] == [2] and rig.done[0].live is False
 
@@ -75,7 +75,7 @@ async def test_a_second_request_only_follows_a_tool_and_the_result_is_data():
 
 
 async def test_at_most_three_marks():
-    rig = Rig(["[[circle 1]] [[circle 2]] [[circle 3]] [[arrow 1]] تمام كذا."])
+    rig = Rig(["[[circle e1]] [[circle e2]] [[circle e3]] [[arrow e1]] تمام كذا."])
     await rig.turn()
     assert len(rig.stage.of("mark")) == 3
 
@@ -84,8 +84,8 @@ async def test_at_most_three_marks():
 async def test_what_arrives_after_a_cancel_changes_nothing(slow):
     """A slow tool, model, voice or transcriber answers after F9 was pressed again."""
     script = {"tool": [["لحظة خلني أشوف.", ToolCall("c", "search", {"query": "x"})], ["جواب قديم."]],
-              "model": [["أول كلمة هنا،", 0.5, " [[circle 1]] جواب قديم."]],
-              "voice": [["[[circle 1]] جواب قديم."]], "transcriber": [["[[circle 1]] جواب قديم."]]}[slow]
+              "model": [["أول كلمة هنا،", 0.5, " [[circle e1]] جواب قديم."]],
+              "voice": [["[[circle e1]] جواب قديم."]], "transcriber": [["[[circle e1]] جواب قديم."]]}[slow]
     rig = Rig(*script, ["جديد."], toolbox=SlowToolbox(delay=0.5 if slow == "tool" else 0),
               session={"open_delay": 0.9} if slow == "voice" else {},
               transcriber={"delay": 0.5} if slow == "transcriber" else {})
@@ -197,7 +197,7 @@ async def test_the_cost_of_every_turn_is_recorded():
 
 
 async def test_the_timing_line_has_every_stage():
-    rig = Rig(["[[circle 1]] أبشر، الزر فوق."])
+    rig = Rig(["[[circle e1]] أبشر، الزر فوق."])
     await rig.turn()
     line = rig.done[0].time.line()
     for name in ("transcript", "first_token", "first_word", "useful_word", "first_mark", "end", "USD"):

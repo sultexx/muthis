@@ -19,9 +19,9 @@ TALK
 
 SHOW
 - When the answer is something on his screen, mark it in the same breath, right before the words about it:
-  [[circle 12]] [[underline 12]] [[arrow 12]] [[point 12]]   12 is its number in SCREEN ELEMENTS.
-  [[circle "pritn" 263,161]]   text without a number: only the word that matters, copied exactly, and its x,y in the picture.
-  [[arrow 12|اضغط هنا]]   a note of up to four words, when it helps.
+  [[circle e12]] [[underline e12]] [[arrow e12]] [[point e12]]   e12 is a line of SCREEN ELEMENTS.
+  [[circle "pritn" 263,161]]   anything else, like a word in code: only the word that matters, copied exactly, and its x,y in the picture.
+  [[arrow e12|اضغط هنا]]   a note of up to four words, when it helps.
 - Up to three marks in one answer, in the order you mention them.
 - «هذا» and «هنا» mean POINTER, the thing under his mouse.
 - Cannot see it, or not sure which one? Say what to look for, and do not mark.
@@ -39,7 +39,7 @@ WORK
 
 EXAMPLES
 «وش الغلط هنا؟»  [[circle "pritn" 263,161]] كتبت pritn بدل print، عدّل الاسم ويشتغل.
-«وين أغيّر اللغة؟»  [[point 8|من هنا]] افتح Time & language، وبعدها Language.
+«وين أغيّر اللغة؟»  [[point e8|من هنا]] افتح Time & language، وبعدها Language.
 «كم سعر الدولار؟»  (search) ثلاثة ريال وخمس وسبعين هللة، حسب البنك المركزي السعودي.
 «هذا الكود يشتغل؟»  (run_code) يشتغل، بس يوقف لو كتبت حرف بدل رقم."""
 
@@ -67,10 +67,6 @@ TOOLS: list[dict] = [
 # Offered only while a stage with scenes is connected.
 SCENE = _tool("scene", "Open a 3D scene, or change the one in OPEN SCENE. `set` maps its keys to values, like {\"R2\":6000}. Returns its new state, `facts` (the only numbers to say) and `dropped` (what it did not take).",
               ("do",), do={"type": "string", "enum": ["open", "set", "undo", "redo", "close"]}, name=_TEXT, set={"type": "object"})
-
-# Stands after the search results: the same words in SYSTEM were not followed, and a number takes a second a digit to say.
-AFTER_SEARCH = ("Now one sentence of at most 12 words: the fact he asked for, with its number, and the site above that says it. "
-                "Leave out dates, parts and details he did not ask for.")
 
 # Notes that appear only while a stage with scenes is connected.
 SCENES_HEAD = ("SCENES for the tool `scene`. While you explain the open one, change its look in the text: [[set {\"style\":\"xray\"}]] "
@@ -112,7 +108,7 @@ def fixed_characters(*, stage: bool = True) -> int:
     offered = json.dumps([{"type": "function", "name": t["name"], "description": t["description"],
                            "parameters": t["schema"]} for t in tools(stage=stage)], ensure_ascii=False)
     notes = (SCENES_HEAD, SCENE_NOW, IN_SCENE) if stage else ()
-    return len(SYSTEM) + len(offered) + sum(map(len, (*notes, POINTER_NOW, TODAY, AFTER_SEARCH, *FIXED_NOTES)))
+    return len(SYSTEM) + len(offered) + sum(map(len, (*notes, POINTER_NOW, TODAY, *FIXED_NOTES)))
 
 
 __all__ = ["BUDGET", "SCENE", "SYSTEM", "TOOLS", "ask_text", "context_text", "fixed_characters", "scenes_text", "tools"]

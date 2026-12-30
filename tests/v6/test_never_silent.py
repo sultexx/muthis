@@ -103,7 +103,7 @@ async def test_an_opening_before_a_tool_is_not_an_answer():
 
 
 async def test_a_mark_without_words_is_an_answer_and_one_that_is_not_found_is_not():
-    rig = Rig(["[[circle 1]]"], ["[[circle 70]]"])
+    rig = Rig(["[[circle e1]]"], ["[[circle e70]]"])
     await rig.turn()
     assert len(rig.stage.of("mark", 1)) == 1 and spoken(rig) == []
     await rig.turn()
