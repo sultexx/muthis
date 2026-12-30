@@ -20,6 +20,15 @@ h2 { margin:6px 12px 14px; font-size:14px; font-weight:500; color:var(--muted) }
 #items button { justify-content:flex-start; gap:13px; padding:0 11px; min-height:47px }
 #items button[aria-pressed=true] { color:white; background:#20434a; box-shadow:inset -3px 0 #5fd0c4 }
 #items svg { width:31px; height:36px; stroke:none }
+#libraryBar { display:grid; gap:8px; margin:0 2px 13px; grid-template-columns:minmax(0,1fr) }
+#versus,#filter { min-height:36px; border-radius:10px; border:1px solid #456268; font-size:13px }
+#filter { width:100%; font:inherit; font-size:14px; color:inherit; background:#163238; padding:0 12px; user-select:text }
+#filter::placeholder,#empty { color:var(--muted) }
+#filter:focus-visible { outline:2px solid #5fd0c4 }
+#items.library { max-height:max(130px,calc(100vh - 400px)); overflow:auto; scrollbar-width:thin; scrollbar-color:var(--border) transparent }
+#items.library button { gap:4px; white-space:normal; text-align:start; padding-inline:7px }
+#items.library b { flex-shrink:0 }
+@media(max-width:1050px){nav button { padding-inline:6px; font-size:12px } #theme span { display:none }}
 #items b { color:#7dded2; font-weight:500; font-size:13px; width:27px; font-variant-numeric:tabular-nums }
 #styles { display:grid; grid-template-columns:1fr 1fr; margin-top:20px; border-top:1px solid var(--border); padding-top:16px; gap:6px }
 #styles button:not([aria-pressed=true]) { background:#163238 }

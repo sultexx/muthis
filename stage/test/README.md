@@ -17,6 +17,49 @@ example only. Click the title bar and drag the scene, resize with the lower righ
 drag the model to orbit in 3D, use the wheel to zoom and click a part to see its name.
 F9 cuts a preview. The studio uses no microphone, live provider or desktop capture.
 
+### Local GLB library
+
+`npm run library` opens the studio on the quadcopter. Search by Arabic or English name,
+part number or alias (try `SG90`, `608` or `ESP32-S3`). The comparison button keeps
+the current assembly and opens the original engine beside it. Choose a style to change
+both. A cut removes real groups listed in `section`. Picking a group shows its function.
+Use the lower controls to isolate it, make it transparent, disassemble, reassemble,
+change the view, play the demonstration, slow down or undo.
+
+The disk library is `stage/parts/<id>/`. Each assembly has an offline construction
+source, its named `<id>.glb` mesh in metres and a `part.json` manifest in millimetres.
+Only names and aliases enter the studio menu. The scene reads one model on request
+and keeps up to three recently loaded files in process. It can resolve a newly saved
+id on the next request. Reopen the studio to refresh its menu. The core can use the
+same aliases to select an id. No model code arrives over the socket.
+
+```jsonl
+{"v":1,"t":"scene.open","turn":1,"seq":2,"scene":"part","set":{"id":"gear_pair","style":"real","speed":1}}
+{"v":1,"t":"scene.set","turn":1,"seq":3,"scene":"part","set":{"sel":"pinion","iso":["pinion"],"speed":0.25}}
+{"v":1,"t":"scene.set","turn":1,"seq":4,"scene":"part","set":{"iso":[],"sel":null,"speed":0,"explode":1}}
+{"v":1,"t":"undo","turn":1,"seq":5}
+```
+
+To author another assembly, start with [the gears](../parts/gear_pair/make.mjs) or
+[the sensor](../parts/ultrasonic/make.mjs). Give its folder a lowercase id. Use
+[`Assembly`](../parts/make.mjs) for millimetre geometry, materials, bevels, screws,
+winding paths, teeth and export. [Electronics](../parts/electronics.mjs) shares the
+board and component geometry. Each `part()` defines a separately selectable body,
+its function, pivot and extraction vector. Optional intervals sequence the motion.
+Use signed speed ratios, an orbit, linkage, cam lift or indicator pulse as needed.
+The scene returns moving assemblies to their measured rest pose before separation.
+Keep cited product dimensions distinct from the illustrative internal geometry,
+gear trains, signal patterns and clearances. These are teaching models.
+
+From `stage/`, rebuild a local source with e.g. `node parts/gear_pair/make.mjs`.
+Run `node test/geometry.mjs gear_pair` for its independent mesh check. Run
+`npm run parts` for the whole library including size, triangle and time limits.
+It saves `test/out/library.png` with one row per model in folder order. Each pair
+shows assembled and separated views, in real, ink, blueprint and X-ray order.
+See also `<id>-cut.png`, `<id>-sheet.png` and `<id>-pair-<style>.png` in that folder.
+The folder is ignored by Git. The original engine remains available as `scene: "engine"`.
+Its portable counterpart is `scene: "part"` with `id: "engine"`.
+
 ### Motor and engine
 
 `npm run motor` opens the studio directly on the working cutaway beside the four-stroke

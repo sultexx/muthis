@@ -21,6 +21,8 @@ const icons = {cut:'listening',search:'search',open_page:'open',run_code:'run',r
   look:'look',build:'build',failed:'trouble',pair:'search',unknown:'idle'};
 let group='states', pick='pointing', style='ink', recordings, scene, queue, last;
 let reference, preferences, checks, sceneTime=0, frameId;
+let libraryIndex=[], alongside=false;
+const searchable=text=>text.normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\s_-]/g,'');
 const surface = $('surface'), desk = $('desk');
 function icon(node, name) {
   const svg = node.id==='logo' ? node : el('svg',{viewBox:'-62 -62 124 124'},node);
@@ -54,13 +56,19 @@ function menu() {
     group=key; pick=Object.keys(catalog[group][2])[0]; menu(); start();
   });
   $('section').textContent=catalog[group][1];
+  $('libraryBar').hidden=group!=='library';
+  $('filter').value='';
+  $('empty').hidden=true;
+  $('items').scrollTop=0;
   buttons('items',catalog[group][2],pick,key=>{pick=key; select(); start();});
-  $('styles').hidden=group!=='scenes';
+  $('styles').hidden=!['scenes','library'].includes(group);
+  $('items').classList.toggle('library',group==='library');
+  $('items').parentElement.scrollTop=0;
   buttons('styles',styles,style,key=>{
     style=key; select();
     if (scene) {
       player.playing=true;
-      send({t:'scene.set',scene:pick==='compare'?'part':pick,set:{style}});
+      send({t:'scene.set',scene:group==='library'||pick==='compare'?'part':pick,set:{style}});
       reference?.contentWindow.previewMessage?.({t:'scene.set',scene:'engine',set:{style}});
       status();
     } else start();
@@ -70,7 +78,37 @@ function select() {
   for (const id of ['items','styles']) for (const b of $(id).children)
     b.setAttribute('aria-pressed',b.dataset.key===(id==='items'?pick:style));
 }
-function close() { reference?.remove(); reference=null; desk.classList.remove('compare'); scene?.remove(); scene=null; queue=[]; sceneTime=0; }
+function closeReference() {
+  reference?.remove(); reference=null; desk.classList.remove('compare');
+}
+function close() { closeReference(); scene?.remove(); scene=null; queue=[]; sceneTime=0; }
+function compare() {
+  if (!scene || reference) return;
+  desk.classList.add('compare');
+  const engine=reference=document.createElement('iframe');
+  engine.id='reference';
+  engine.title=catalog.scenes[2].engine;
+  engine.onload=()=>{
+    if(reference!==engine) return;
+    engine.contentWindow.previewMessage({t:'scene.open',scene:'engine',set:{style,speed:.48}});
+    renderScene();
+  };
+  engine.src='scene.html';
+  desk.insertBefore(engine,surface);
+}
+$('filter').oninput=()=>{
+  const query=searchable($('filter').value);
+  const matches=new Set(libraryIndex.filter(r=>[r.id,r.name,...r.aliases].some(s=>searchable(s).includes(query))).map(r=>r.id));
+  for(const button of $('items').children) button.hidden=!matches.has(button.dataset.key);
+  $('empty').hidden=matches.size!==0;
+};
+$('versus').onclick=()=>{
+  alongside=!alongside;
+  $('versus').setAttribute('aria-pressed',alongside);
+  if(!alongside) closeReference();
+  else if (scene) compare();
+  else start();
+};
 const ink = m => surface.contentWindow.previewMessage(m);
 function reserveEditor() {
   // The preview knows its own sample text. Never inspect another application's contents.
@@ -85,11 +123,18 @@ window.previewReport = (_turn, fields, frame) => {
   if (!frame) return;
   frame.dataset.name=fields.scene;
   frame.dataset.style=fields.state.style;
+  frame.dataset.id=fields.state.id||'';
+  if (group==='library' && frame===scene && fields.state.style!==style) {
+    style=fields.state.style; select();
+    reference?.contentWindow.previewMessage?.({t:'scene.set',scene:'engine',set:{style}});
+  }
 };
 window.previewAction = (type,b,frame) => {
   if (reference && frame===reference) {
     if (type==='close'||type==='broken') {
-      reference.remove();reference=null;desk.classList.remove('compare');
+      closeReference();
+      alongside=false;
+      $('versus').setAttribute('aria-pressed','false');
     }
     return;
   }
@@ -124,7 +169,7 @@ function send(m) {
     close();
     const frame = scene = document.createElement('iframe');
     frame.id='model';
-    frame.title=catalog.scenes[2][m.scene];
+    frame.title=group==='library'?catalog.library[2][pick]:catalog.scenes[2][m.scene];
     frame.onload=()=>{
       if (scene!==frame) return;
       for (const op of queue.splice(0)) frame.contentWindow.previewMessage(op);
@@ -133,19 +178,7 @@ function send(m) {
     };
     frame.src='scene.html';
     desk.insertBefore(frame,surface);
-    if (pick==='compare') {
-      desk.classList.add('compare');
-      const engine=reference=document.createElement('iframe');
-      engine.id='reference';
-      engine.title=catalog.scenes[2].engine;
-      engine.onload=()=>{
-        if(reference!==engine) return;
-        engine.contentWindow.previewMessage({t:'scene.open',scene:'engine',set:{style,speed:.48}});
-        renderScene();
-      };
-      engine.src='scene.html';
-      desk.insertBefore(engine,surface);
-    }
+    if (pick==='compare' || (group==='library' && alongside)) compare();
   }
   if (/^scene\.|^undo$|^redo$/.test(m.t)) {
     if (scene?.contentWindow?.previewMessage) scene.contentWindow.previewMessage(m);
@@ -191,7 +224,7 @@ function start() {
   close();
   $('quiet')?.remove();
   const turn=group==='turns';
-  $('editor').hidden=turn || group==='scenes' || group==='windows' || (group==='tools' && pick==='pair');
+  $('editor').hidden=turn || group==='scenes' || group==='library' || group==='windows' || (group==='tools' && pick==='pair');
   $('sample').hidden=!turn || pick==='engine';
   ink({t:'turn.start'});
   reserveEditor();
@@ -210,6 +243,7 @@ function start() {
       desk.append(frame);
     }
     const mark=(kind,at=0)=>add(at,'mark',{id:1,kind,box:box('typo')});
+    if (group==='library') add(0,'scene.open',{scene:'part',set:{id:pick,style}});
     if (group==='scenes') {
       const set={style};
       if (pick==='engine' || pick==='gears') set.speed=.55;
@@ -305,6 +339,10 @@ addEventListener('keydown',e=>{
 window.stage.receive(async m=>{
   if (m.t!=='recordings') return;
   recordings=m.turns;
+  libraryIndex=m.catalog;
+  const items=Object.fromEntries(m.catalog.map(p=>[p.id,p.name]));
+  catalog.library=['المكتبة','المجسّمات · '+m.catalog.length,items];
+  if(m.library) {group='library';pick=items.drone?'drone':Object.keys(items)[0];style='real';}
   if (m.compare) {group='scenes';pick='compare';style='real';}
   preferences=m.values;
   checks=Object.fromEntries(m.checks.map(item=>[item.service,item]));
@@ -313,7 +351,7 @@ window.stage.receive(async m=>{
   // Hold the first completed example for inspection until the next interaction.
   surface.onload=()=>{
     start();
-    if (!m.compare) player.end=1600;
+    if (!m.compare && !m.library) player.end=1600;
     new ResizeObserver(reserveEditor).observe(desk);
   };
   surface.src='ink.html';

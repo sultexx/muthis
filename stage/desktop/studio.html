@@ -10,7 +10,16 @@
   <button id="theme" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/></svg><span>شاشة غامقة</span></button>
 </header>
 <main>
-  <aside><h2 id="section"></h2><div id="items"></div><div id="styles" hidden></div></aside>
+  <aside>
+    <h2 id="section"></h2>
+    <div id="libraryBar" hidden>
+      <input type="search" id="filter" autocomplete="off" placeholder="ابحث بالاسم أو الرقم" aria-label="بحث في المكتبة">
+      <button id="versus" aria-pressed="false">قارن بالمحرّك الرباعي</button>
+    </div>
+    <div id="items"></div>
+    <p id="empty" role="status" hidden>ما لقينا مجسّم بهذا الاسم</p>
+    <div id="styles" hidden></div>
+  </aside>
   <section>
     <div id="desk" dir="ltr">
       <div id="editor">

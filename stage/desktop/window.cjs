@@ -206,11 +206,11 @@ async function overlay(report) {
     for(const item of standby.splice(0))item.win.destroy();
     pen.wc.close();
   });
-  // Ready an empty drawing surface concurrently with the pen. No library
-  // geometry is requested before scene.open. A GPU failure leaves the pen up.
-  const empty=makePanel();
-  standby.push(empty);
-  await Promise.all([pen.ready,empty.ready.catch(()=>{})]);
+  // Prepare the first view and one replacement alongside the pen. Creating
+  // a WebGL context during the first explanation competes with ink readback.
+  // No mesh is requested here. A GPU failure still leaves the pen up.
+  standby.push(makePanel(),makePanel());
+  await Promise.all([pen.ready,...standby.map(item=>item.ready.catch(()=>{}))]);
   // The surface is click-through. Read the cursor in monitor-local DIPs without hooking input.
   let previous;
   const cursor = setInterval(() => {

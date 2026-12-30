@@ -4,16 +4,16 @@ Last change: 30 December 2026. `v6-m1` and `stage-2` are joined in this commit. 
 
 ## Stage lane, branch `stage`
 
-- **Implemented** `stage-3a` session panels, pointing, close and correction reports, idle sleep, marks, failure proof,
-  voice control and shutdown. `stage-3` adds `npm run motor` and scene `part`, set `{"id":"dc_motor","cut":true,"speed":1}`.
-- **Tested** 20 Node cases incl. 62 recorded rows, 4 Python cases. Real panel, simulated core/voice/pointer. Four turns,
-  one cut, R2=6 Ω, marks at 5 s, WS_EX_NOACTIVATE and GDI exclusion, 706 outside probes. Reconnected with feed, quit after 5.55 s without.
-  Web and studio passed. 4 styles, 105 swept pairs, 72,968 triangles, 2.70 MB. Open 622 ms, 624 ms after circuit.
-- **Measured** Windows 125%, RTX 4060 Laptop, 1920×1080 at 144 Hz. Panel open. First ink 72.5 ms, cancel 25.4, mid-transition 16.3.
-  681/682 within 20 ms, p95 11.0 ms. Still 0 GL calls/frames, app 0.212% CPU. System busy at 21.1% idle, 33.2% moving.
-  Renderer 100/125/150% errors 1.05/1.06/1.61 px (100/150 simulated). Earlier at 39% system CPU one scale test took 121.3 ms.
-- **Next** Sultan judges the two models. Unsourced internal dimensions are illustrative. No new dependencies or stage blockers.
-- **Needed from the other lane** Resolve aliases in `stage/parts/*/part.json` to `{"t":"scene.open","scene":"part","set":{"id":"dc_motor"}}`.
+- **Implemented** `stage-5a` after `stage-3`. `npm run library` opens 12 local GLBs including the DC motor and portable engine.
+  One part scene, 132 groups, Arabic and English aliases, cutaways, undo and common offline authoring tools. No new dependency.
+- **Tested** 26 Node cases incl. 62 core rows, 4 Python replay cases, Windows sessions, studio and web. Simulated voice, core and pointer. 706 outside probes.
+  725 swept pairs. Four styles, together, apart and beside the engine. See `stage/test/out/library.png` locally.
+  Up to 2,702,676 bytes and 72,968 triangles. First request 318-836 ms and after circuit 353-840 ms. CPU 10% at start. Before fixing rapid reopen, up to 5,129 ms under load.
+- **Measured** Windows 125%, RTX 4060 Laptop, 1920×1080 at 144 Hz with panel open. Ink 98.4 ms, cancel 58.6, mid-change 22.7.
+  706/706 within 20 ms, p95 10.4 ms. Still 0 GL calls/frames, app 0.328% CPU. System 11.3/23.6% still/moving.
+  Position errors 0.98/1.35/1.67 px at renderer 100/125/150% (100/150 simulated). Earlier ink incl. readback 117.5 ms before preparing the spare at startup.
+- **Next** Sultan reviews 5a before the 5b bench. Internal clearances and demos are illustrative. No stage blocker.
+- **Needed from the other lane** Resolve saved aliases before a new design, e.g. `{"t":"scene.open","scene":"part","set":{"id":"servo"}}`.
 
 ## Core lane, branch `v6`
 
