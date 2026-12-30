@@ -102,9 +102,20 @@ def test_memory_keeps_eight_turns_and_marks_a_cut_one():
     ("## العنوان", "العنوان"), ("- أول شي", "أول شي"),
     ("شوف [صفحة بايثون](https://python.org/x) الحين.", "شوف صفحة بايثون الحين."),
     ("الرابط https://python.org/a?b=1 موجود.", "الرابط موجود."),
+    ("هذي أشهر الأرجل. \ue200cite\ue202turn1search1\ue201 GPIO للمداخل.", "هذي أشهر الأرجل. GPIO للمداخل."), ("آخر إصدار 3.15 cite‡turn0search0‡.", "آخر إصدار 3.15."),
     ("الناتج 6 * 7 يساوي 42.", "الناتج 6 * 7 يساوي 42."), ("ملف snake_case.py تمام.", "ملف snake_case.py تمام."),
     (r"الجهد \(V_A=8\text{ V}\) تمام.", "الجهد VA=8 V تمام."), (r"افتح C:\Temp\my_file.txt الحين.", r"افتح C:\Temp\my_file.txt الحين.")])
 def test_written_markup_never_reaches_the_voice(written, spoken):
+    """Codes of a citation were read aloud: «citeturn1search1»."""
     cutter = ClauseCutter()
+    pieces = [piece for c in written for piece in cutter.feed(c)] + cutter.finish()
+    assert " ".join(pieces) == spoken
+
+
+@pytest.mark.parametrize("written, spoken", [
+    ("النسخة 3.15.3 \ue200cite\ue202turn0search4\ue201.", "النسخة 3.15.3، حسب python.org."), ("النسخة 3.15.3. \ue200cite\ue202turn0search4\ue202turn0search1\ue201", "النسخة 3.15.3. حسب python.org"),
+    ("فيها GPIO، \ue200cite\ue202turn0search4\ue201 وفيها ADC.", "فيها GPIO، حسب python.org، وفيها ADC."), ("من خارج النتائج [turn7search7].", "من خارج النتائج.")])
+def test_a_citation_becomes_the_name_of_its_site(written, spoken):
+    cutter = ClauseCutter(lambda labels: "حسب python.org" if "turn0search4" in labels else "")
     pieces = [piece for c in written for piece in cutter.feed(c)] + cutter.finish()
     assert " ".join(pieces) == spoken

@@ -16,6 +16,7 @@ import asyncio
 import json
 import logging
 import os
+import random
 import re
 import subprocess
 import sys
@@ -23,6 +24,7 @@ import time
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+from statistics import median
 from types import SimpleNamespace as Bag
 from typing import Any, Awaitable, Callable
 
@@ -116,7 +118,7 @@ def names_a_site(turn: dict) -> bool:
         for part in host.split(".")[:-1]:
             if len(part) > 2 and (part.casefold() in said or part.replace("-", " ") in said or any(same(w) in said for w in SITES.get(part, ()))):
                 return True
-    titles = [t.rsplit("|", 1)[-1] if "|" in t else re.split(r"\s[-–—]\s", t)[-1] for t in re.findall(r"^\d\. (.+)$", links, re.M)]
+    titles = [t.rsplit("|", 1)[-1] if "|" in t else re.split(r"\s[-–—]\s", t)[-1] for t in re.findall(r"^(?:\d\.|\[turn\w+\]) (.+)$", links, re.M)]
     return any(len(same(t).strip()) > 4 and same(t).strip() in said for t in titles)
 
 
@@ -421,6 +423,26 @@ class Site:
     async def aclose(self) -> None: ...
 
 
+class Replay:
+    """The web of an earlier run: what its searches found, one after the other, and no page opens. Costs nothing."""
+    name = "tavily"
+
+    def __init__(self, row: str) -> None:
+        found = [t["data"] for path in sorted(ROWS_HOME.glob("*.json")) for r in json.loads(path.read_text(encoding="utf-8"))["records"] if r["row"] == row
+                 for turn in r["turns"] for t in turn["tools"] if t["name"] == "search" and t["status"] == "ok"]
+        found = [data.split("Now one sentence of at most 12 words")[0] for data in found]       # an order in the results of old records
+        self._found = random.sample(sorted(set(found)), len(set(found)))
+
+    async def search(self, query: str) -> Any:
+        parts = [p.split("\n", 2) for p in re.split(r"\n*^(?:\d+\.|\[turn\w+\]) ", self._found.pop(), flags=re.M) if p.strip()]
+        return Bag(ok=True, results=[Bag(title=p[0], url=p[1], snippet=p[2]) for p in parts if len(p) == 3 and p[1].startswith("http")], text_ar="", cost_usd=0.0)
+
+    async def fetch_readable(self, url: str) -> Any:
+        return Bag(ok=False, status=403, domain=url.split("/")[2], text_ar="", content="")
+
+    async def aclose(self) -> None: ...
+
+
 def failing(case: str) -> Toolbox:
     def closed(**_: Any) -> Any:
         from muthis_plugins.sandbox_exec import runner
@@ -450,7 +472,7 @@ PYTHON = ""
 
 async def one(row: str, case: Any, round_: int, args: argparse.Namespace, purse: Limit) -> dict:
     act, judge, screen, file, stage, _, _ = ROWS[row]
-    toolbox = failing(case) if row == "9" else Toolbox(fetcher=Site(refuses=False), search=Site(refuses=False)) if row == "10" and case == "page" else None
+    toolbox = failing(case) if row == "9" else Toolbox(search=Replay(row), fetcher=Replay(row)) if args.replay else Toolbox(fetcher=Site(refuses=False), search=Site(refuses=False)) if row == "10" and case == "page" else None
     began = time.monotonic()
     try:
         async with Talk(SHOTS, model=args.model, purse=purse, screen=screen, file=file, stage=stage and not args.no_stage,
@@ -468,6 +490,7 @@ async def one(row: str, case: Any, round_: int, args: argparse.Namespace, purse:
 
 async def run(args: argparse.Namespace) -> list[dict]:
     purse, done = Limit(args.budget), []
+    args.spent = 0.0
     gate = asyncio.Semaphore(1 if args.clock else args.together)
 
     async def guarded(row: str, case: Any, n: int) -> None:
@@ -475,11 +498,18 @@ async def run(args: argparse.Namespace) -> list[dict]:
             if purse.can_afford():
                 record = await one(row, case, n, args, purse)
                 done.append(record)
+                args.spent = purse.spent
+                save(args, done)                              # a run that is stopped keeps what it has
                 print(line(record, args.words), flush=True)
     await asyncio.gather(*(guarded(row, case, n) for n in range(args.times) for row in args.rows for case in ROWS[row][5]
                            if not args.case or str(case) in args.case))
-    args.spent = purse.spent
     return sorted(done, key=lambda r: (list(ROWS).index(r["row"]), str(r["case"]), r["round"]))
+
+
+def save(args: argparse.Namespace, records: list[dict]) -> None:
+    args.path.write_text(json.dumps({"label": args.label, "commit": args.commit, "model": args.model, "python": PYTHON, "clock": args.clock,
+                                     "together": 1 if args.clock else args.together, "spent_usd": args.spent, "records": records},
+                                    ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def line(record: dict, words: bool = True) -> str:
@@ -506,6 +536,30 @@ def summary(records: list[dict]) -> str:
     return out
 
 
+COLUMNS = {"first_token": "first token", "first_clause": "first clause", "first_word": "first sound", "useful_word": "first useful word",
+           "first_mark": "first mark", "first_drawing": "first drawing", "tools": "tools", "end": "end"}
+
+
+def table(records: list[dict]) -> str:
+    """Seconds after the release, median / P95 (how many), by what the turn needed. A turn that he cut has no end."""
+    kinds: dict[str, list[dict]] = {}
+    for turn in (t for r in records for t in r["turns"]):
+        used = {t["name"] for t in turn["tools"]}
+        kind = "search" if used & {"search", "open_page"} else "scene" if "scene" in used else "file or code" if used else "no tool"
+        times = {k: v for k, v in turn["times"].items() if not (turn["cut"] and k == "end")}
+        spent = [f["ms"] for _, t, f in turn["messages"] if t == "tool" and "ms" in f]
+        kinds.setdefault(kind, []).append({**times, **({"tools": sum(spent) / 1000} if spent else {})})
+    out = "| seconds | " + " | ".join(kinds) + " |\n|" + "---|" * (len(kinds) + 1)
+    for name, title in COLUMNS.items():
+        cells = [sorted(t[name] for t in turns if name in t) for turns in kinds.values()]
+        out += f"\n| {title} | " + " | ".join(f"{median(c):.2f} / {p95(c):.2f} ({len(c)})" if c else "" for c in cells) + " |"
+    for row in dict.fromkeys(r["row"] for r in records):
+        mine = [r for r in records if r["row"] == row]
+        good, cost = sum(r["right"] for r in mine), sum(t["cost_usd"] for r in mine for t in r["turns"])
+        out += f"\nrow {row}: {good} of {len(mine)}, a passed one costs " + (f"{cost / good:.5f} USD" if good else "nothing passed")
+    return out
+
+
 def main() -> int:
     global PYTHON
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -518,10 +572,12 @@ def main() -> int:
     parser.add_argument("--together", type=int, default=5, help="conversations at the same time")
     parser.add_argument("--clock", action="store_true", help="one at a time, the voice at its real speed")
     parser.add_argument("--no-stage", action="store_true")
+    parser.add_argument("--replay", action="store_true", help="searches find what they found in earlier runs, at no cost")
     parser.add_argument("--words", action="store_true", help="print every answer, not only the wrong ones")
     parser.add_argument("--budget", type=float, default=0.25)
     parser.add_argument("--estimate", action="store_true")
     parser.add_argument("--show", nargs="+", default=[])
+    parser.add_argument("--table", action="store_true", help="with --show: the times by kind of question, and the cost of a passed row")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
@@ -536,7 +592,7 @@ def main() -> int:
             for r in saved["records"]:
                 right, why = ROWS[r["row"]][1](r["turns"]) if r["turns"] else (False, r["why"])
                 records.append({**r, "right": right, "why": why})
-        print("\n".join(line(r, args.words) for r in records), summary(records))
+        print("\n".join(line(r, args.words) for r in records), summary(records) if not args.table else "\n" + table(records))
         return 0
     if args.words_from:
         print(f"other words from {Path(args.words_from).name}: {try_words(args.words_from)} fixed characters")
@@ -551,14 +607,12 @@ def main() -> int:
     for name in app.QUIET + ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING if args.verbose else logging.ERROR)
     PYTHON = python_now() if "7" in args.rows else ""
-    records = asyncio.run(run(args))
     ROWS_HOME.mkdir(parents=True, exist_ok=True)
-    path = ROWS_HOME / f"{datetime.now():%Y-%m-%d_%H%M%S}-{os.getpid()}{'_' + re.sub(r'\W+', '-', args.label) if args.label else ''}.json"
-    commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=REPO, capture_output=True, text=True).stdout.strip()
-    path.write_text(json.dumps({"label": args.label, "commit": commit, "model": args.model, "python": PYTHON, "clock": args.clock,
-                                "together": 1 if args.clock else args.together, "spent_usd": args.spent, "records": records},
-                               ensure_ascii=False, indent=1), encoding="utf-8")
-    print(summary(records), f"\n{args.spent:.4f} USD, saved {path.name}")
+    args.path = ROWS_HOME / f"{datetime.now():%Y-%m-%d_%H%M%S}-{os.getpid()}{'_' + re.sub(r'\W+', '-', args.label) if args.label else ''}.json"
+    args.commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    records = asyncio.run(run(args))
+    save(args, records)
+    print(summary(records), f"\n{args.spent:.4f} USD, saved {args.path.name}")
     return 0
 
 

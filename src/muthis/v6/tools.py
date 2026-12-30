@@ -66,6 +66,8 @@ class Session:
     files: dict[str, Path] = field(default_factory=dict)
     last_file: Optional[Path] = None
     last_document: Optional[Path] = None
+    cites: dict[str, str] = field(default_factory=dict)        # label of a result -> its site
+    webs: int = 0                                              # searches and opened pages so far
     ran: dict[str, str] = field(default_factory=dict)          # his files that ran as they are, with their text then
     ids: int = 0
 
@@ -150,8 +152,16 @@ class Toolbox:
             nothing = answer.ok or answer.text_ar == NO_RESULTS_AR
             return (ToolResult("empty") if nothing else ToolResult("failed", says("search silent"))), ""
         self.session.links |= {same_link(r.url) for r in answer.results}
-        data = "\n\n".join(f"{i}. {r.title}\n{r.url}\n{r.snippet}" for i, r in enumerate(answer.results, 1))
+        labels = self._labels("search", *(r.url for r in answer.results))
+        data = "\n\n".join(f"[{label}] {r.title}\n{r.url}\n{r.snippet}" for label, r in zip(labels, answer.results))
         return ToolResult("ok", data), site(answer.results[0].url)
+
+    def _labels(self, kind: str, *urls: str) -> list[str]:
+        """The labels that GPT models know from their own search, so that they cite with them."""
+        labels = [f"turn{self.session.webs}{kind}{i}" for i in range(len(urls))]
+        self.session.webs += 1
+        self.session.cites.update(zip(labels, map(site, urls)))
+        return labels
 
     def may_open(self, url: str) -> bool:
         """A link from this session's results, or a site whose address he said."""
@@ -172,7 +182,8 @@ class Toolbox:
             return ToolResult(_page_status(page), code), " · ".join(p for p in (page.domain, code) if p)
         text = page.content.replace(net_extract.EXTRACT_TRUNCATED_AR, "").strip()
         cut = f" {says('cut')}" if len(text) > PAGE_CHARS else ""
-        return ToolResult("ok", f"{page.domain}\n{text[:PAGE_CHARS]}{cut}"), page.domain
+        label, = self._labels("view", url)
+        return ToolResult("ok", f"[{label}] {page.domain}\n{text[:PAGE_CHARS]}{cut}"), page.domain
 
     # ── files ──
 

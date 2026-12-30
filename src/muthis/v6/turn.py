@@ -60,6 +60,7 @@ HEARING_LINE = "ما وصلني كلامك، الخدمة بطيئة. عيدها
 CREDIT_LINE = "رصيد ElevenLabs خلص، فما أقدر أسمعك ولا أتكلم."
 EMPTY_LINE = "ما طلع عندي جواب، اسألني بطريقة ثانية."
 BROKEN_LINE = "صار عندي خطأ، عيد سؤالك."
+SOURCE_WORDS = "حسب {}"                      # where the model cites a result of a search
 STOPPED_LINE = "وانقطع الرد عندي هنا."
 
 
@@ -194,7 +195,7 @@ class Turn:
         self._ran: dict[str, asyncio.Task] = {}                 # tool and arguments, and its one run
         self._deadline = math.inf
         self._pictures = 0
-        self._cutter = ClauseCutter()
+        self._cutter = ClauseCutter(self._cited)
         self._speaking = False
         self._caption_only = False
         self._asked = False              # the question was sent
@@ -373,6 +374,14 @@ class Turn:
         except BaseException:
             self._drop(running)
             raise
+
+    def _cited(self, labels: list[str]) -> str:
+        """The site of the first result that the model cites, once, and not when he has already heard its name."""
+        host = next((h for label in labels if (h := self.core.toolbox.session.cites.get(label))), "")
+        name = max(host.split(".")[:-1], key=len, default="")
+        if not name or name.casefold() in f"{self.reply} {self._cutter.pending}".casefold():
+            return ""
+        return SOURCE_WORDS.format(host)
 
     def _run_tool(self, call: ToolCall) -> asyncio.Task:
         key = f"{call.name} {json.dumps(call.args, sort_keys=True, ensure_ascii=False)}"

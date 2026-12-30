@@ -91,13 +91,15 @@ class Talk:
     """`async with Talk(...) as talk: turn = await talk.say("...")`"""
 
     def __init__(self, shots: dict, *, model: str, purse: Any, screen: str, file: str = "", stage: bool = False,
-                 speed: float = 8.0, toolbox: Any = None, hold_s: float = 1.2, visible: bool = False) -> None:
+                 speed: float = 8.0, toolbox: Any = None, hold_s: float = 1.2, visible: bool = False, **parts: Any) -> None:
+        """`parts` go to `app.build` in place of the stand-ins; None takes the stand-in away, so that the real part is built."""
         self.shots, self.stage, self.speed, self.hold_s, self.visible = shots, stage, speed, hold_s, visible
         self.words, self.messages, self.tools, self.ran, self.sessions = "", [], [], [], []
         self.started = time.monotonic()
-        self.core = app.build(asyncio.get_running_loop(), model=model, open_microphone=Silence, screen=(1920, 1080), budget=purse,
-                              eyes=still_eyes(shots[screen], file), make_transcriber=lambda: Ears(self.words),
-                              make_voice=self._voice, **({"toolbox": toolbox} if toolbox else {}))
+        stand_ins = {"open_microphone": Silence, "eyes": still_eyes(shots[screen], file), "make_transcriber": lambda: Ears(self.words),
+                     "make_voice": self._voice, "toolbox": toolbox, **parts}
+        self.core = app.build(asyncio.get_running_loop(), model=model, screen=(1920, 1080), budget=purse,
+                              **{name: part for name, part in stand_ins.items() if part is not None})
         self.core.mouse = lambda: (960, 1000)
         self.core.hub.add(self)
         self.hub, self.server, self.process = self.core.hub, None, None
@@ -254,6 +256,7 @@ def near(said: float, known: float) -> bool:
 
 
 def sentences(text: str) -> list[str]:
+    text = re.sub(r"\.\s+(حسب [\w-]+(?:\.[\w-]+)+)", r"، \1", text)               # the site that the program names belongs to the sentence before it
     return [s for s in re.split(r"(?<!\d)[.!?؟]+(?=\s|$)|(?<=\d)[.](?=\s|$)|\n", text) if re.search(r"\w", s)]
 
 

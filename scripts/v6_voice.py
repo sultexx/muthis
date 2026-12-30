@@ -212,8 +212,11 @@ def clip_for(kind: str) -> Path:
     source = KINDS[kind][0]
     if not source.startswith("«"):
         return HOME / source
-    text = source.strip("«»")
-    path = HOME / "spoken" / f"{kind}_{hashlib.sha1(text.encode()).hexdigest()[:8]}.wav"
+    return spoken_clip(source.strip("«»"), kind)
+
+
+def spoken_clip(text: str, name: str) -> Path:
+    path = HOME / "spoken" / f"{name}_{hashlib.sha1(text.encode()).hexdigest()[:8]}.wav"
     if not path.is_file():
         import numpy as np
         path.parent.mkdir(parents=True, exist_ok=True)

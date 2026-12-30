@@ -2,10 +2,12 @@
 
 import asyncio
 import time
+from types import SimpleNamespace
 
 import pytest
 from fakes import Rig, SlowToolbox, ToolCall, fake_eyes
 
+from muthis.v6.tools import Toolbox
 from muthis.v6.turn import BUDGET_LINE, MODEL_LINE
 from muthis.v6.vendors.base import ModelFailed
 
@@ -204,3 +206,19 @@ async def test_the_timing_line_has_every_stage():
         assert name in line
     at = rig.done[0].time.at
     assert at["useful_word"] > at["first_word"], "an opening is not a useful word"
+
+
+async def test_the_site_that_he_cites_is_named_once_and_only_when_it_was_not_said():
+    rig = Rig([ToolCall("1", "search", {"query": "x"})], ["النسخة 3.15.3 \ue200cite\ue202turn0search0\ue201. ", "وفيها مكتبة جديدة \ue200cite\ue202turn0search0\ue201."],
+              [ToolCall("1", "search", {"query": "y"})], ["حسب Python، النسخة 3.15.3 \ue200cite\ue202turn1search0\ue201."], toolbox=Toolbox(search=Found()))
+    await rig.turn()
+    assert rig.core.memory.last().answered == "النسخة 3.15.3، حسب docs.python.org. وفيها مكتبة جديدة."
+    await rig.turn()
+    assert rig.core.memory.last().answered == "حسب Python، النسخة 3.15.3."
+
+
+class Found:
+    name, cost_per_query_usd = "tavily", 0.0
+
+    async def search(self, query):
+        return SimpleNamespace(ok=True, text_ar="", cost_usd=0.0, results=[SimpleNamespace(title="Python", url="https://docs.python.org/3/", snippet="3.15.3")])
