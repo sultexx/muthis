@@ -9,6 +9,12 @@ const { overlay, localOnly } = require('../desktop/window.cjs');
 const { Session } = require('../desktop/session.cjs');
 const short = process.argv.includes('--positions');
 const errors = [];
+const cpuTimes=()=>require('node:os').cpus().reduce(([idle,total],{times})=>
+  [idle+times.idle,total+Object.values(times).reduce((a,b)=>a+b,0)],[0,0]);
+function loadSince([idle,total]) {
+  const [i,t]=cpuTimes();
+  return (100*(1-(i-idle)/(t-total))).toFixed(1);
+}
 app.on('window-all-closed', () => {});
 app.on('web-contents-created', (_, wc) => {
   wc.on('console-message', e => {
@@ -37,7 +43,7 @@ async function test() {
   const w = Math.round(size.width * d), h = Math.round(size.height * d);
   const scale = Number(process.argv.find(s => s.startsWith('--scale='))?.split('=')[1] || d);
   console.log('physical', w, h, 'native', d, 'renderer', scale);
-  const x = Math.round(w * 0.68), y = Math.round(h * 0.76);
+  const x = Math.round(w * 0.88), y = Math.round(h * 0.82);
   // Under the test point only. Use a known colour to prove that GDI sees through the overlay.
   const below = new BrowserWindow({ show: false, x: Math.round(x/d)-40, y: Math.round(y/d)-40,
     width: 80, height: 80, frame: false, focusable: false, skipTaskbar: true,
@@ -72,6 +78,14 @@ async function test() {
   };
   const point = { id: 1, kind: 'point', box: [x-11,y-13,x+11,y+13] };
   send('turn.start');
+  send('scene.open', { scene: 'engine', set: { style: 'real', speed: 0 } });
+  const scene = display.scene;
+  await scene.ready;
+  const run = js => scene.wc.executeJavaScript(js);
+  for (let i=0; i<100 && !report; i++) await wait(100);
+  await wait(1100);
+  assert.ok(scene.win.isVisible());
+  console.log('open panel',scene.win.getBounds(), 'focusable',scene.win.isFocusable());
   let start = performance.now();
   send('mark', point);
   await twoFrames();
@@ -110,11 +124,13 @@ async function test() {
   send('turn.cancel');
   await twoFrames();
   assert.equal(await swatch(), false);
+  assert.ok(await evaluate("chip.hidden && !caption.textContent"));
   const cancelMs = performance.now() - start;
   console.log('cancel incl. readback ms', cancelMs.toFixed(1));
   send('mark', point);
   await wait(800);
   assert.equal(await painted(), false);
+  assert.ok(await evaluate("!marks.getContext('2d').getImageData(0,0,marks.width,marks.height).data.some(n=>n)"));
   assert.ok(await evaluate("chip.hidden && !caption.textContent && pen.querySelector('[data-body]').previousElementSibling.childElementCount === 0"));
   await evaluate(`(() => {
     window.draws = 0;
@@ -124,6 +140,16 @@ async function test() {
     window.framesRequested = 0;
     window.requestAnimationFrame = cb => { window.framesRequested++; return raf(cb); };
   })()`);
+  assert.equal(display.scene,scene);
+  await run(`window.calls=0;window.rafCount=0;
+    const proto=WebGL2RenderingContext.prototype;
+    for(const k of ['clear','drawElements','drawArrays']){
+      const original=proto[k];proto[k]=function(...args){calls++;return original.apply(this,args);};
+    }
+    const raf=requestAnimationFrame;
+    window.requestAnimationFrame=fn=>{rafCount++;return raf(fn)};
+    true`);
+  const idleSample=cpuTimes();
   app.getAppMetrics();
   await wait(4000);
   const cpu = app.getAppMetrics().reduce((s,m)=>s+m.cpu.percentCPUUsage,0);
@@ -133,16 +159,19 @@ async function test() {
   assert.equal(draws, 0);
   assert.equal(frames, 0);
   send('turn.start');
-  send('scene.open', { scene: 'engine', set: { style: 'real', speed: 0.65 } });
-  const scene = display.scene;
-  await scene.ready;
-  const run = js => scene.wc.executeJavaScript(js);
-  for (let i=0; i<100 && !report; i++) await wait(100);
+  const still=await run('[calls,rafCount]');
+  console.log('stationary panel GL calls/frames',still,'system CPU %',loadSince(idleSample));
+  assert.deepEqual(still,[0,0]);
+  send('scene.set',{scene:'engine',set:{speed:.65}});
   await wait(2500);
   console.log('GL', await run("(()=>{const g=gl.getContext('webgl2');return [g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),gl.width,gl.height]})()"));
   assert.equal(report?.scene, 'engine');
+  assert.ok(report.facts.some(text=>text.startsWith('piston ') && text.includes('المكبس')));
+  assert.ok(report.facts.length<=20 && report.facts.join('\n').length<=2000);
   await shot(scene.wc, 'real');
+  const busySample=cpuTimes();
   const times = await run('new Promise(ok=>{const samples=[];function frame(){samples.push(performance.now());if(samples.at(-1)-samples[0]<5000)requestAnimationFrame(frame);else ok(samples)}requestAnimationFrame(frame)})');
+  console.log('system CPU % during engine',loadSince(busySample));
   const deltas = times.slice(1).map((v,i)=>v-times[i]).sort((a,b)=>a-b);
   const fast = deltas.filter(t=>t<=20).length;
   console.log('engine, 5 s', fast, '/', deltas.length, 'within 20 ms', (100*fast/deltas.length).toFixed(2)+'%', 'p95 ms', deltas[Math.ceil(.95*deltas.length)-1].toFixed(1));
@@ -163,14 +192,15 @@ async function test() {
   await twoFrames();
   const sceneMs = performance.now()-start;
   console.log('cancel during style change ms', sceneMs.toFixed(1));
-  assert.ok(!display.scene && !report);
+  assert.ok(display.scene===scene && report.state.style==='ink');
   // Cut a cold load before did-finish-load, then inject a late operation from that turn.
   send('turn.start');
   send('scene.open', { scene: 'engine' });
   send('turn.cancel');
   send('scene.open', { scene: 'gears' });
   await wait(250);
-  assert.ok(!display.scene && !report);
+  assert.equal(display.scene?.name,'engine');
+  await display.scene.ready;
   for (const name of ['gears','rc','cpu','circuit']) {
     send('turn.start');
     send('scene.open', { scene: name, set: { style: 'ink' } });
@@ -178,6 +208,8 @@ async function test() {
     for (let i=0; i<100 && !report; i++) await wait(100);
     await wait(1600);
     assert.equal(report?.scene, name);
+    assert.ok(report.facts.length>1 && report.facts.length<=20 && report.facts.join('\n').length<=2000);
+    assert.ok(report.facts.every(text=>text.length<=160));
     await shot(display.scene.wc, name);
     send('scene.close');
   }

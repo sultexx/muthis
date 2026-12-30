@@ -16,6 +16,8 @@ hit = user.WindowFromPoint(w.POINT(x, y))
 assert (user.GetAncestor(hit, 2) == hwnd) == bool(panel), "wrong native hit target"
 print("WDA_EXCLUDEFROMCAPTURE, mouse", "on panel" if panel else "passes through")
 if panel:
+    assert style & 0x08000000, "panel lacks WS_EX_NOACTIVATE"
+    assert user.GetForegroundWindow() != hwnd
     rect = w.RECT()
     assert user.GetWindowRect(hwnd, c.byref(rect))
     width, height = user.GetSystemMetrics(0), user.GetSystemMetrics(1)

@@ -38,9 +38,11 @@ async function test() {
   const hasInk = () => read('((g)=>g.getImageData(0,0,g.canvas.width,g.canvas.height).data.some(x=>x))('+pixels+')');
   const advance = ms => read(surface+'.previewClock.tick('+ms+')');
   assert.ok(await hasInk());
-  await advance(3100);
+  await advance(3500);
+  assert.ok(await hasInk());
+  await advance(1400);
   await advance(250);
-  assert.equal(await hasInk(),false,'a pointer survived three seconds and its fade');
+  assert.equal(await hasInk(),false,'a pointer survived six seconds and its fade');
   const send=m=>read(surface+'.previewMessage('+JSON.stringify(m)+')');
   await send({t:'state',value:'idle'});
   await advance(60001);
@@ -72,7 +74,7 @@ async function test() {
     }
     if (['box','bracket','correct','number'].includes(kind)) await shot(kind);
   }
-  await advance(4000); await advance(250);
+  await advance(6500); await advance(250);
   assert.equal(await hasInk(),false);
   await click('#redraw');
   assert.ok(await hasInk());
@@ -83,7 +85,12 @@ async function test() {
   await advance(3400);
   assert.ok(await hasInk());
   await advance(1500);
-  assert.equal(await hasInk(),false,'an explanation outlived its sentence');
+  assert.ok(await hasInk());
+  await send({t:'state',value:'idle'});
+  await advance(5000);
+  assert.ok(await hasInk());
+  await advance(1300);
+  assert.equal(await hasInk(),false,'an explanation outlived its grace period');
   await choose('tabs','tools');
   await choose('items','pair');
   await elapsed(900);

@@ -18,4 +18,5 @@ canvas { position: fixed; top: 0; left: 0 }
 }
 [data-tool]::before { content:""; display:inline-block; margin-inline-end:9px; background:var(--coral); width:9px; height:9px; border-radius:50% }
 [data-state=finished]::before { background:var(--teal) }
+[data-state=error]::before { background:#ac3f1f }
 [data-state=failed]::before { border-radius:1px; transform:rotate(45deg) }

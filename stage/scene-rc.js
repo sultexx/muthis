@@ -1,6 +1,6 @@
 // Scene 2: the capacitor. The same white board and bold hand, now alive: drag along the curve, change R or C, watch the charge pile up.
 import { T, picture, slab, mesh, metal, matte, lathe, softShadow, rand, FAR, clamp, mix, through } from './kit.js';
-import { Store, Turn, STOP, glide, settle, ease, calm } from './core.js';
+import { Store, Turn, STOP, glide, settle, ease, calm, animate } from './core.js';
 import { STYLES, PAPER, BLUE, bluesheet, block, center, write, tip, styleIn } from './styles.js';
 import { buildRoll } from './roll.js';
 import { norm, number } from './talk.js';
@@ -12,7 +12,7 @@ const BOARD = { w: 11, z0: -5.05, z1: 5.05 }, TOP = -4.25, BOT = -1.95, MID = -3
 export class Rc {
   constructor(app) {
     this.app = app; this.name = 'rc'; this.styles = STYLES; this.lines = new Map(); this.p = { t: 0, run: false, turn: 0, seam: 6, on: 0 };
-    this.store = new Store('rc', { step: { num: [0, 7] }, style: { one: STYLES }, R: { num: [1000, 50000] }, C: { num: [10, 1000] }, run: { flag: true }, knob: { one: ['R', 'C'] } }, { step: 0, style: 'ink', R: 10000, C: 100, run: false, knob: 'R' }, (a, b, j) => this.sync(a, b, j));
+    this.store = new Store('rc', { step: { integer: true, num: [0, 7] }, style: { one: STYLES }, R: { num: [1000, 50000] }, C: { num: [10, 1000] }, run: { flag: true }, knob: { one: ['R', 'C'] } }, { step: 0, style: 'ink', R: 10000, C: 100, run: false, knob: 'R' }, (a, b, j) => this.sync(a, b, j));
   }
   get s() { return this.store.s; } tau(s = this.s) { return s.R * s.C * 1e-6; }
   page() { return { title: 'مسألة 7.2', html: `<div class="web q"><p>مكثف 100 مايكرو فاراد مع مقاومة 10 كيلو أوم ومصدر 5 فولت. متى يوصل جهده 63%؟</p><svg id="fig" viewBox="0 0 400 150" fill="none" stroke="#152a2e" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round" direction="ltr"><path d="M60 62V24H140l8-12 14 24 14-24 14 24 14-24 14 24 8-12H330V62M330 82V128H60V84M40 62h40M48 84h24M308 62h44M308 82h44"/><g fill="#152a2e" stroke="none" font-size="20" font-weight="500" direction="ltr"><text x="156" y="72">10 kΩ</text><text x="6" y="104">5 V</text><text x="226" y="112">100 µF</text></g></svg><p style="margin-top:14px">مسألة 7.3: وش يصير للوقت إذا ضاعفنا المقاومة؟</p><div class="bar"></div><div class="bar" style="width:80%"></div></div>` }; }
@@ -44,9 +44,9 @@ export class Rc {
   sync(a, b, jump) {
     const jobs = []; if (a.R !== b.R || a.C !== b.C) { this.redraw(a, b); this.scope.set(b); if (!this.drag) this.p.t = 0; } if (a.step !== b.step) jobs.push(this.steps(a.step, b.step, jump)); if (a.style !== b.style) jobs.push(this.go(a.style, b.style)); if (a.run !== b.run && b.run) { this.p.t = 0; this.last = 0; } this.app.panel(); return Promise.all(jobs);
   }
-  redraw(a, b) { if (this.p.plan) this.draft(b); const { ink } = this.app, quick = (list, ms = 1100) => { const t0 = performance.now(), id = this.qid = (this.qid || 0) + 1, f = t => { const u = this.qid === id ? clamp((t - t0) / ms, 0, 1) : 1; list.forEach(i => { i.p = u; }); ink.dirty = true; if (u < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
+  redraw(a, b) { if (this.p.plan) this.draft(b); const { ink } = this.app, quick = (list, ms = 1100) => { const t0 = performance.now(), id = this.qid = (this.qid || 0) + 1, f = t => { const u = this.qid === id ? clamp((t - t0) / ms, 0, 1) : 1; list.forEach(i => { i.p = u; }); ink.dirty = true; if (u < 1) animate(f); }; animate(f); };
     if (b.step >= 6) { ink.drop('r.ghost'); if (!this.drag) { ink.show(this.curve(a, { color: '#b5cdca', w: 0.1, group: 'r.ghost', under: true })); } ink.drop('r.6'); const c = this.curve(b); this.drag ? ink.show(c) : quick([c]); } if (b.step >= 7) { ink.drop('r.7'); const m = this.mark(b); this.drag ? ink.show(m) : quick(m.concat()); m.forEach(i => { i.p = 1; }); }
-    for (const l of this.words(b)) { const o = this.lines.get(l.key); if (!o || l.step > b.step || o.sig === JSON.stringify([l.tokens, l.x.toFixed(2)])) continue; ink.drop(i => o.items.includes(i)); const n = this.write(l, true); if (!this.drag && ['r', 'c', 'rc'].includes(l.key)) { const from = l.key === 'rc' ? 3 : 0; n.slice(from).forEach(i => { i.p = 0; }); const t0 = performance.now(), f = t => { const u = clamp((t - t0) / (700 + n.length * 28), 0, 1); n.slice(from).forEach((i, k, z) => { i.p = clamp(u * 3 - k / z.length * 2, 0, 1); }); ink.dirty = true; if (u < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); } } }
+    for (const l of this.words(b)) { const o = this.lines.get(l.key); if (!o || l.step > b.step || o.sig === JSON.stringify([l.tokens, l.x.toFixed(2)])) continue; ink.drop(i => o.items.includes(i)); const n = this.write(l, true); if (!this.drag && ['r', 'c', 'rc'].includes(l.key)) { const from = l.key === 'rc' ? 3 : 0; n.slice(from).forEach(i => { i.p = 0; }); const t0 = performance.now(), f = t => { const u = clamp((t - t0) / (700 + n.length * 28), 0, 1); n.slice(from).forEach((i, k, z) => { i.p = clamp(u * 3 - k / z.length * 2, 0, 1); }); ink.dirty = true; if (u < 1) animate(f); }; animate(f); } } }
   async steps(from, to, jump) {
     const { ink } = this.app; if (to < from) { ink.erase(i => { const m = i.group.match(/^r\.(\d)/); return (m && +m[1] > to) || i.group === 'r.ghost' || [...this.lines].some(([k, v]) => i.group === 'r.w.' + k && v.step > to); }, 220); for (const [k, v] of [...this.lines]) if (v.step > to) this.lines.delete(k); return; }
     if (from < 1) { this.root.visible = true; const r = this.app.space.rig; r.v.cy = r.g.cy + this.app.H * 0.9; r.s.cy = 0; r.time = 0.5; } let quick = jump, cut = false;
@@ -136,9 +136,9 @@ function buildScope() {
     step(t, f, tau) { if (!root.visible) return; const x = grid.ctx, w = 1024, h = 760, PX = v => 60 + v / TMAX * (w - 100), PY = v => h - 70 - v / 5.6 * (h - 120); x.globalCompositeOperation = 'source-over'; x.shadowBlur = 0; x.fillStyle = '#04161a'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(120,190,190,.22)'; x.lineWidth = 2; x.beginPath(); for (let i = 0; i <= 10; i++) { x.moveTo(PX(i / 2), PY(0)); x.lineTo(PX(i / 2), PY(5.4)); } for (let i = 0; i <= 5; i++) { x.moveTo(PX(0), PY(i)); x.lineTo(PX(5), PY(i)); } x.stroke(); x.fillStyle = 'rgba(200,230,228,.85)'; x.font = '500 30px "Readex Pro",sans-serif'; x.textAlign = 'center'; for (let i = 0; i <= 5; i++) x.fillText(i + (i === 5 ? ' s' : ''), PX(i), h - 26); x.textAlign = 'left';
       if (tau < TMAX) { x.setLineDash([12, 12]); x.strokeStyle = '#ffb300'; x.lineWidth = 3; x.beginPath(); x.moveTo(PX(tau), PY(0)); x.lineTo(PX(tau), PY(3.16)); x.lineTo(PX(0), PY(3.16)); x.stroke(); x.setLineDash([]); x.fillStyle = '#ffc640'; x.font = '700 40px "Readex Pro",sans-serif'; x.fillText('63%', PX(tau) + 16, PY(3.16) + 58); } const path = to => { x.beginPath(); for (let i = 0; i <= 160; i++) { const q = i / 160 * to, v = VS * (1 - Math.exp(-q / tau)); i ? x.lineTo(PX(q), PY(v)) : x.moveTo(PX(q), PY(v)); } }; x.strokeStyle = 'rgba(70,240,210,.22)'; x.lineWidth = 5; path(TMAX); x.stroke(); x.shadowColor = '#3affe0'; x.shadowBlur = 26; x.strokeStyle = '#7dffe9'; x.lineWidth = 7; const now = Math.min(t, TMAX); path(now); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(PX(now), PY(VS * (1 - Math.exp(-now / tau))), 11, 0, 7); x.fill(); x.shadowBlur = 0; x.fillStyle = '#7dffe9'; x.font = '700 44px "Readex Pro",sans-serif'; x.textAlign = 'right'; x.fillText((f * VS).toFixed(2) + ' V', w - 50, 66); grid.needsUpdate = true; aura.material.opacity = 0.85 * f; aura.scale.y = Math.max(0.02, 1.6 * f); aura.position.y = 0.2 + 0.8 * f; },
   };
-  for (const [part,ar] of [[stand,'راسم الإشارة'],[kit,'اللوحة'],[can,'المكثّف'],[res,'المقاومة'],
-    [kR,'ضبط المقاومة'],[kC,'ضبط السعة'],[term,'طرف التوصيل'],[roll.root,'لفائف المكثّف']]) {
-    part.name=ar;
+  for (const [part,id,ar] of [[stand,'scope','راسم الإشارة'],[kit,'board','اللوحة'],[can,'C','المكثّف'],[res,'R','المقاومة'],
+    [kR,'adjustR','ضبط المقاومة'],[kC,'adjustC','ضبط السعة'],[term,'terminal','طرف التوصيل'],[roll.root,'roll','لفائف المكثّف']]) {
+    part.name=id;
     part.info={ar};
   }
   return o;

@@ -19,14 +19,7 @@ async function run() {
   }
   if (!endpoint(url) && !endpoint(feed)) throw new Error();
   let link, socket, retry, stopping=false;
-  const display = await overlay((turn, fields) => {
-    if (!link) return;
-    if (!fields) link.scene = null;
-    else if (turn === link.turn && !link.cancelled && !link.waiting) {
-      link.scene = fields;
-      link.send('scene.state', fields);
-    }
-  });
+  const display = await overlay((...args)=>link?.report(...args));
   display.win.on('closed', () => app.quit());
   const windows=quiet({draw:display.draw,send:(t,fields)=>link?.send(t,fields),demo});
   function offline() {
@@ -47,9 +40,8 @@ async function run() {
       if (socket!==ws || stopping) return;
       opened=true;
       link=new Session(raw=>{if (ws.readyState===WebSocket.OPEN) ws.send(raw);},
-        m=>['health','setting'].includes(m.t)?windows.receive(m):display.draw(m));
+        m=>['health','setting'].includes(m.t)?windows.receive(m):display.draw(m),windows.values);
       link.start();
-      link.send('pace',{value:windows.values.pace});
     };
     ws.onmessage=e=>{if (socket===ws && !stopping) link?.read(e.data);};
     ws.onerror=()=>{}; // close owns cleanup, no URL in diagnostics
@@ -57,7 +49,8 @@ async function run() {
       if (socket!==ws || stopping) return;
       socket=null;
       offline();
-      if (!opened) retry=setTimeout(()=>connect(address,Math.min(15000,delay*2)),delay);
+      if (!input) retry=setTimeout(()=>app.quit(),5000);
+      else if (!opened) retry=setTimeout(()=>connect(address,Math.min(15000,delay*2)),delay);
     };
   }
   const input=endpoint(feed) ? new WebSocket(feed) : null;

@@ -1,0 +1,14 @@
+{"v":1,"t":"turn.start","seq":1,"turn":1}
+{"v":1,"t":"scene.open","seq":2,"turn":1,"scene":"circuit","set":{"flow":false}}
+{"v":1,"t":"state","seq":3,"turn":1,"value":"speaking"}
+{"v":1,"t":"state","seq":4,"turn":1,"value":"idle"}
+{"v":1,"t":"turn.start","seq":5,"turn":2}
+{"v":1,"t":"scene.set","seq":6,"turn":2,"scene":"circuit","set":{"R2":6,"R3":1000001}}
+{"v":1,"t":"state","seq":7,"turn":2,"value":"idle"}
+{"v":1,"t":"turn.start","seq":8,"turn":3}
+{"v":1,"t":"scene.set","seq":9,"turn":3,"scene":"circuit","set":{"style":"plan","R1":1}}
+{"v":1,"t":"turn.cancel","seq":10,"turn":3}
+{"v":1,"t":"scene.set","seq":11,"turn":3,"scene":"circuit","set":{"R1":666}}
+{"v":1,"t":"turn.start","seq":12,"turn":4}
+{"v":1,"t":"scene.set","seq":13,"turn":4,"scene":"circuit","set":{"R4":6000}}
+{"v":1,"t":"state","seq":14,"turn":4,"value":"idle"}

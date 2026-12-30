@@ -9,13 +9,22 @@ const kinds = new Map([
   ['build',['build','يحمّل المجسّم','ما قدرت أحمّل المجسّم']]
 ]);
 export const form = name => kinds.get(name)?.[0] || 'idle';
+const reasons = new Map([
+  ['not running','Docker مو شغّال'],['missing','الملف غير موجود'],['refused','انرفض الطلب'],
+  ['timeout','انتهت مهلة الانتظار'],['too_big','الملف كبير جدًا'],['unsupported','النوع غير مدعوم'],
+  ['no_text','ما فيه نص مقروء'],['no_credit','الرصيد غير كافٍ'],['HTTP 403','الموقع منع الوصول']
+]);
 function proof({name,state,detail,ms}) {
   const kind=kinds.get(name);
-  if (state==='failed') return kind?.[2] || 'ما اشتغلت أداة '+name;
+  if (state==='failed') {
+    for (const [suffix,line] of reasons)
+      if (detail===suffix || detail?.endsWith(' '+suffix)) return line;
+    return kind?.[2] || 'ما اشتغلت أداة '+name;
+  }
   if (!kind) return name;
   const time = state==='finished' && Number.isFinite(ms) && ms>=0 ? ms/1000+' ث' : '';
   const text = state==='finished' && name==='run_code'
-    ? detail?.replace(/\bexit 0\b/,'اشتغل بدون أخطاء') : detail;
+    ? detail?.replace(/\bexit (-?\d+)\s*$/,(_,code)=>Number(code)?'اشتغل ووقف بخطأ':'اشتغل بدون أخطاء') : detail;
   const fallback = state==='started' ? kind[1] : name==='look'?'صورة جديدة للشاشة':'انتهت الأداة';
   return [text || fallback,time].filter(Boolean).join(' · ');
 }
@@ -29,7 +38,8 @@ export class Tools {
     const until=old?.until ?? now+600;
     const done=m.state!=='started';
     if (done) this.ended.add(m.id);
-    this.items.set(m.id,{id:m.id,name:m.name,state:m.state,line:proof(m),until,
+    const error=m.state==='finished' && m.name==='run_code' && Number(/\bexit (-?\d+)\s*$/.exec(m.detail)?.[1]);
+    this.items.set(m.id,{id:m.id,name:m.name,state:error?'error':m.state,line:proof(m),until,
       back:done?Math.max(until,now):Infinity, end:done?Math.max(until,now)+1900:Infinity});
   }
   at(now) {

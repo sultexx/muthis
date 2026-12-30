@@ -14,7 +14,7 @@ const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'tex
 const allowed = [
   /^\/tags\.css$/,
   /^\/desktop\/(ink|scene|studio|quiet)\.(html|mjs|css)$/,
-  /^\/desktop\/((motion|playback|preview|tools|calculation)\.mjs|fonts\.css)$/,
+  /^\/desktop\/((motion|playback|preview|tools|calculation|facts)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,
   /^\/node_modules\/three\/build\/three\.(core|module)\.min\.js$/,
@@ -97,16 +97,16 @@ async function overlay(report) {
   function openPanel(name) {
     const b=display(), width=Math.round(Math.min(b.width*.8,b.height*1.07)), height=Math.round(b.height*.74);
     const bounds={x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round(b.height*.055),width,height};
-    const panel=new BrowserWindow({ ...frameless, ...bounds, webPreferences, movable:true, title:'مطحس' });
+    const panel=new BrowserWindow({ ...frameless, ...bounds, webPreferences, movable:true, focusable:false, title:'مطحس' });
     protect(panel);
     const wc=panel.webContents, ready=load(wc,'scene');
-    const item={name,win:panel,wc,ready,bounds,pinned:false,
-      send(m) { ready.then(()=>{if (scene===item) wc.send('message',m);},()=>{if(scene===item) closeScene();}); }};
-    const broken=()=>{if (scene===item) closeScene();};
+    const item={name,win:panel,wc,ready,bounds,
+      send(m) { ready.then(()=>{if (scene===item) wc.send('message',m);},()=>{if(scene===item) closeScene(true);}); }};
+    const broken=()=>{if (scene===item) closeScene(true);};
     wc.once('render-process-gone',broken);
     item.timeout=setTimeout(broken,15000);
     pen.send({t:'locate'});
-    panel.once('closed',()=>{ if (scene===item) closeScene(); });
+    panel.once('closed',()=>{ if (scene===item) closeScene(true); });
     return item;
   }
   function reveal(item) {
@@ -135,8 +135,7 @@ async function overlay(report) {
     if (!scene) return;
     if (e.senderFrame===pen.wc.mainFrame && type==='origin') { scene.origin=data; return; }
     if (e.senderFrame!==scene.wc.mainFrame) return;
-    if (type==='close' || type==='broken') closeScene();
-    else if (type==='pin') scene.pinned=data===true;
+    if (type==='close' || type==='broken') closeScene(true);
     else if (type==='bounds' && !scene.grow && [data?.x,data?.y,data?.width,data?.height].every(Number.isFinite)) {
       const b=display();
       const width=Math.round(Math.max(380,Math.min(data.width,b.width)));
@@ -146,14 +145,14 @@ async function overlay(report) {
     }
   };
   ipcMain.on('panel-action', action);
-  function closeScene() {
+  function closeScene(local=false) {
     if (!scene) return;
     const old = scene;
     scene = null;
     clearInterval(old.grow);
     clearTimeout(old.timeout);
     if (!old.win.isDestroyed()) old.win.destroy();
-    report(null, null);
+    report(null,null,local?old.name:null);
   }
   win.once('closed', () => {
     for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.off(e, resize);
@@ -176,8 +175,15 @@ async function overlay(report) {
   // Windows fits a newly created window to the work area. Include the taskbar too.
   resize();
   const draw = m => {
-    if (m.t === 'offline' || m.t === 'turn.cancel' || m.t === 'scene.close' || m.snapshot || m.t === 'scene.open' ||
-        (!scene?.pinned && ((m.t==='state' && m.value==='idle') || m.t==='turn.start'))) closeScene();
+    if (['offline','scene.close','scene.open'].includes(m.t)) closeScene();
+    if (m.t==='turn.cancel' && scene) {
+      scene.origin=null;
+      if (scene.grow) {
+        clearInterval(scene.grow);
+        scene.grow=null;
+        scene.win.setBounds(scene.bounds);
+      }
+    }
     if (m.t==='turn.start') {
       const before=monitor(screen,point).id;
       point=m.monitor;
@@ -186,7 +192,7 @@ async function overlay(report) {
     if (m.t === 'scene.open') {
       scene = openPanel(m.scene);
     }
-    if (m.t === 'turn.start' || m.t === 'scene.open' || m.t === 'undo' || m.t === 'redo' ||
+    if (m.t === 'turn.cancel' || m.t === 'turn.start' || m.t === 'scene.open' || m.t === 'undo' || m.t === 'redo' ||
         (m.t === 'scene.set' && scene?.name === m.scene)) scene?.send(m);
     if (!m.t.startsWith('scene.') && m.t !== 'undo' && m.t !== 'redo') pen.send(m);
   };

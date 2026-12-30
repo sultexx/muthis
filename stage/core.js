@@ -29,12 +29,14 @@ export class Turn {
   wait(ms) { return new Promise((ok, no) => { if (!this.live) return no(STOP); if (this.fast) return ok(); let left = calm ? 0 : ms, last = performance.now(); const off = this.onStop(() => { clearTimeout(id); no(STOP); }); let id; const step = () => { const now = performance.now(); left -= (now - last) * this.rate * pace.v; last = now; if (left <= 1) { off(); ok(); } else id = setTimeout(step, Math.max(4, Math.min(left / (this.rate * pace.v), 60))); }; step(); }); }
   tween(ms, f) { return new Promise((ok, no) => { if (!this.live) return no(STOP); if (this.fast) { f(1); return ok(); } let t = 0, last = performance.now(), id; const off = this.onStop(() => { cancelAnimationFrame(id); no(STOP); }); const step = now => { t = calm ? 1 : Math.min(1, t + Math.max(0, now - last) * this.rate * pace.v / ms); last = now; f(t); if (t < 1) id = requestAnimationFrame(step); else { off(); ok(); } }; id = requestAnimationFrame(step); }); }
 }
-// A tween that belongs to no turn: the difference between two states still plays out when the voice is cut.
+// A panel supplies a demand-driven clock so a cut can complete all finite transitions.
+export let animate = fn=>requestAnimationFrame(fn);
+export function driveTransitions(queue) { animate=queue; }
 const running = new Map();
 export function glide(key, ms, f) {
   running.get(key)?.(); if (turnNow?.fast) ms = Math.min(ms, 90); let on = true, t = 0, last = performance.now();
   return new Promise(ok => { const end = done => { on = false; if (running.get(key) === stop) running.delete(key); ok(done); }, stop = () => end(false); running.set(key, stop);
-    const step = now => { if (!on) return; t = calm ? 1 : Math.min(1, t + Math.max(0, now - last) / ms); last = now; f(t); t < 1 ? requestAnimationFrame(step) : end(true); }; requestAnimationFrame(step); });
+    const step = now => { if (!on) return; t = calm ? 1 : Math.min(1, t + Math.max(0, now - last) / ms); last = now; f(t); t < 1 ? animate(step) : end(true); }; animate(step); });
 }
 export const settle = key => running.get(key)?.();
 
@@ -46,9 +48,13 @@ export class Store {
   clean(patch) {
     const ok = {}, dropped = [];
     for (const k in patch) {
-      const r = this.schema[k], v = patch[k]; if (!r) { dropped.push(k); continue; }
-      if (r.num) { const n = Number(v); Number.isFinite(n) ? ok[k] = clamp(n, ...r.num) : dropped.push(k); }
-      else if (r.flag) ok[k] = !!v;
+      const r = Object.hasOwn(this.schema, k) && this.schema[k], v = patch[k]; if (!r) { dropped.push(k); continue; }
+      if (r.num) {
+        if (!Number.isFinite(v)) { dropped.push(k); continue; }
+        ok[k] = clamp(r.integer ? Math.round(v) : v, ...r.num);
+        if (ok[k] !== v) dropped.push(`${k}: ${v} -> ${ok[k]}`);
+      }
+      else if (r.flag) { if (typeof v === 'boolean') ok[k] = v; else dropped.push(k); }
       else if (r.map) { const m = {}; for (const id in v || {}) r.map.includes(id) && r.one.includes(v[id]) ? m[id] = v[id] : dropped.push(k + '.' + id); ok[k] = m; }
       else if (r.ids) { const l = (Array.isArray(v) ? v : v ? [v] : []).filter(id => r.ids.includes(id) || (dropped.push(k + ':' + id), false)); ok[k] = r.single ? l[0] ?? null : l; }
       else if (r.one) r.one.includes(v) ? ok[k] = v : dropped.push(k);

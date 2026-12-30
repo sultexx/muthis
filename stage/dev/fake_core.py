@@ -69,21 +69,35 @@ class DemoHub(Hub):
         stamp = int(time.time() * 1000)
         return super().full_state() + [
             ("health", dict(row, checked_ms=stamp)) for row in rows
-        ] + [("setting", {"key": "answers", "value": "short"})]
+        ]
+
+
+# Agreed inbound extensions for the demo only. The real contract belongs to the core.
+STAGE_MESSAGES = {
+    **contract.STAGE_TO_CORE,
+    "setting": {"key": (contract.one_of("voice"), True), "value": (contract.number(.7, 1.2), True)},
+    "scene.close": {"scene": (contract.name, True)},
+}
 
 
 class DemoServer(StageServer):
     def _receive(self, link, raw):
-        # Accept the proposed preference on the demo socket only.
         try:
-            m = contract.unpack(raw, {"setting": {
-                "key": (contract.one_of("corner", "size", "pace", "voice", "answers"), True),
-                "value": (contract.simple, True),
-            }})
+            m = contract.unpack(raw, STAGE_MESSAGES)
         except contract.Bad:
             return super()._receive(link, raw)
-        if m.seq == link.seen + 1:
-            link.seen = m.seq
+        if m.t not in ("setting", "scene.close"):
+            return super()._receive(link, raw)
+        if m.seq <= link.seen:
+            return
+        if m.seq != link.seen + 1:
+            link.deliver("sync", self._hub.live, {})
+        link.seen = m.seq
+        if m.t == "setting":
+            self._hub.voice = m.fields["value"]
+        elif m.fields["scene"] == self._hub.scene:
+            self._hub.scene, self._hub.scene_state = "", None
+            self._hub.loading = None
 
 
 def screen_size():
