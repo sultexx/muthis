@@ -8,6 +8,7 @@ import time
 from PIL import Image
 
 from muthis.mic import BYTES_PER_SECOND, Mic
+from muthis.v6 import contract
 from muthis.v6.elements import Element, ElementReader, RawTree
 from muthis.v6.hub import Hub
 from muthis.v6.screen import Eyes, thumb
@@ -206,6 +207,44 @@ def fake_eyes(elements=ELEMENTS, mouse=(140, 65), window="demo - editor", delay=
                 read_text=read_text)
 
 
+class SceneStage(Recorder):
+    """Answers like stage-3a: one report for every change, numbers forced into 1 to 1,000,000, unknown keys dropped."""
+
+    def __init__(self, hub, delay=0.01, mute=False):
+        super().__init__()
+        self.hub, self.delay, self.mute, self.state, self.past, self.future = hub, delay, mute, {}, [], []
+        hub.receive(contract.Message("hello", {"scenes": [{"name": "circuit", "about": "R1, R2"}, {"name": "engine", "about": ""}]}))
+        hub.add(self)
+
+    def deliver(self, t, turn, fields):
+        super().deliver(t, turn, fields)
+        dropped = []
+        if t in ("scene.open", "scene.set"):
+            if t == "scene.open":
+                self.state = {"R1": 1000, "R2": 4000, "speed": 0}
+            else:
+                self.past.append(self.state)
+            fresh = dict(self.state)
+            for key, value in fields.get("set", {}).items():
+                if key not in fresh:
+                    dropped.append(key)
+                    continue
+                fresh[key] = min(max(value, 1), 1_000_000) if key != "speed" else value
+                if fresh[key] != value:
+                    dropped.append(f"{key}: {value} -> {fresh[key]}")
+            self.state = fresh
+        elif t == "undo" and self.past:
+            self.state = self.past.pop()
+        elif t not in ("undo", "redo"):
+            return
+        if not self.mute:
+            asyncio.get_running_loop().call_later(self.delay, self.report, turn, dropped)
+
+    def report(self, turn=1, dropped=(), pointing=None):
+        self.hub.receive(contract.Message("scene.state", {"scene": self.hub.scene, "state": self.state, "keys": list(self.state), "facts": [
+            f"R2={self.state['R2']} ohm", "R2 · المقاومة الثانية · تربط العقدة A بالأرضي."], "pointing": pointing, "dropped": list(dropped)}, turn=turn))
+
+
 class Rig:
     """A whole core made of fakes, driven like the keyboard drives it."""
 
@@ -249,5 +288,5 @@ class Rig:
             await asyncio.sleep(0.005)
 
 
-__all__ = ["ELEMENTS", "FakeBrain", "FakeSession", "FakeStream", "FakeTranscriber", "Recorder", "Rig", "SlowToolbox",
+__all__ = ["ELEMENTS", "FakeBrain", "FakeSession", "FakeStream", "FakeTranscriber", "Recorder", "Rig", "SceneStage", "SlowToolbox",
            "ToolCall", "fake_eyes"]

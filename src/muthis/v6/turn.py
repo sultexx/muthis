@@ -326,7 +326,8 @@ class Turn:
         """His words, with the open scene and what his mouse is on."""
         state = self.core.hub.scene_state
         refused, self.core.refused = self.core.refused, []
-        return prompt.ask_text(self.words, pointer=pointer, scene=scenes.told(state) if state else "",
+        opening = json.dumps({"scene": self.core.hub.scene, "loading": True}) if self.core.hub.scene else ""      # he cut while it was coming up
+        return prompt.ask_text(self.words, pointer=pointer, scene=scenes.told(state) if state else opening,
                                part=scenes.under_mouse(state), refused=refused)
 
     @staticmethod

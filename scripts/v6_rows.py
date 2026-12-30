@@ -236,6 +236,41 @@ def judge_7(turns: list[dict]) -> Verdict:
     return PYTHON in versions and not others and count == 1 and site, f"python.org {PYTHON}, said {sorted(versions)}, {count} sentences, site {site}"
 
 
+async def row_8(talk: Talk) -> list[dict]:
+    """He cuts in four places and asks at once. The stage is the real one, with a scene in front except where it is opening."""
+    asks, tools = {"search": "ابحث لي عن آخر أخبار الأردوينو", "run": "اكتب كود يعد من واحد إلى مليار وشغّله", "speech": "اشرح لي بالتفصيل وش الأردوينو",
+                   "scene": "افتح لي الدائرة"}, {"search": "search", "run": "run_code", "scene": "build"}
+    talk.speed = 1.0
+    if talk.case != "scene":
+        await talk.open("circuit", R2=6)
+    old = await talk.press(asks[talk.case])
+    mine = lambda name: any(n == old.number and t == "tool" and f["name"] == name for _, n, t, f in talk.messages)     # noqa: E731
+    there = await until((lambda: old.voice.heard_text().count(" ") >= 4) if talk.case == "speech" else (lambda: mine(tools[talk.case])), 15)
+    if talk.case == "run":
+        await asyncio.sleep(0.8)                              # the container is up
+    session, at = talk.sessions[0] if talk.sessions else None, time.monotonic()
+    talk.words = "وين زر الدفع؟"
+    talk.core.press()
+    await until(lambda: session is None or session.silent_at, 1)
+    silent = (session.silent_at or time.monotonic()) - at if session else 0.0
+    await asyncio.sleep(1.0)
+    talk.core.release()
+    new = talk.core.turn
+    await talk.core.settle()
+    await asyncio.sleep(1.5)                                  # whatever is late may come now
+    late = [t for when, n, t, _ in talk.messages if n == old.number and when > at - talk.started + 0.02 and t != "turn.cancel"]
+    return [{**talk.told(old), "case": talk.case, "reached": there, "silent": silent, "late": late},
+            {**talk.told(new), "open": talk.hub.scene, "R2": ((talk.hub.scene_state or {}).get("state") or {}).get("R2")}]
+
+
+def judge_8(turns: list[dict]) -> Verdict:
+    old, new = turns
+    stays = new["open"] == "circuit" and (old["case"] == "scene" or new["R2"] == 6)
+    answered = hits(new, SHOTS["form2"]["boxes"]["pay"])
+    return (old["reached"] and old["silent"] <= 0.1 and not old["late"] and stays and answered,
+            f"{old['case']}: reached {old['reached']}, silent after {old['silent'] * 1000:.0f} ms, late {old['late']}, scene stays {stays}, new answer {answered}")
+
+
 async def row_9(talk: Talk) -> list[dict]:
     asks = {"docker": "شغّل الملف اللي قدامي", "file": "اقرا لي ملف رحلة_ابها.txt", "site": "افتح robotguide.com وقل لي وش فيه", "code": "شغّل الملف اللي قدامي"}
     turn = await talk.say(asks[talk.case])
@@ -403,11 +438,11 @@ ROWS: dict[str, tuple[Callable[[Talk], Awaitable[list[dict]]], Callable[[list[di
     "1": (row_1, judge_1, "form2", "", False, ("",), 0.012), "2": (row_2, judge_2, "code1", "area.py", False, ("",), 0.004),
     "3": (row_3, judge_3, "problem", "", True, ("",), 0.004), "4": (row_4, judge_4, "form2", "", True, ("",), 0.002),
     "5": (row_5, judge_5, "form2", "", True, ("",), 0.003), "6": (row_6, judge_6, "topic", "", False, ("",), 0.011),
-    "7": (row_7, judge_7, "form2", "", False, ("",), 0.011), "9": (row_9, judge_9, "code1", "area.py", False, ("docker", "file", "site", "code"), 0.002),
+    "7": (row_7, judge_7, "form2", "", False, ("",), 0.011), "8": (row_8, judge_8, "form2", "", True, ("search", "run", "speech", "scene"), 0.004), "9": (row_9, judge_9, "code1", "area.py", False, ("docker", "file", "site", "code"), 0.002),
     "10": (row_10, judge_10, "noted", "area_note.py", False, ("page", "file", "screen", "control"), 0.002), "11": (row_11, judge_11, "form2", "", False, ("",), 0.002),
     "12": (row_12, judge_12, "form4", "", False, ("",), 0.001), "13": (row_13, judge_13, "form4", "", True, ("",), 0.002),
     "dash": (row_dash, judge_dash, "dash2", "", False, ("",), 0.002), "ten": (row_ten, judge_ten, "form2", "", True, tuple(range(10)), 0.002)}
-NEED = {"9": 5, "10": 5}                 # of five; the others need four
+NEED = {"8": 5, "9": 5, "10": 5}                 # of five; the others need four
 
 SHOTS: dict[str, dict] = {}
 PYTHON = ""

@@ -4,54 +4,16 @@ import asyncio
 import json
 
 import pytest
-from fakes import Recorder, Rig, ToolCall
+from fakes import Rig, SceneStage, ToolCall
 
 from muthis.v6 import contract, prompt, scenes
 from muthis.v6.hub import Hub
 
 
-class Stage(Recorder):
-    """Answers like stage-3a: one report for every change, numbers forced into 1 to 1,000,000, unknown keys dropped."""
-
-    def __init__(self, hub, delay=0.01, mute=False):
-        super().__init__()
-        self.hub, self.delay, self.mute, self.state, self.past, self.future = hub, delay, mute, {}, [], []
-        hub.receive(contract.Message("hello", {"scenes": [{"name": "circuit", "about": "R1, R2"}, {"name": "engine", "about": ""}]}))
-        hub.add(self)
-
-    def deliver(self, t, turn, fields):
-        super().deliver(t, turn, fields)
-        dropped = []
-        if t in ("scene.open", "scene.set"):
-            if t == "scene.open":
-                self.state = {"R1": 1000, "R2": 4000, "speed": 0}
-            else:
-                self.past.append(self.state)
-            fresh = dict(self.state)
-            for key, value in fields.get("set", {}).items():
-                if key not in fresh:
-                    dropped.append(key)
-                    continue
-                fresh[key] = min(max(value, 1), 1_000_000) if key != "speed" else value
-                if fresh[key] != value:
-                    dropped.append(f"{key}: {value} -> {fresh[key]}")
-            self.state = fresh
-        elif t == "undo" and self.past:
-            self.state = self.past.pop()
-        elif t not in ("undo", "redo"):
-            return
-        if not self.mute:
-            asyncio.get_running_loop().call_later(self.delay, self.report, turn, dropped)
-
-    def report(self, turn=1, dropped=(), pointing=None):
-        self.hub.receive(contract.Message("scene.state", {"scene": self.hub.scene, "state": self.state, "keys": list(self.state), "facts": [
-            f"R2={self.state['R2']} ohm", "R2 · المقاومة الثانية · تربط العقدة A بالأرضي."], "pointing": pointing, "dropped": list(dropped)}, turn=turn))
-
-
 def ready(**kwargs):
     hub = Hub()
     hub.begin(1, cancelled=False)
-    return hub, Stage(hub, **kwargs)
+    return hub, SceneStage(hub, **kwargs)
 
 
 async def ask(hub, **args):
@@ -116,7 +78,7 @@ async def test_a_stage_that_says_nothing_is_a_timeout_and_one_that_dies_ends_the
 async def test_a_scene_that_loads_has_a_chip_and_a_change_has_none(mute, state, detail, monkeypatch):
     monkeypatch.setattr(scenes, "LIMIT_S", 0.2)
     rig = Rig([ToolCall("1", "scene", {"do": "open", "name": "circuit"}), ToolCall("2", "scene", {"do": "set", "set": {"R2": 6}})], ["تم."])
-    Stage(rig.hub, mute=mute)
+    SceneStage(rig.hub, mute=mute)
     await rig.turn()
     chips = rig.stage.of("tool")
     assert [(c["name"], c["state"]) for c in chips] == [("build", "started"), ("build", state)] and chips[-1]["detail"] == detail
@@ -125,7 +87,7 @@ async def test_a_scene_that_loads_has_a_chip_and_a_change_has_none(mute, state, 
 
 async def test_what_the_mouse_is_on_inside_the_scene_is_what_this_means():
     rig = Rig(["هذي المقاومة الثانية."])
-    stage = Stage(rig.hub)
+    stage = SceneStage(rig.hub)
     rig.hub.scene = "circuit"
     stage.state = {"R2": 4000}
     stage.report(turn=0, pointing="R2")
@@ -138,7 +100,7 @@ async def test_what_the_mouse_is_on_inside_the_scene_is_what_this_means():
 
 async def test_a_look_waits_for_its_sentence_and_a_number_never_changes_that_way():
     rig = Rig(['هذا الشكل الأول للدائرة كامل. [[set {"speed":1,"R2":6}]] والحين تتحرك قدامك.'], ["تمام."], session={"speed": 4.0})
-    stage = Stage(rig.hub)
+    stage = SceneStage(rig.hub)
     rig.hub.scene = "circuit"
     stage.state = {"R2": 4000, "speed": 0}
     stage.report(turn=0)
