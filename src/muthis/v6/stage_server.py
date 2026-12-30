@@ -9,6 +9,7 @@ import asyncio
 import hmac
 import logging
 import secrets
+import time
 from typing import Optional
 from urllib.parse import parse_qs, urlsplit
 
@@ -42,6 +43,7 @@ class StageServer:
     def __init__(self, hub: Hub) -> None:
         self._hub, self._server, self._link = hub, None, None
         self._token: Optional[str] = None
+        self.left_at = 0.0            # when the last stage went away
 
     async def start(self) -> None:
         from websockets.asyncio.server import serve
@@ -59,6 +61,16 @@ class StageServer:
         """The address with its token. Hand it to the stage; never log it."""
         return f"ws://127.0.0.1:{self.port}/?token={self._token}"
 
+    @property
+    def connected(self) -> bool:
+        return self._link is not None
+
+    def fresh_url(self) -> str:
+        """A new address for a stage that is started again; the old one may have been used up."""
+        if self._link is None:
+            self._token = secrets.token_urlsafe(32)
+        return self.url
+
     async def _admit(self, connection, request):
         given = parse_qs(urlsplit(request.path).query).get("token", [""])[0]
         if self._link is not None or not self._token or not hmac.compare_digest(given.encode(), self._token.encode()):
@@ -69,7 +81,7 @@ class StageServer:
     async def _serve(self, socket) -> None:
         link = self._link = _Link(socket)
         pump = asyncio.create_task(link.pump())
-        self._hub.add(link)
+        self._hub.add(link, stage=True)
         self._sync(link)
         try:
             async for raw in socket:
@@ -78,9 +90,9 @@ class StageServer:
             logger.info("[stage] connection ended (%s)", type(error).__name__)
         finally:
             pump.cancel()
-            self._hub.remove(link)
             self._hub.stage_gone()
-            self._link, self._token = None, secrets.token_urlsafe(32)
+            self._hub.remove(link, stage=True)
+            self._link, self._token, self.left_at = None, secrets.token_urlsafe(32), time.monotonic()
 
     def _receive(self, link: _Link, raw) -> None:
         try:

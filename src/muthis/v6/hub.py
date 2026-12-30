@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Optional, Protocol
+from typing import Any, Optional, Protocol
 
 from . import contract
 from .contract import Bad, Message, scene_values
@@ -21,23 +21,36 @@ class Hub:
     def __init__(self) -> None:
         self.live = 0
         self._sinks: list[Sink] = []
+        self._reserve: Optional[Sink] = None    # the built-in overlay: it draws only while no stage is connected
+        self._stages = 0
         self._now: dict[str, Any] = {}          # what the live turn has shown so far, for `sync`
         self.scenes: list[dict] = []            # from the stage's hello
         self.scene: str = ""                    # the open scene
         self.scene_state: Optional[dict] = None  # the last scene.state
-        self.pace = 1.0
-        self.on_pace: Callable[[float], None] = lambda value: None
+        self.voice = 1.0                        # the speed of the voice he chose; the pen is the stage's own
+        self.health: dict[str, dict] = {}       # the last real check of every service
         self._reset()
 
     def _reset(self) -> None:
         self._now = {"state": None, "heard": None, "say": [], "mark": {}, "tool": {}}
 
-    def add(self, sink: Sink) -> None:
+    def add(self, sink: Sink, *, stage: bool = False, reserve: bool = False) -> None:
+        if reserve:
+            self._reserve = sink
+            return
         self._sinks.append(sink)
+        self._stages += stage
+        if stage and self._stages == 1 and self._reserve:
+            self._reserve.deliver("turn.cancel", self.live, {})     # two drawings of one answer are one too many
 
-    def remove(self, sink: Sink) -> None:
-        if sink in self._sinks:
-            self._sinks.remove(sink)
+    def remove(self, sink: Sink, *, stage: bool = False) -> None:
+        if sink not in self._sinks:
+            return
+        self._sinks.remove(sink)
+        self._stages -= stage
+        if stage and not self._stages and self._reserve:
+            for t, fields in [("state", {"value": "idle"}), *self.full_state()]:
+                self._reserve.deliver(t, self.live, fields)
 
     # ── core to stage ──
 
@@ -61,7 +74,7 @@ class Hub:
         if dropped:
             logger.info("[hub] %s dropped %d field(s)", t, len(dropped))
         self._remember(t, clean)
-        for sink in list(self._sinks):
+        for sink in [*self._sinks, *([self._reserve] if self._reserve and not self._stages else [])]:
             try:
                 sink.deliver(t, turn, clean)
             except Exception:  # noqa: BLE001 - one broken stage must not cost the turn
@@ -69,8 +82,12 @@ class Hub:
         return True
 
     def _remember(self, t: str, fields: dict) -> None:
-        if t in ("state", "heard"):
+        if t == "state":
+            self._now[t] = {"value": fields["value"]}
+        elif t == "heard":
             self._now[t] = fields
+        elif t == "health":
+            self.health[fields["service"]] = fields
         elif t == "say":
             self._now["say"].append(fields)
         elif t in ("mark", "tool"):
@@ -88,7 +105,7 @@ class Hub:
         out += [("mark", m) for m in now["mark"].values()] + [("tool", m) for m in now["tool"].values()]
         if self.scene:
             out.append(("scene.open", {"scene": self.scene, "set": (self.scene_state or {}).get("state", {})}))
-        return out
+        return out + [("health", row) for row in self.health.values()]
 
     # ── scenes ──
 
@@ -125,21 +142,25 @@ class Hub:
     # ── stage to core ──
 
     def receive(self, message: Message) -> bool:
-        """False when the message is from an old turn. `hello` and `pace` belong to the connection."""
+        """False when nothing was taken. The open scene belongs to the session, so what the stage says about it counts
+        whatever turn it carries. Anything else from an old turn is dropped."""
         t, fields = message.t, message.fields
         if t == "hello":
             self.scenes = fields["scenes"]
             return True
-        if t == "pace":
-            self.pace = fields["value"]
-            self.on_pace(self.pace)
+        if t == "setting":
+            self.voice = fields["value"]
             return True
-        if message.turn != self.live:
+        if t == "pace":
+            return True
+        if message.turn != self.live and not (t.startswith("scene.") and fields["scene"] == self.scene):
             return False
         if t == "scene.state":
             self.scene, self.scene_state = fields["scene"], fields
         elif t == "scene.set" and self.scene_state and fields["scene"] == self.scene:
             self.scene_state = {**self.scene_state, "state": {**self.scene_state["state"], **fields["set"]}}
+        elif t == "scene.close" and fields["scene"] == self.scene:
+            self.scene, self.scene_state = "", None
         elif t == "error":
             logger.warning("[stage] %s: %s", fields["about"], fields["message"])
         return True

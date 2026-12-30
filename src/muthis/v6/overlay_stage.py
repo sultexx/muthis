@@ -1,7 +1,7 @@
 """The current overlay as a stage inside this process: marks, chips, captions and the state light.
 
 It receives the same messages as a stage on the socket and never thinks: it only turns them into
-drawing commands. Milestone 2 replaces the drawing.
+drawing commands. While a real stage is connected it receives nothing.
 """
 
 from __future__ import annotations
@@ -74,7 +74,9 @@ class OverlayStage:
     def _on_turn_start(self, _: dict) -> None:
         self._wipe()
 
-    _on_turn_cancel = _on_turn_start
+    def _on_turn_cancel(self, _: dict) -> None:
+        self._wipe()
+        self._overlay.clear_status_light()
 
     def _wipe(self) -> None:
         for timer in self._timers:
@@ -85,6 +87,8 @@ class OverlayStage:
         self._run(self._overlay.hide())
 
     def _on_state(self, fields: dict) -> None:
+        if "level" in fields:
+            return                                  # this overlay has nothing that moves with his voice
         value = fields["value"]
         self._overlay.set_state(value)
         if value == "speaking":

@@ -14,8 +14,10 @@ that can end a turn goes through `Turn._answer`, so there is one place to keep t
 
 from __future__ import annotations
 
+import array
 import asyncio
 import logging
+import math
 import time
 from typing import Any, AsyncIterator, Callable, Optional
 
@@ -41,6 +43,7 @@ MAX_MARKS = 3                    # the instructions ask for up to three
 MAX_EARLY = 3                    # pictures sent before the release
 FRAME_LIMIT_S = 0.6              # how long a release waits for a frame that is still being taken
 MIN_HOLD_S = 0.35
+LEVEL_EVERY_S = 0.1              # how often the stage hears how loud he is
 
 # Fixed lines he hears or reads. They never reach the model.
 MIC_LINE = "المايك ما يشتغل عندي، تأكد إنه موصول."
@@ -52,6 +55,15 @@ CREDIT_LINE = "رصيد ElevenLabs خلص، فما أقدر أسمعك ولا أ
 EMPTY_LINE = "ما طلع عندي جواب، اسألني بطريقة ثانية."
 BROKEN_LINE = "صار عندي خطأ، عيد سؤالك."
 STOPPED_LINE = "وانقطع الرد عندي هنا."
+
+
+def loudness(block: bytes) -> float:
+    """0 for a quiet room, 1 for a loud voice: the range from -55 to -15 decibels."""
+    samples = array.array("h", block[:len(block) // 2 * 2])[::4]
+    if not samples:
+        return 0.0
+    power = math.sqrt(sum(s * s for s in samples) / len(samples)) / 32768
+    return round(min(1.0, max(0.0, (20 * math.log10(power) + 55) / 40)), 2) if power else 0.0
 
 
 class NoAnswer(Exception):
@@ -92,13 +104,23 @@ class Core:
     def tee(self, open_stream: Callable[[Any], Any]) -> Callable[[Any], Any]:
         """Wrap the microphone's stream factory: every block also goes to the transcriber of its own hold."""
         def factory(on_block: Any) -> Any:
-            hearing = self.hearing
+            hearing, told = self.hearing, 0.0
 
             def both(data: Any, *rest: Any) -> None:
+                nonlocal told
                 on_block(data, *rest)
-                hearing.push(bytes(data))
+                block, now = bytes(data), time.monotonic()
+                hearing.push(block)
+                if now - told >= LEVEL_EVERY_S:
+                    told = now
+                    self.loop.call_soon_threadsafe(self._loud, hearing, loudness(block))
             return open_stream(both)
         return factory
+
+    def _loud(self, hearing: Any, level: float) -> None:
+        turn = self.turn
+        if turn is not None and turn.live and turn.transcriber is hearing and turn.time.released is None:
+            self.hub.send(turn.number, "state", value="listening", level=level)
 
     def _begin(self, transcriber: Any) -> None:
         old, self.number = self.turn, self.number + 1
@@ -478,7 +500,7 @@ class Turn:
             self.core.memory.add(self.words, heard, cut=cut)
 
     def _bill(self) -> None:
-        self.time.cost_usd += self.thought.extra_cost
+        self.time.cost_usd += self.thought.extra_cost + getattr(self.transcriber, "cost_usd", 0.0)
         if self.core.budget is not None and self.time.cost_usd > 0:
             self.core.budget.record_turn(self.time)
 

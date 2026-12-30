@@ -17,6 +17,9 @@ VERSION = 1
 STATES = ("idle", "listening", "thinking", "speaking")
 KINDS = ("circle", "underline", "arrow", "point")
 TOOL_STATES = ("started", "finished", "failed")
+SERVICES = ("mic", "voice", "model", "search", "docker", "documents")
+# The last word of a failed tool's `detail`. `HTTP 403` and the like stand beside these.
+REASONS = ("not running", "missing", "refused", "timeout", "too_big", "unsupported", "no_text", "no_credit", "failed")
 STYLES = ("ink", "plan", "real", "xray")
 LOOKS = ("ink", "line", "real", "xray", "off")      # what one part can wear
 MAX_PARTS = 64
@@ -164,11 +167,12 @@ def _scene_line(value: Any) -> dict:
 
 ID = number(0, 10 ** 9, whole=True)
 MS = number(0, 3_600_000, whole=True)
+STAMP = number(0, 2 ** 53, whole=True)          # milliseconds since 1970
 Fields = dict[str, tuple[Check, bool]]          # field -> (check, required)
 
 CORE_TO_STAGE: dict[str, Fields] = {
     "turn.start": {}, "turn.cancel": {},
-    "state": {"value": (one_of(*STATES), True)},
+    "state": {"value": (one_of(*STATES), True), "level": (number(0, 1), False)},     # level: how loud he is
     "heard": {"text": (text(2000), True)},
     "say": {"id": (ID, True), "text": (text(1000), True), "at_ms": (MS, True), "dur_ms": (MS, True)},
     "mark": {"id": (ID, True), "kind": (one_of(*KINDS), True), "box": (box, True), "note": (text(60), False),
@@ -179,6 +183,8 @@ CORE_TO_STAGE: dict[str, Fields] = {
     "scene.open": {"scene": (name, True), "set": (_set, False)},
     "scene.set": {"scene": (name, True), "set": (_set, True)},
     "undo": {}, "redo": {}, "scene.close": {}, "sync": {},
+    "health": {"service": (one_of(*SERVICES), True), "ok": (flag, True), "checked_ms": (STAMP, True),
+               "hint": (text(120), True)},
 }
 STAGE_TO_CORE: dict[str, Fields] = {
     "hello": {"scenes": (list_of(_scene_line, 40), True)},
@@ -186,7 +192,9 @@ STAGE_TO_CORE: dict[str, Fields] = {
                     "facts": (list_of(text(160), 20), False), "selected": (simple, False),
                     "pointing": (simple, False), "dropped": (list_of(text(80), 40), False)},
     "scene.set": {"scene": (name, True), "set": (_set, True)},
-    "pace": {"value": (number(0.5, 2.0), True)},
+    "scene.close": {"scene": (name, True)},                                  # he closed it, or it broke
+    "pace": {"value": (number(0.5, 2.0), True)},                             # the pen
+    "setting": {"key": (one_of("voice"), True), "value": (number(0.7, 1.2), True)},    # the speed of the voice
     "error": {"about": (text(80), True), "message": (text(300), True)},
     "sync": {},
 }
@@ -248,5 +256,5 @@ def unpack(raw: str | bytes, table: dict[str, Fields] = STAGE_TO_CORE) -> Messag
     return Message(t, clean, turn, seq, tuple(dropped))
 
 
-__all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "LOOKS", "Message", "SHARED", "STAGE_TO_CORE", "STATES", "TOOL_STATES", "VERSION",
-           "check", "pack", "plain_text", "scene_values", "unpack"]
+__all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "LOOKS", "Message", "REASONS", "SERVICES", "SHARED", "STAGE_TO_CORE", "STATES",
+           "TOOL_STATES", "VERSION", "check", "pack", "plain_text", "scene_values", "unpack"]

@@ -1,12 +1,15 @@
-"""Live transcription: the microphone is streamed to ElevenLabs while F9 is held."""
+"""Live transcription: the microphone is streamed to ElevenLabs while F9 is held. When ElevenLabs has no credit, refuses or
+stays silent, the whole recording goes to `gpt-transcribe` of OpenAI after the release."""
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import io
 import json
 import logging
 import time
+import wave
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import urlencode
 
@@ -43,18 +46,54 @@ class Refused(RuntimeError):
 
 
 class NoCredit(Refused):
-    """The account is empty. Every other way of transcribing uses the same account."""
+    """The ElevenLabs account is empty, so its other models need not be asked."""
+
+
+class OpenAIEars:
+    """The reserve: one request with the whole recording. Arabic and the key terms go along as hints."""
+    MODEL = "gpt-transcribe"
+    USD_PER_MINUTE = 0.0045            # read on 30 December 2026: developers.openai.com/api/docs/models/gpt-transcribe
+    LIMIT_S = 6.0
+
+    def __init__(self, key: str, *, client: Any = None) -> None:
+        self._key, self._client = key, client
+
+    def price(self, wav: bytes) -> float:
+        with wave.open(io.BytesIO(wav)) as sound:
+            return sound.getnframes() / sound.getframerate() / 60 * self.USD_PER_MINUTE
+
+    def _service(self) -> Any:
+        if self._client is None:
+            import openai
+            self._client = openai.AsyncOpenAI(api_key=self._key, max_retries=1, timeout=self.LIMIT_S)
+        return self._client
+
+    async def warm(self) -> None:
+        """Open the connection while he is still talking. Measured on 30 December 2026: 0.74 s with it, about 2 s without."""
+        try:
+            await self._service().models.retrieve(self.MODEL)        # costs nothing
+        except Exception as error:  # noqa: BLE001 - the real request will say what is wrong
+            logger.info("[hearing] the reserve is not warm (%s)", type(error).__name__)
+
+    async def __call__(self, wav: bytes) -> str:
+        answer = await self._service().audio.transcriptions.create(
+            file=("speech.wav", wav, "audio/wav"), model=self.MODEL, languages=[LANGUAGE], keywords=list(KEY_TERMS))
+        return answer.text or ""
 
 
 class Transcriber:
     """One hold. `push` may be called from the audio thread; everything else runs on the loop."""
 
     def __init__(self, loop: asyncio.AbstractEventLoop, api_key: str, *, connect: Connect = _connect,
-                 batch: Optional[Callable[[bytes], Awaitable[str]]] = None, models: tuple[str, ...] = MODELS) -> None:
-        self._loop, self._key, self._connect, self._batch, self._models = loop, api_key, connect, batch, models
+                 reserve: Optional[Callable[[bytes], Awaitable[str]]] = None, models: tuple[str, ...] = MODELS,
+                 on_refused: Callable[[str], None] = lambda reason: None) -> None:
+        self._loop, self._key, self._connect, self._reserve, self._models = loop, api_key, connect, reserve, models
+        self._on_refused = on_refused
+        self.cost_usd = 0.0             # of the reserve; ElevenLabs is paid in credits
         self._queue: asyncio.Queue[Optional[bytes]] = asyncio.Queue()
         self._audio = bytearray()       # kept so that a broken stream never loses what he said
         self._task: Optional[asyncio.Task] = None
+        self._warming: Optional[asyncio.Task] = None
         self.model = ""
         self.partial = ""
 
@@ -75,10 +114,14 @@ class Transcriber:
                 async with self._connect(address(model), {"xi-api-key": self._key}) as socket:
                     self.model = model
                     return await self._stream(socket)
-            except NoCredit:
-                raise
             except Exception as error:  # noqa: BLE001 - next model, then the whole recording
                 logger.warning("[hearing] %s failed (%s)", model, type(error).__name__)
+                if not self._ended and hasattr(self._reserve, "warm"):
+                    self._warming = self._warming or asyncio.ensure_future(self._reserve.warm())
+                if isinstance(error, NoCredit):
+                    raise
+                if self._ended and self._reserve is not None:
+                    break                       # he is waiting now, and the reserve is quicker than a second try
                 sent = len(self._audio)
                 self._replay()
         raise Refused(f"no live model, {sent} bytes kept")
@@ -149,7 +192,7 @@ class Transcriber:
                                       "audio_base_64": base64.b64encode(pcm).decode()}))
 
     async def finish(self, wav: Optional[bytes] = None) -> str:
-        """The key was released: commit, and return the words. Falls back to the whole recording."""
+        """The key was released: commit, and return the words. The whole recording is the way back."""
         self._ended = True
         self._queue.put_nowait(None)
         if self._task is None:
@@ -160,14 +203,21 @@ class Transcriber:
             logger.info("[hearing] %s, %d characters, %d ms after release", self.model, len(words),
                         (time.monotonic() - started) * 1000)
             return words
-        except (asyncio.CancelledError, NoCredit):
+        except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001
             logger.warning("[hearing] live transcription lost (%s)", type(error).__name__)
-        if self._batch is None or not wav:
+            self._on_refused("no_credit" if isinstance(error, NoCredit) else "refused")
+            if self._reserve is None:
+                raise
+        if not wav:
             return ""
-        self.model = "batch"
-        return (await self._batch(wav) or "").strip()
+        self.model = OpenAIEars.MODEL
+        self.cost_usd += self._reserve.price(wav) if hasattr(self._reserve, "price") else 0.0
+        words = (await self._reserve(wav) or "").strip()
+        logger.info("[hearing] %s, %d characters, %d ms after release", self.model, len(words),
+                    (time.monotonic() - started) * 1000)
+        return words
 
     async def abort(self) -> None:
         if self._task is not None and not self._task.done():
@@ -175,4 +225,4 @@ class Transcriber:
             await asyncio.gather(self._task, return_exceptions=True)
 
 
-__all__ = ["KEY_TERMS", "MODELS", "NoCredit", "Refused", "Transcriber", "address"]
+__all__ = ["KEY_TERMS", "MODELS", "NoCredit", "OpenAIEars", "Refused", "Transcriber", "address"]

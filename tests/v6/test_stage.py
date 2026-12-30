@@ -146,9 +146,9 @@ async def test_a_gap_in_seq_asks_for_sync_and_sync_gets_the_full_state():
     assert (await stage.until("mark"))[0]["box"] == [1, 2, 3, 4], "a stage that joins late sees the present"
     assert [m["seq"] for m in stage.got] == list(range(1, len(stage.got) + 1))
     assert {m["turn"] for m in stage.got} == {5}
-    await stage.send("pace", skip=3, value=1.1)
+    await stage.send("setting", skip=3, key="voice", value=1.1)
     await stage.until("sync")
-    assert hub.pace == 1.1
+    assert hub.voice == 1.1
     before = len(await stage.until("mark"))
     await stage.send("sync")
     await stage.until("mark", before + 1)

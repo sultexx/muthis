@@ -161,7 +161,6 @@ async def test_a_slow_window_tree_never_delays_the_turn():
 
 async def test_no_voice_still_shows_the_answer():
     rig = Rig(["الجواب مكتوب."], session={"fail": "open"})
-    rig.core.hub.on_pace = lambda v: None
     await rig.turn()
     assert rig.stage.of("say")[-1]["text"] == "الجواب مكتوب." and rig.core.memory.last().answered == "الجواب مكتوب."
 
