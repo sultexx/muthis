@@ -69,7 +69,7 @@ class OpenAIEars:
         return self._client
 
     async def warm(self) -> None:
-        """Open the connection while he is still talking. Measured on 30 December 2026, 19 clips: 0.85 s with it, 0.94 s without."""
+        """Open the connection while he is still talking. Median of 38 clips on 30 December 2026: 0.95 s with it, 0.98 without."""
         try:
             await self._service().models.retrieve(self.MODEL)        # costs nothing
         except Exception as error:  # noqa: BLE001 - the real request will say what is wrong

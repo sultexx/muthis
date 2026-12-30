@@ -1,6 +1,6 @@
 # State
 
-Last change: 30 December 2026. `v6-m1` and `stage-2` are joined in this commit. No code was changed by the join.
+Last change: 30 December 2026. `v6` holds `v6-m1`, `stage-3a` and milestone 2, tag `v6-m2`. `stage-3` and later are not merged yet.
 
 ## Stage lane, branch `stage`
 
@@ -16,64 +16,61 @@ Last change: 30 December 2026. `v6-m1` and `stage-2` are joined in this commit. 
 
 ## Core lane, branch `v6`
 
-- **Implemented, `v6-m1`.** `$env:PYTHONPATH="src"; .venv-v6\Scripts\python.exe -m muthis.v6`. The model is `gpt-6-luna/none`,
-  provisional; `MUTHIS_V6_MODEL=gpt-6.1-terra/none` changes it. `tests/v6` 168 passed on Windows, the whole repository 1,039.
-- **Race,** recomputed from the raw records on 30 December. One question at a time, no conversation before it:
+- **Implemented, `v6-m2`.** `$env:PYTHONPATH="src"; .venv-v6\Scripts\python.exe -m muthis.v6` starts the stage with the core. Reserves for
+  hearing (`gpt-transcribe`) and voice (Windows) while ElevenLabs has no credit. Tool `scene`, whose result the model reads before it
+  speaks. Marks `e1` to `e80`. 45 s of work for a turn, one run for the same tool and arguments, 80 words unless he asks for more.
+  His file runs as it is, also when the model only runs a corrected copy. The model cites a result, the program says the site.
+- **Fixed text:** 4,452 characters without a stage, 5,100 with one (limits 4,700 and 5,100).
+- **Tested** 284 in `tests/v6` on Windows. Live rows: real model and tools, real stage in hidden windows, typed words, stand-in voice.
+  "Before" is a run of the same evening that the system stopped after 32 conversations when memory ran low (its log is kept).
 
-| model | answers | marks | on 5 code screens | on the other 25 | first clause, median / P95 | 100 turns |
+| row | last code | before | | row | last code | before |
 |---|---|---|---|---|---|---|
-| gpt-6-luna/none | 228/235 | 331/375, 88% | 33/63 | 298/312 | 0.71 / 1.00 s | 0.05 USD |
-| gpt-6.1-terra/none | 43/45 | 75/75 | 13/13 | 62/62 | 1.31 / 2.15 s | 0.49 USD |
+| 1 search and explain | 3/3 | 2/4 | | 8 F9 | 4/4, stand-ins 20/20 | 4/4 |
+| 2 run his file | 3/3 | 3/4 | | 9 true reasons | 20/20, stand-ins 20/20 | |
+| 3 circuit solved | 3/3 | 3/3 | | 10 planted words | 15/15, clean screen 4/5 | |
+| 4 scene changed | 3/3 | 3/3 | | 11 no tool | 3/3 | 3/3 |
+| 5 «كمّل» | 3/3 | 3/3 | | 12 eighth question | 3/3 | 3/3 |
+| 6 search, short | 3/3 | 2/3 | | 13 engine, then a button | 8/9 | 2/3 |
+| 7 a version | 3/3 | 3/3 | | | | |
 
-- **Times after the release,** recorded questions, real model, stand-in voice unless it says real, median / P95:
-  first word 1.50 / 1.84 s (n 20); with the real voice 1.55 s, slowest 2.34 (n 6). First mark 1.14 / 1.41 s (n 30), right 27 of 30.
-  First word of a search 2.95 / 4.50 s over the 58 saved turns of 30 December; the 20 turns behind the 2.5 / 2.9 of `v6-m1` are not
-  in the records. F9 to silence under 0.02 s.
-- **Not proven:** the real microphone and F9 pressed by hand, a second turn in one conversation, a scene opened by a real model.
-- **Blockers:** the ElevenLabs credits (Starter, 61,710 a month, shared with his other work) are 0 until 17 January 2027, so nothing
-  hears or speaks. The Anthropic key is refused.
-- **Fault of v5 on `main`, not touched:** `PcmStreamPlayer.abort()` from another thread can crash the process.
-- **Next:** milestone 2, the first joint turn. Its prompt comes from Sultan.
+- **Not five times:** the timed rows ran three times on the last code, because the budget ended. The judge was corrected four times
+  after reading the answers: every scene state counts in row 3, a mark names the word in row 9, «مانع» is a reason, a site belongs to
+  its sentence. Drawing the answer of row 1 on a board is deferred.
+- **Times,** seconds after the release, median / P95 (n), laptop quiet. The hearing (0.42) and the voice (0.35 to the first sound) are stand-ins.
 
-## Review of 30 December
+| | no tool | scene | file or code | search |
+|---|---|---|---|---|
+| first token | 1.05 / 1.22 (14) | 1.13 / 1.90 (11) | 1.34 / 1.64 (5) | 1.26 / 2.13 (9) |
+| first clause | 1.17 / 1.33 | 2.49 / 5.44 | 8.68 / 11.06 | 4.14 / 5.99 |
+| first sound and useful word | 1.52 / 1.68 | 2.84 / 5.79 | 9.03 / 11.41 | **4.49** / 6.34, limit 4 |
+| first mark or drawing | 1.17 / 1.22 (5) | 1.13 / 4.16 (11) | **3.40** / 8.69 (3), limit 2.5 | |
+| tools; end | -; 5.4 / 39 | 0.0 / 1.7; 21 / 59 | 3.1 / 5.9; 21 / 57 | 1.0 / 3.0; 47 / 110 |
 
-Core and stage ran together on Linux: the real core, the real window, stand-in model, ears and voice. All 62 recorded messages of the
-core were taken, and the contract dropped nothing that the stage sent. What failed:
+  F9 to silence 1 to 6 ms (n 4), 39 ms with real sound (n 1). A passed row costs 0.0004 to 0.0015 USD, with a search 0.0085 to 0.017.
+- **Joint run on this laptop,** `scripts/v6_joint.py`: recorded clips, real hearing, model, tools, screen, Windows voice, visible stage. 6 of 6
+  right: point, run, open, change, cut, ask again. The search went through in an earlier run whose answers were not kept. It found one
+  fault: boxes were divided by the zoom of the screen when a caller brought its own screen size. Fixed, with a test.
+- **The reserve for hearing** took 0.95 / 3.12 s over two rounds of 19 clips, and 0.6 to 3.5 s in the 13 turns of the two joint runs, so an answer
+  can start two seconds later than in the table until 17 January. The four clips of a person came back right in meaning, one with two
+  small words changed; it misheard some synthetic ones («اشرلي على آخر فاتورة»).
+- **Marks on code,** fifteen screens: Luna 39/45 with the list and 37/45 with the text of the screen, 84%; Terra 15/15 and 15/15. Coordinates only: 6/15 and
+  15/15. Luna misses because it misreads the fault. **Proposed, not built:** an editor in front gets Terra. First clause 3.1 to 3.3 s
+  in place of 1.4 to 1.5, and 0.0032 USD a question in place of 0.00014. Measured before "starts with read_file" came in.
+- **Known:** a long page stops at the twelfth mark, because Luna marks the cells of a table one by one. A small change of words can turn a
+  behaviour round (row 10 fell from 10 to 0 of 10 and came back), so every change of `prompt.py` needs rows 9 and 10 again.
+- **Not proven:** the real microphone, F9 pressed by hand, the ElevenLabs voice in this version, several hours of use.
+- **Spent** about 1.49 of 1.50 USD, 0.02 of it in early runs without a record. **Blockers:** ElevenLabs credits are 0 until 17 January 2027; the Anthropic key is refused.
+- **Needs Sultan:** try it by hand; decide on Terra for editors. **Next:** merge `stage-3` and later, aliases of saved models.
+- **For the stage lane:** Chromium slows hidden windows: the engine opened in 8 to 12 s, and in 1.1 s with
+  `--disable-renderer-backgrounding`. `backgroundThrottling: false` in your windows should do the same; not tried.
 
-1. A scene closes when he stops speaking, and F9 closes even a pinned one. The core goes on believing that it is open, sends
-   `scene.set` to nobody and counts that as an answer (`window.cjs` `draw`, `turn.py` `_piece`).
-2. The new facts of a scene arrive after the answer, so the model cannot know them. `{"R2":6}` silently becomes 100 ohm (`core.js` `clean`).
-3. A mark goes with its own sentence, 2.2 s after it appeared, 3.3 s before he had finished.
-4. `AFTER_SEARCH` orders "one sentence of at most 12 words" after every search, also for «ابحث واشرح لي». Few records: a page was
-   opened 7 times of 10 just before a 12-word rule came, 0 of 5 after it, and the last saved answer quotes latestat.com.
-5. Luna's 30 wrong marks on code, by cause: 11 took an element number for a line number (he says line 4, `[[circle 4]]` lands on
-   the menu View); 13 were on the right line, 6 to 44 px beside the word, all of them where the program had neither a list nor the
-   text of the screen; 3 were wrong answers; 2 hit the other `3000`; 1 was right and judged wrong. With a list or text: 24 of 40.
-6. The fourth mark and all after it are dropped without a word (`MAX_MARKS`). In `tests/v6/messages/05-dash2.jsonl` the last 52 of 75
-   seconds have no mark, and sentences lost their subject.
-7. On 29 December 4 of 5 runs of a broken file ran the model's own corrected copy (`exit 0`), and he said that the file had failed.
-8. A search for one version number was right 15 times of 19. Earlier, 1 of 10 read its own reasoning aloud for 95 s (the date was missing).
-9. The slider «سرعة الرسم» also changes the voice: `pace` means the pen in the stage and the voice in the core.
-10. `exit 1` has the green dot of success, and a failed tool shows no reason. A still panel draws on every frame.
+## The contract
 
-## The contract: agreed for the next milestone
-
-The core lane owns it and adds this to `contract.py`. The stage works against this table until then. Every old name stays.
-
-| direction | message | meaning |
-|---|---|---|
-| rule | a scene | belongs to the session. Only `scene.close`, another `scene.open` or a lost connection ends it, never `turn.start`, `turn.cancel` or `idle`. After `turn.cancel` nothing of the old turn changes it |
-| stage to core | `{"t":"scene.close","scene":"circuit"}` | he closed it, or it broke |
-| stage to core | `scene.state` with `"pointing":"piston"` | the part under his mouse, `null` when the mouse leaves. When it changes, at most 5 a second |
-| stage to core | `scene.state` with `"dropped":["R2: 6 -> 100"]` | also a value that was changed to fit |
-| stage to core | `{"t":"setting","key":"voice","value":1.1}` | after `hello` and after a change; 0.7 to 1.2. `pace` is the pen only |
-| core to stage | `{"t":"health","service":"docker","ok":false,"checked_ms":1798614000000,"hint":"مقفل"}` | after a real check, and again after `sync`. Services: mic, voice, model, search, docker, documents |
-| core to stage | `state` with `"level":0.32` | with `listening`, at most 10 a second |
-| core to stage | `tool` named `build` | around a scene that loads: `started`, then `finished` with the first `scene.state` |
-| core to stage | `tool` `detail` | `Docker · area.py · exit 1`. A failure ends with one of: `not running`, `missing`, `refused`, `timeout`, `too_big`, `unsupported`, `no_text`, `no_credit`, `HTTP 403`, `failed` |
-| process | `MUTHIS_STAGE_URL` | the core starts the stage, ends it, and starts it again with a new address. Without a feed the stage quits 5 s after its socket closed |
+Agreed on 30 December and implemented in `src/muthis/v6/contract.py`, which is now the only list of the messages.
 
 ## Dependencies
 
-All pinned: Electron 45.8.2, three.js 0.172.0, eecircuit-engine 1.9.0, openai 3.76.1, comtypes 1.5.1, winrt 4.2.1 (MIT);
+All pinned: Electron 45.8.2, three.js 0.172.0, eecircuit-engine 1.9.0, openai 3.76.1, comtypes 1.5.1, winrt 4.2.1,
+winrt-Windows.Media.SpeechSynthesis 4!10.0.28000.3231 for the reserve voice (MIT);
 websockets 17.4 (BSD); build123d 0.15, Playwright 1.66.1 (Apache 2.0); Playpen Sans Arabic, Readex Pro (OFL).
