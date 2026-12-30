@@ -85,6 +85,7 @@ code: the pin, and marks that go with their sentence.
 12. **Both lanes test the same lines.** `npm test` reads every line of `tests/v6/messages/*.jsonl`, which the real core recorded. Save
     what the real stage sends (hello, scene.state, pointing, a changed value, scene.close, setting) as `examples/stage_messages/*.jsonl`,
     and the tests of the core will read those. Add a recording of one scene over four turns, with a cut in the third.
+13. **Cosmetic:** in the blueprint of the circuit the word `GND` stands on the lower dimension line.
 
 Tag `stage-3a` and push: the core lane is waiting for it. Then go on with part B.
 
