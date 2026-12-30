@@ -1,6 +1,6 @@
 // Scene 3: one line of a program, followed through the processor: on paper, then inside the chip.
 import { T, clamp, mix } from './kit.js';
-import { Store, Turn, STOP, glide, settle, ease, spring, calm } from './core.js';
+import { Store, Turn, STOP, glide, settle, ease, spring, calm, animate } from './core.js';
 import { buildChip, sketch, notes, shown, machine, LENGTH, moves, tell as tellStage, BLOCK, WAY, along, wire, code, hex, PLAN, STAGES } from './cpu.js';
 import { STYLES, PAPER, BLUE, styleIn } from './styles.js';
 import { norm, number } from './talk.js';
@@ -9,7 +9,7 @@ const FOCUS = [null, [-0.6, -4.7, 1.28], [-0.4, -2.2, 1.12], [0.7, 1.0, 1.25], [
 export class Cpu {
   constructor(app) {
     this.app = app; this.name = 'cpu'; this.title = 'معالج'; this.styles = STYLES; this.lines = new Map(); this.p = { lid: 1, go: [] };
-    this.store = new Store('cpu', { step: { num: [0, 3] }, style: { one: STYLES }, closed: { flag: true }, n: { num: [0, 400] }, st: { num: [0, 5] }, count: { num: [1, 9] }, sel: { ids: Object.keys(BLOCK), single: true }, slow: { flag: true } }, { step: 0, style: 'ink', closed: false, n: 2, st: 0, count: 3, sel: null, slow: false }, (a, b, j) => this.sync(a, b, j));
+    this.store = new Store('cpu', { step: { integer: true, num: [0, 3] }, style: { one: STYLES }, closed: { flag: true }, n: { integer: true, num: [0, 400] }, st: { integer: true, num: [0, 5] }, count: { integer: true, num: [1, 9] }, sel: { ids: Object.keys(BLOCK), single: true }, slow: { flag: true } }, { step: 0, style: 'ink', closed: false, n: 2, st: 0, count: 3, sel: null, slow: false }, (a, b, j) => this.sync(a, b, j));
   }
   get s() { return this.store.s; }
   page() { const c = code(this.s.count), paint = l => l.replace(/^(\w+)/, '<span class="k">$1</span>').replace(/\b(x\d+)\b/g, '<span class="r">$1</span>').replace(/(-?\b\d+\b)(?![^<]*<\/span>)/g, '<span class="n">$1</span>'), note = ['i = 3', 'sum = 0', 'sum += i', 'i -= 1', 'if (i != 0) repeat', 'save sum', 'read it back']; return { title: 'sum.s', dark: true, html: `<div class="code" dir="ltr">${c.map((l, i) => `<div data-l="${i}">${paint(l)}${' '.repeat(Math.max(1, 18 - l.length))}<span class="c"># ${note[i]}</span></div>`).join('')}</div>` }; }
@@ -34,11 +34,11 @@ export class Cpu {
   }
   show(s) { const v = shown(s); this.c.paint(v); this.c.lit = this.lit(s); this.c.state = s; if (this.c.l === 'plan' || this.c.r === 'plan') this.c.draft(s); this.rewrite(s); return Promise.resolve(); }
   lit(s) { const v = shown(s), l = {}; if (s.st === 1) l.pc = l.imem = 1; if (s.st === 2) l.ctl = l.regs = 1, v.imm !== null && (l.imm = 1); if (s.st === 3) l.alu = 1; if (s.st === 4 && v.cell !== null) l.dmem = 1; if (s.st === 5) l.regs = v.wrote !== null ? 1 : 0; return l; }
-  rewrite(s) { const { ink } = this.app; if (!this.art) return; for (const l of notes(s)) { const old = this.lines.get(l.key), sig = JSON.stringify([l.tokens, l.color]); if (old?.sig === sig) continue; if (old) ink.drop(i => old.items.includes(i)); const items = ink.math(l.tokens, l.x, l.y, l.size, { space: 'plan', color: l.color, align: l.align, group: 'p.v' }); if (!old) { if (s.step >= this.stage(l.key)) ink.show(items); } else { const t0 = performance.now(), f = t => { const u = clamp((t - t0) / (this.quick ? 200 : 520), 0, 1); items.forEach((it, i) => { it.p = clamp(u * 1.6 - i / items.length * 0.6, 0, 1); }); ink.dirty = true; if (u < 1) requestAnimationFrame(f); }; this.c.l !== 'ink' ? ink.show(items) : requestAnimationFrame(f); } this.lines.set(l.key, { sig, items }); } }
+  rewrite(s) { const { ink } = this.app; if (!this.art) return; for (const l of notes(s)) { const old = this.lines.get(l.key), sig = JSON.stringify([l.tokens, l.color]); if (old?.sig === sig) continue; if (old) ink.drop(i => old.items.includes(i)); const items = ink.math(l.tokens, l.x, l.y, l.size, { space: 'plan', color: l.color, align: l.align, group: 'p.v' }); if (!old) { if (s.step >= this.stage(l.key)) ink.show(items); } else { const t0 = performance.now(), f = t => { const u = clamp((t - t0) / (this.quick ? 200 : 520), 0, 1); items.forEach((it, i) => { it.p = clamp(u * 1.6 - i / items.length * 0.6, 0, 1); }); ink.dirty = true; if (u < 1) animate(f); }; this.c.l !== 'ink' ? ink.show(items) : animate(f); } this.lines.set(l.key, { sig, items }); } }
   async flow(a, b) { // the numbers travel, then the block they reach shows them
     const list = moves(a, b.st), ms = (this.quick ? 170 : this.s.slow ? 2900 : 1700), { ink } = this.app; if (!list.length) return this.show(b); const id = this.fid = (this.fid || 0) + 1; this.p.go = list.map((m, i) => ({ ...m, t: 0, puck: this.c.pucks[i], c: BLOCK[m.tone].tone }));
     if (this.s.style === 'ink' && this.art && !this.quick) for (const m of this.p.go) { const w = [wire(ink, m.bus, { color: m.c, w: 0.13, group: 'p.go' }), m.then ? wire(ink, m.then, { color: m.c, w: 0.13, group: 'p.go' }) : []].flat(); m.ink = w; }
-    const done = await glide('p.flow', ms, t => { for (const m of this.p.go) { m.t = clamp(t * 1.18 / (m.slow ? 1 : 1), 0, 1.18); if (m.ink) m.ink.forEach(i => { i.p = clamp(m.t * 1.1, 0, 1); }); } }); ink.erase('p.go', 420); if (id === this.fid || done) { this.show(this.s); } setTimeout(() => { if (id === this.fid) this.p.go = []; }, 260);
+    const done = await glide('p.flow', ms, t => { for (const m of this.p.go) { m.t = clamp(t * 1.18 / (m.slow ? 1 : 1), 0, 1.18); if (m.ink) m.ink.forEach(i => { i.p = clamp(m.t * 1.1, 0, 1); }); } }); ink.erase('p.go', 420); if (id === this.fid || done) { this.show(this.s); } glide('p.clear',260,t=>{if(t===1 && id===this.fid) this.p.go=[];});
   }
   go(a, b) { // paper to paper, paper to silicon, or a scan through the closed package
     const p = this.p, c = this.c, { space, R } = this.app, A = a.style, B = b.style, was = !PAPER[A], on = !PAPER[B], lid = b.style === 'xray' || b.closed ? 0 : 1, l0 = p.lid, end = () => c.wear(PAPER[this.s.style] ? this.s.style : 'solid'); this.app.lights(A, B, 1150); p.zoom = false; p.half = 0; c.root.visible = true; if (!on || !was) this.ready();

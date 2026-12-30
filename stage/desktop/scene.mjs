@@ -9,7 +9,8 @@ import { Rc } from '../scene-rc.js';
 import { attachTags } from '../tags.js';
 import { stage, preview } from './preview.mjs';
 import { Calculation } from './calculation.mjs';
-import { clamp } from '../core.js';
+import { factsFor, rc } from './facts.mjs';
+import { clamp, driveTransitions } from '../core.js';
 
 const models = { engine: Engine, gears: Gears, circuit: Circuit, rc: Rc, cpu: Cpu };
 if (preview) models.search=Calculation;
@@ -25,7 +26,7 @@ $('gl').addEventListener('webglcontextlost',fail);
 const space = new Space($('gl')), ink = new Ink($('ink'));
 const app = {
   ink, space, sheet: new Sheets($('sheet')), card: $('card'), four: $('four'),
-  wake() { ink.dirty=true; },
+  wake() { ink.dirty=true; wake(); },
   far(on, solid = on) { this.solid = solid; },
   room(style) { document.body.dataset.style = style; },
   lights(a, b, ms, solid) { this.far(!PAPER[b], solid); this.room(b); },
@@ -46,22 +47,58 @@ function fit() {
   ink.size(W, H, devicePixelRatio);
   scene?.resize?.(W, H);
   scene?.aim(0, true);
+  wake();
+}
+// Scene transitions share one frame queue. The web prototype keeps browser timing.
+const jobs=[];
+let pending=null, finishing=false;
+function wake() {
+  if (!broken && scene && pending===null) pending=requestAnimationFrame(render);
+}
+driveTransitions(fn=>{
+  if (finishing) fn(Infinity);
+  else { jobs.push(fn); wake(); }
+});
+function finish() {
+  finishing=true;
+  for (const fn of jobs.splice(0)) fn(Infinity);
+  for (const animation of document.getAnimations()) animation.finish();
+  if (scene.b?.target) {
+    for (const k of ['V','I']) Object.assign(scene.b.see[k],scene.b.target[k]);
+  }
+  if (scene.p && 'v' in scene.p)
+    scene.p.v=scene.s.speed*(scene instanceof Engine?3.4:1.5);
+  // Promise continuations from completed glides run before the next paint.
+  wake();
+}
+function moving() {
+  const s=scene.s;
+  return s.speed>0 || s.run || scene.p?.v>0 ||
+    (scene instanceof Circuit && !PAPER[s.style] && s.flow);
 }
 function render(now) {
+  pending=null;
   if (broken) return;
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  space.rig.step(dt);
-  if (scene instanceof Calculation && space.rig.far()>.00001) ink.dirty=true;
+  const dt = Math.max(0,Math.min(.05,(now-last)/1000));
+  last=now;
+  for (const fn of jobs.splice(0)) fn(now);
+  if (finishing) {
+    space.rig.jump({});
+    finishing=false;
+    ink.dirty=true;
+  } else space.rig.step(dt);
+  if (space.rig.far()>.0001) ink.dirty=true;
   scene.frame(dt);
   space.draw();
   tagLayer();
   ink.frame();
-  requestAnimationFrame(render);
+  if (jobs.length || moving() || space.rig.far()>.0001) wake();
 }
 
 function receive(m) {
   turn=m.turn;
+  if (m.t==='turn.cancel') { finish();return; }
+  if (m.t==='turn.start') { report();return; }
   const opening = m.t === 'scene.open';
   if (opening) {
     $('name').textContent=({search:'حساب النبضات · مثال تجريبي',engine:'المحرك',gears:'الترسان',cpu:'المعالج',rc:'المكثّف',circuit:'الدائرة'})[m.scene];
@@ -84,27 +121,49 @@ function receive(m) {
   app.panel();
   if (opening) {
     scene.aim(0, true);
-    requestAnimationFrame(render);
   }
+  wake();
   if (opening || m.t==='scene.set' || m.t==='undo' || m.t==='redo') $('part').textContent='';
   report(dropped);
 }
+let pointing=null, hoverTimer, lastHover=-Infinity, mouse;
 function report(dropped=[],picked) {
-  const store=scene.store;
-  const { look, ...state } = store.s; // v1 only accepts flat fields
-  const facts = scene.describe?.().facts || '';
+  const store=scene.store, state=store.s;
   stage.report(turn, {
-    scene: scene.name, state, keys: Object.keys(store.schema).filter(k => k !== 'look'),
-    facts: facts.match(/.{1,150}/gu)?.slice(0, 20) || [], selected: picked ?? state.sel ?? null, dropped
+    scene: scene.name, state, keys: Object.keys(store.schema),
+    facts: factsFor(scene), selected: picked ?? state.sel ?? null,
+    pointing, dropped:dropped.slice(0,40).map(x=>x.slice(0,80))
   });
 }
+function hit(x,y) {
+  if (y<45) return null;
+  return (scene instanceof Rc && !PAPER[scene.s.style] ? space.hit(x,y,scene.scope.root)?.part.name : scene.hit(x,y)) ?? null;
+}
+function hover() {
+  if (!scene || hoverTimer) return;
+  const gap=201-(performance.now()-lastHover);
+  if (gap>0) {
+    hoverTimer=setTimeout(()=>{hoverTimer=null;hover();},Math.ceil(gap));
+    return;
+  }
+  const id=mouse?hit(...mouse):null;
+  if (id===pointing) return;
+  lastHover=performance.now();
+  pointing=id;
+  report();
+}
+function leave() { mouse=null;hover(); }
+addEventListener('pointerleave',leave);
+document.documentElement.addEventListener('pointerleave',leave);
+addEventListener('blur',leave);
 
 export function pickAt(x,y) {
-  const id=scene instanceof Rc && !PAPER[scene.s.style] ? space.hit(x,y,scene.scope.root)?.part.name : scene.hit(x,y);
+  const id=hit(x,y);
+  wake();
   const field=scene.store.schema.sel;
   if (field) scene.store.set({sel:field.ids.includes(id)?id:null},{quiet:true,by:'out'});
   const ar=scene.parts?.[id]?.info.ar;
-  $('part').textContent=!id?'':ar || (scene instanceof Rc ? (id==='curve'?'منحنى الشحن':id) :
+  $('part').textContent=!id?'':ar || (scene instanceof Rc ? rc[id]?.[0] || id :
     scene instanceof Circuit ? id==='Vs'?'مصدر الجهد':'المقاومة '+id : scene.name_of?.(id) || id);
   report([],id);
   return id;
@@ -112,6 +171,7 @@ export function pickAt(x,y) {
 export function view() { return {...space.rig.g}; }
 export function orbit(dx,dy) {
   if (PAPER[scene.s.style]) return;
+  wake();
   const rig=space.rig;
   rig.time=.14;
   rig.g.yaw-=dx*.008;
@@ -119,6 +179,7 @@ export function orbit(dx,dy) {
   scene.turned=true;
 }
 export function zoom(dy) {
+  wake();
   const rig=space.rig;
   rig.time=.16;
   rig.g.zoom=clamp(rig.g.zoom-dy*.0012,Math.log(9),Math.log(360));
@@ -133,7 +194,8 @@ addEventListener('pointerdown',e=>{
   e.target.setPointerCapture(e.pointerId);
 });
 addEventListener('pointermove',e=>{
-  if (drag?.id!==e.pointerId) return;
+  if (!drag) { mouse=e.target.closest?.('header')?null:[e.clientX,e.clientY];hover();return; }
+  if (drag.id!==e.pointerId) return;
   const dx=e.screenX-drag.x, dy=e.screenY-drag.y;
   drag.moved+=Math.abs(dx)+Math.abs(dy);
   if (drag.mode==='rotate') {
@@ -152,13 +214,7 @@ addEventListener('pointerup',e=>{
   drag=null;
 });
 addEventListener('wheel',e=>{ if(scene) { e.preventDefault(); zoom(e.deltaY); } },{passive:false});
-$('reset').onclick=()=>{scene.turned=false; scene.aim(.4);};
-$('pin').onclick=()=>{
-  const on=$('pin').getAttribute('aria-pressed')!=='true';
-  $('pin').setAttribute('aria-pressed',on);
-  $('pin').textContent=on?'مثبّت':'تثبيت';
-  stage.action('pin',on);
-};
+$('reset').onclick=()=>{scene.turned=false; scene.aim(.4);wake();};
 $('close').onclick=()=>stage.action('close');
 
 fit();

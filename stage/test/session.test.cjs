@@ -49,7 +49,7 @@ test('hello first, independent counters, repeats and late turns go nowhere', () 
   feed(2, 'scene.open', { scene: 'engine' });
   feed(3, 'sync');
   assert.deepEqual(drawn.map(m => m.t), ['turn.start', 'state', 'turn.cancel', 'turn.start']);
-  assert.deepEqual(sent.map(m => [m.v, m.t, m.turn, m.seq]), [[1, 'hello', 0, 1], [1, 'hello', 3, 2]]);
+  assert.deepEqual(sent.map(m => [m.v, m.t, m.turn, m.seq]), [[1, 'hello', 0, 1], [1,'setting',0,2], [1, 'hello', 3, 3], [1,'setting',3,4]]);
 });
 
 test('request one snapshot on a gap, suppress partial updates and allow a same-turn snapshot', () => {
@@ -59,8 +59,8 @@ test('request one snapshot on a gap, suppress partial updates and allow a same-t
   feed(9, 'state', { value: 'speaking' });
   feed(9, 'turn.start');
   feed(9, 'state', { value: 'idle' });
-  assert.deepEqual(sent.map(m => m.t), ['hello', 'sync']);
-  assert.equal(sent[1].turn, 9);
+  assert.deepEqual(sent.map(m => m.t), ['hello', 'setting', 'sync']);
+  assert.equal(sent[2].turn, 9);
   assert.deepEqual(drawn.map(m => m.t), ['turn.start', 'turn.start', 'state']);
   assert.equal(drawn[1].snapshot, true);
 });

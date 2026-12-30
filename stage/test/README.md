@@ -33,13 +33,15 @@ A launcher can set `MUTHIS_STAGE_URL` for a real v1 server. An optional `MUTHIS_
 is a separate one-use loopback WebSocket URL provided by the launcher. Keep this socket open
 across server restarts. Each text frame carries one fresh v1 URL. Both addresses have the
 same restricted form, with a random port and one-use token. Pass them privately through the
-environment and never log them. Without a fresh URL the disconnected stage waits. See
+environment and never log them. With a feed the stage waits for the next address. Without one it quits five seconds after disconnecting. See
 `dev/fake_core.py` for the launcher and simulated extensions.
 
 ```powershell
 npm test
 .\.venv\Scripts\python test/test_replay.py
 .\.venv\Scripts\python test/restart.py
+.\.venv\Scripts\python test/exit.py
+npm run joint
 npm run body
 npm run panel
 npm run quiet
@@ -50,11 +52,18 @@ npm run measure -- --positions --scale=1.25
 npm run measure -- --positions --scale=1.5
 ```
 
-The first three check the protocol, real server, token rotation, reconnection and replay.
+Node reads every recorded core message in `tests/v6/messages`. The Python checks exercise
+the real server, token rotation, reconnection, shutdown and replay. The joint test drives a
+real panel from `examples/joint/circuit.jsonl` over four turns, interrupts the third and
+checks that the stale update cannot reach the panel. Use `npm run joint -- --record` to
+regenerate the outgoing fixture in `examples/stage_messages` from the stage serializer.
+Pointer events are synthetic. The native probe checks WS_EX_NOACTIVATE and hit targets
+without injecting clicks or changing the foreground application.
 The Electron tests sample slide positions, exercise window controls, probe the native panel
 edges, lose a WebGL context, open another scene, play all recordings and check all styles.
 Use `npm run review` for a shorter pass. The measurement opens the
-actual transparent window. It checks native hit testing, capture exclusion with a one-pixel
+actual transparent window with an engine panel already visible. It samples system load,
+counts GL calls and animation frames in the stationary panel and then runs the engine. It checks native hit testing, capture exclusion with a one-pixel
 GDI sample of a synthetic swatch, and mark coordinates in the physical canvas. The scale
 option changes Electron's renderer pixel ratio while leaving Windows settings alone.
 The full run times two animation frames and a readback of the mark after delivery, checks for late work and idle

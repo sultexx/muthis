@@ -37,7 +37,8 @@ const checks = {
 };
 
 class Session {
-  constructor(write, draw) {
+  constructor(write, draw, preferences={voice:1}) {
+    this.preferences=preferences;
     this.write = write;
     this.draw = draw;
     this.sent = this.seen = this.turn = 0;
@@ -46,7 +47,19 @@ class Session {
   send(t, fields = {}) {
     this.write(JSON.stringify({ v: 1, turn: this.turn, seq: ++this.sent, t, ...fields }));
   }
-  start() { this.send('hello', { scenes }); }
+  start() {
+    this.send('hello', { scenes });
+    this.send('setting',{key:'voice',value:this.preferences.voice});
+  }
+  report(turn,fields,closed) {
+    if (!fields) {
+      this.scene=null;
+      if (closed) this.send('scene.close',{scene:closed});
+    } else if (turn===this.turn && !this.waiting) {
+      this.scene=fields;
+      this.send('scene.state',fields);
+    }
+  }
   read(raw) {
     if (typeof raw !== 'string' || Buffer.byteLength(raw) > 65536) return;
     let m;

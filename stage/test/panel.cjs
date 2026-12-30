@@ -55,10 +55,10 @@ async function test() {
   await wait(220);
   const moved=panel.win.getBounds();
   assert.ok(moved.x>r.x+60 && moved.y>r.y+30 && moved.width<r.width-60 && moved.height<r.height-65);
-  await run('document.querySelector("#pin").click()');
-  await wait(100);
+  assert.equal(panel.win.isFocused(),false);
   draw('state',{value:'idle'});
-  assert.ok(desktop.scene?.pinned);
+  draw('turn.cancel');
+  assert.equal(desktop.scene,panel);
   await expectClose(panel,'document.querySelector("#close").click()');
   assert.equal(desktop.scene,null);
   assert.ok(!desktop.win.isDestroyed());
@@ -74,6 +74,6 @@ async function test() {
   assert.equal(state?.scene,'cpu');
   draw('turn.cancel');
   console.log('scene failure contained, replacement opened');
-  console.log('picked',part.id,'orbit, zoom, move, resize, pin, close passed');
+  console.log('picked',part.id,'orbit, zoom, move, resize, cancel, close passed');
 }
 test().then(()=>app.exit(0),e=>{console.error(e);app.exit(1);});

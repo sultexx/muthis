@@ -19,13 +19,22 @@ class Replay(unittest.IsolatedAsyncioTestCase):
         await server.start()
         self.addAsyncCleanup(server.close)
         async with connect(server.url, proxy=None) as ws:
-            rows = [json.loads(await asyncio.wait_for(ws.recv(), 2)) for _ in range(8)]
+            rows = [json.loads(await asyncio.wait_for(ws.recv(), 2)) for _ in range(7)]
             self.assertEqual({m["service"] for m in rows if m["t"] == "health"},
                              {"mic", "model", "voice", "docker", "search", "documents"})
-            self.assertEqual(rows[-1]["t"], "setting")
             await ws.send(fake.contract.pack("setting", 0, 1, {"key": "voice", "value": 1.2}))
-            await ws.send(fake.contract.pack("sync", 0, 2, {}))
+            hub.scene = "circuit"
+            await ws.send(fake.contract.pack("scene.close", 0, 2, {"scene": "circuit"}))
+            await ws.send(fake.contract.pack("sync", 0, 3, {}))
             self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 2))["t"], "turn.start")
+
+            self.assertEqual(hub.voice, 1.2)
+            self.assertFalse(hub.scene)
+
+    def test_joint_recording(self):
+        for path in (fake.STAGE.parent / "examples/stage_messages").glob("*.jsonl"):
+            for line in path.read_text(encoding="utf-8").splitlines():
+                self.assertFalse(fake.contract.unpack(line, fake.STAGE_MESSAGES).dropped)
 
     @unittest.skipUnless(sys.platform == "win32", "Windows display coordinates")
     def test_physical_desktop(self):

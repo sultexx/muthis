@@ -92,7 +92,6 @@ window.previewAction = (type,b) => {
   if (!scene) return;
   if (type==='close' || type==='broken') close();
   if (type==='broken') ink({t:'say',id:0,text:'تعذّر عرض المجسّم. جرّب فتحه من جديد.',dur_ms:3000});
-  if (type==='pin') scene.pinned=b;
   if (type==='bounds') {
     const w=Math.min(desk.clientWidth,Math.max(380,b.width)), h=Math.min(desk.clientHeight,Math.max(300,b.height));
     Object.assign(scene.style,{left:Math.max(0,Math.min(desk.clientWidth-w,b.x))+'px',
@@ -105,7 +104,12 @@ window.previewAction = (type,b) => {
   }
 };
 function send(m) {
-  if (m.t==='turn.cancel' || (!scene?.pinned && (m.t==='scene.close' || (m.t==='state' && m.value==='idle')))) close();
+  if (m.t==='scene.close' || m.t==='offline') close();
+  if (scene && ['turn.start','turn.cancel'].includes(m.t)) {
+    if (m.t==='turn.cancel') scene.getAnimations().forEach(a=>a.finish());
+    if (scene.contentWindow.previewMessage) scene.contentWindow.previewMessage(m);
+    else queue.push(m);
+  }
   if (m.t==='scene.open') {
     close();
     const frame = scene = document.createElement('iframe');

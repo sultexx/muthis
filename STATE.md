@@ -4,11 +4,15 @@ Last change: 30 December 2026. `v6-m1` and `stage-2` are joined in this commit. 
 
 ## Stage lane, branch `stage`
 
-- **Implemented, `stage-2`:** the character, his movement, tool forms, 8 marks, the panel, the studio, tray, settings, status.
-  Studio: `npm --prefix stage run studio`. How to test: `stage/test/README.md`.
-- **Measured by the lane on Windows** (RTX 4060 Laptop, 1920×1080, 144 Hz): engine scene 720 of 720 frames within 20 ms, idle
-  0.065% CPU, first ink 48 ms, cancel 31 ms, marks within 1.35 px at 100/125/150%, one real screen, a second one simulated.
-- **Next:** task 3 of `stage/PLAN.md`.
+- **Implemented `stage-3a`.** One panel across turns, instant transition finish on a cut, local close reports,
+  pointing, values and part facts, visible corrections, three marks through idle + 6 s, voice setting and exit timer.
+- **Tested** 20 Node cases including all 62 core rows, 4 Python cases. `npm run joint` kept the same real panel
+  across four turns and a cut. See `examples/joint` and `examples/stage_messages`. Fake voice and pointer events.
+  Native no-activation style and 706 outside points passed. Reconnected with feed, exited after 5.45 s without.
+- **Measured** one Windows 125% display, RTX 4060 Laptop, 1920×1080 at 144 Hz. Panel open, ink 29.5 ms, cancel 29.9 ms.
+  717/717 intervals ≤20 ms, p95 8.7 ms. Still panel 0 frames, app 0.078% CPU. System CPU 11.4% idle, 26.6% moving.
+  Renderer 100/125/150% errors 1.02/1.39/1.42 px. At 39% initial system CPU one earlier scale run took 121.3 ms to show ink.
+- **Next** pilot motor. Live core integration belongs to the core lane. No new dependencies.
 
 ## Core lane, branch `v6`
 

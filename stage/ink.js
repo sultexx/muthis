@@ -1,7 +1,7 @@
 // The ink layer: strokes with a hand's pressure, handwriting, highlighter, arrows, and the drop that draws them.
 // A stroke lives in a space ("screen", or a plane inside the 3D scene), so it stays on what it was drawn on.
 import { glyph, layout } from './glyphs.js';
-import { clamp, mix, ease, calm } from './core.js';
+import { clamp, mix, ease, calm, animate } from './core.js';
 const TAU = Math.PI * 2, HAND = '"Playpen Sans Arabic","Segoe Print",cursive';
 
 export class Ink {
@@ -61,7 +61,7 @@ export class Ink {
   measure(it) { this.x.save(); this.x.setTransform(1, 0, 0, 1, 0, 0); this.x.font = `${it.weight || 700} 100px ${HAND}`; const w = this.x.measureText(it.str).width * it.size / 100; this.x.restore(); return w; }
   show(list) { [].concat(list).flat(9).forEach(it => { it.p = 1; it.a = 1; }); this.dirty = true; }
   of(test) { return this.items.filter(typeof test === 'function' ? test : it => it.group === test || it.group.startsWith(test + '.')); }
-  async erase(test, ms = 260) { const l = this.of(test); if (!l.length) return; const a0 = l.map(i => i.a), t0 = performance.now(); l.forEach(i => { i.dying = true; }); await new Promise(ok => { const f = now => { const t = calm ? 1 : clamp((now - t0) / ms, 0, 1); l.forEach((it, i) => { it.a = a0[i] * (1 - t); }); this.dirty = true; t < 1 ? requestAnimationFrame(f) : ok(); }; requestAnimationFrame(f); }); this.items = this.items.filter(i => !l.includes(i)); this.dirty = true; }
+  async erase(test, ms = 260) { const l = this.of(test); if (!l.length) return; const a0 = l.map(i => i.a), t0 = performance.now(); l.forEach(i => { i.dying = true; }); await new Promise(ok => { const f = now => { const t = calm ? 1 : clamp((now - t0) / ms, 0, 1); l.forEach((it, i) => { it.a = a0[i] * (1 - t); }); this.dirty = true; t < 1 ? animate(f) : ok(); }; animate(f); }); this.items = this.items.filter(i => !l.includes(i)); this.dirty = true; }
   drop(test) { const l = new Set(this.of(test)); this.items = this.items.filter(i => !l.has(i)); this.dirty = true; }
   clear() { this.items = []; this.rings = []; this.dirty = true; }
 

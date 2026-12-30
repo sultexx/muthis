@@ -1,6 +1,6 @@
 // Scene: a four-stroke engine. Drawn by hand, measured, cast in metal, seen through: one model, four styles, and it runs in all of them.
 import { T, looks, softShadow, clamp, mix } from './kit.js';
-import { Store, Turn, STOP, glide, settle, ease, calm } from './core.js';
+import { Store, Turn, STOP, glide, settle, ease, calm, animate } from './core.js';
 import { buildEngine, ROD } from './engine.js';
 import { probe, clean, creaseLines } from './sketch.js';
 import { STYLES, PAPER, BLUE, bluesheet, whiteboard, block, dim, center, write, styleIn } from './styles.js';
@@ -42,7 +42,7 @@ export class Engine extends Model {
   // ---- what changed? ----
   sync(a, b, jump) {
     if (a.stroke !== b.stroke) this.setStroke(b.stroke); const jobs = [this.dressUp(a, b, jump)];
-    if (a.explode !== b.explode) { const e0 = this.p.e; jobs.push(glide('e.x', jump ? 600 : 1300, t => { this.p.e = mix(e0, b.explode, ease(t)); })); } if (a.pv !== b.pv) this.pvCard(b.pv); if (a.style === b.style && (a.cam !== b.cam || a.explode !== b.explode || a.iso.join() !== b.iso.join())) { this.turned = false; requestAnimationFrame(() => this.aim(1)); }
+    if (a.explode !== b.explode) { const e0 = this.p.e; jobs.push(glide('e.x', jump ? 600 : 1300, t => { this.p.e = mix(e0, b.explode, ease(t)); })); } if (a.pv !== b.pv) this.pvCard(b.pv); if (a.style === b.style && (a.cam !== b.cam || a.explode !== b.explode || a.iso.join() !== b.iso.join())) { this.turned = false; animate(() => this.aim(1)); }
     if (a.sel !== b.sel) this.flash(b.sel); this.sizes(); this.app.panel(); return Promise.all(jobs);
   }
   sizes() { const s = this.s; this.dimension(s.style === 'plan' && s.explode < 0.5 && !s.iso.length && s.cam === 'auto' ? 1 : 0); }
@@ -52,7 +52,7 @@ export class Engine extends Model {
     if (!this.E) return false; const p = this.p, s = this.s, E = this.E, now = performance.now(), paper = PAPER[s.style]; this.L.width.value = clamp(this.app.space.rig.scale * 0.05, 1.5, 3.4); p.v += ((p.demo ?? s.speed) * 3.4 - p.v) * Math.min(1, dt * 5); if (Math.abs(p.v) < 0.002) p.v = 0; p.phi += p.v * dt; const alive = !s.iso.length && p.e < 0.02 && !!p.live;
     E.root.userData.running = alive; const st = E.pose(p.phi, p.e); if (!alive) E.extras.forEach(m => { m.visible = false; }); else { E.extras.forEach(m => { if (m.isLight) m.visible = true; }); if (paper) E.extras[1].visible = false; } this.floor.position.y = E.parts.stand.position.y - 2.64; this.floor.visible = !paper && this.lookOf(s, 'stand') !== 'off';
     if (!calm && p.v > 0.05) this.L.beat.value = Math.floor(now / 190) % 50; this.L.scan.value = s.style === 'xray' && !calm ? mix(LOW, HIGH + 5 * p.e, 0.5 - 0.5 * Math.cos(now / 1500)) : -1e4;
-    if (this.lamps !== alive) { this.lamps = alive; this.four(alive); } if (st.stroke !== this.at4) { this.at4 = st.stroke; this.app.four?.children && [...this.app.four.children].forEach((f, i) => f.classList.toggle('on', i === st.stroke)); } if (s.pv) this.dotPV(); if (!this.turned && !paper && !this.app.space.rig.held && p.live && !calm && !s.iso.length) this.app.space.rig.g.yaw += dt * 0.05 * Math.sin(now / 5200); return true;
+    if (this.lamps !== alive) { this.lamps = alive; this.four(alive); } if (st.stroke !== this.at4) { this.at4 = st.stroke; this.app.four?.children && [...this.app.four.children].forEach((f, i) => f.classList.toggle('on', i === st.stroke)); } if (s.pv) this.dotPV(); if (p.v && !this.turned && !paper && !this.app.space.rig.held && p.live && !calm && !s.iso.length) this.app.space.rig.g.yaw += dt * 0.05 * Math.sin(now / 5200); return true;
   }
   tidy() { this.p.live = true; this.p.demo = undefined; this.settleLooks(); if (this.E) this.sizes(); this.p.names = true; }
   // ---- labels ----

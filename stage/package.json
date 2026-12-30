@@ -6,6 +6,7 @@
     "start": "node desktop/start.cjs",
     "studio": "electron . --studio",
     "review": "electron test/studio.cjs",
+    "joint": "electron test/joint.cjs",
     "panel": "electron test/panel.cjs",
     "body": "electron test/body.cjs",
     "quiet": "electron test/quiet.cjs",
