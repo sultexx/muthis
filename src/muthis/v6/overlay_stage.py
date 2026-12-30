@@ -14,6 +14,7 @@ from ..shapes import Shape
 from .elements import mouse_position
 
 MARKS_STAY_S = 8.0             # after the answer ended
+SHOWN = 3                      # marks at a time, like the stage: a fourth takes the place of the oldest
 CHIP_STAYS_S = 2.5
 VERBS = {"search": "يبحث", "open_page": "يفتح الصفحة", "run_code": "يشغّل الكود", "read_file": "يقرأ الملف",
          "ask_document": "يقرأ المستند", "look": "يشوف الشاشة"}
@@ -125,7 +126,7 @@ class OverlayStage:
         self._redraw()
 
     def _redraw(self) -> None:
-        self._run(self._overlay.draw_shapes([s for group in self._shapes.values() for s in group]))
+        self._run(self._overlay.draw_shapes([s for group in list(self._shapes.values())[-SHOWN:] for s in group]))
 
     def _on_tool(self, fields: dict) -> None:
         if fields["name"] == "look" and fields["state"] == "started":

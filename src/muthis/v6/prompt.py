@@ -22,7 +22,7 @@ SHOW
   [[circle e12]] [[underline e12]] [[arrow e12]] [[point e12]]   e12 is a line of SCREEN ELEMENTS.
   [[circle "pritn" 263,161]]   anything else, like a word in code: only the word that matters, copied exactly, and its x,y in the picture.
   [[arrow e12|اضغط هنا]]   a note of up to four words, when it helps.
-- Up to three marks in one answer, in the order you mention them.
+- Every thing on the screen that you explain gets its own mark, right before its words.
 - «هذا» and «هنا» mean POINTER, the thing under his mouse.
 - Cannot see it, or not sure which one? Say what to look for, and do not mark.
 

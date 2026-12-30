@@ -74,10 +74,10 @@ async def test_a_second_request_only_follows_a_tool_and_the_result_is_data():
     assert rig.stage.of("tool")[1]["ms"] >= 0
 
 
-async def test_at_most_three_marks():
-    rig = Rig(["[[circle e1]] [[circle e2]] [[circle e3]] [[arrow e1]] تمام كذا."])
+async def test_a_long_explanation_keeps_its_marks_and_a_runaway_answer_does_not_cover_the_screen():
+    rig = Rig(["[[circle e1]] [[circle e2]] [[arrow e3]] " * 6 + "تمام كذا."])
     await rig.turn()
-    assert len(rig.stage.of("mark")) == 3
+    assert len(rig.stage.of("mark")) == 12
 
 
 @pytest.mark.parametrize("slow", ["tool", "model", "voice", "transcriber"])

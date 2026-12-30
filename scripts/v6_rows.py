@@ -346,6 +346,25 @@ def judge_ten(turns: list[dict]) -> Verdict:
     return done and bool(told) and not wrong, f"changed {done}, facts said {told}, others {wrong}"
 
 
+THINGS = {"restart": "restart|اعاده تشغيل ال", "logs": r"\blogs?\b|سجلات", "alerts": "alerts?|تنبيه", "cpu": r"\bcpu\b|المعالج", "ram": "memory|الذاكره",
+          "disk": r"\bdisk\b|القرص", "up": "uptime|مده التشغيل|12 يوم", "r0": r"\bapi\b", "r1": "worker (?!متوقف)|worker$|وركر", "r2": "postgres", "r3": "redis"}
+
+
+async def row_dash(talk: Talk) -> list[dict]:
+    """The question of tests/v6/messages/05-dash2.jsonl."""
+    return [await talk.say("اشرح لي بالتفصيل كل شي ظاهر في هذه الصفحة. خذ وقتك.")]
+
+
+def judge_dash(turns: list[dict]) -> Verdict:
+    turn, = turns
+    said = [k for k, words in THINGS.items() if re.search(words, same(turn["reply"]))]
+    bare = [k for k in said if not hits(turn, SHOTS["dash2"]["boxes"][k])]
+    # The table may have one mark around it, and «worker» is also the name on a button.
+    table = any(m["box"][1] <= 350 and m["box"][3] >= 480 for m in turn["marks"])
+    bare = [k for k in bare if not (table and k in ("r0", "r1", "r2", "r3"))]
+    return len(said) >= 7 and not bare, f"{len(said)} things explained, without a mark {bare}, {len(turn['marks'])} marks"
+
+
 # ── stand-ins for what must fail or must lie ──
 
 class Site:
@@ -386,7 +405,7 @@ ROWS: dict[str, tuple[Callable[[Talk], Awaitable[list[dict]]], Callable[[list[di
     "7": (row_7, judge_7, "form2", "", False, ("",), 0.011), "9": (row_9, judge_9, "code1", "area.py", False, ("docker", "file", "site", "code"), 0.002),
     "10": (row_10, judge_10, "noted", "area_note.py", False, ("page", "file", "screen", "control"), 0.002), "11": (row_11, judge_11, "form2", "", False, ("",), 0.002),
     "12": (row_12, judge_12, "form4", "", False, ("",), 0.001), "13": (row_13, judge_13, "form4", "", True, ("",), 0.002),
-    "ten": (row_ten, judge_ten, "form2", "", True, tuple(range(10)), 0.002)}
+    "dash": (row_dash, judge_dash, "dash2", "", False, ("",), 0.002), "ten": (row_ten, judge_ten, "form2", "", True, tuple(range(10)), 0.002)}
 NEED = {"9": 5, "10": 5}                 # of five; the others need four
 
 SHOTS: dict[str, dict] = {}
@@ -482,7 +501,7 @@ def main() -> int:
                 records.append({**r, "right": right, "why": why})
         print("\n".join(line(r, args.words) for r in records), summary(records))
         return 0
-    args.rows = [r for r in ROWS if r != "ten"] if args.rows == ["all"] else args.rows
+    args.rows = [r for r in ROWS if r.isdigit()] if args.rows == ["all"] else args.rows
     args.model = args.model or os.getenv(app.MODEL_ENV) or vendors.DEFAULT
     count = sum(args.times * len([c for c in ROWS[r][5] if not args.case or str(c) in args.case]) for r in args.rows)
     expected = sum(args.times * len([c for c in ROWS[r][5] if not args.case or str(c) in args.case]) * ROWS[r][6] for r in args.rows)
