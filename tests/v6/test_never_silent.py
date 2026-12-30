@@ -9,7 +9,8 @@ from fakes import Rig, SlowToolbox, ToolCall
 
 from muthis.v6 import turn as turn_module
 from muthis.v6 import voice as voice_module
-from muthis.v6.turn import (EMPTY_LINE, HEARING_LINE, MAX_CALLS, MODEL_LINE, STOPPED_LINE, UNHEARD_LINE)
+from muthis.v6.hearing import NoCredit
+from muthis.v6.turn import (CREDIT_LINE, EMPTY_LINE, HEARING_LINE, MAX_CALLS, MODEL_LINE, STOPPED_LINE, UNHEARD_LINE)
 from muthis.v6.vendors.base import Meter, ModelFailed, Price, Progress
 
 
@@ -71,6 +72,12 @@ async def test_no_words_heard_is_said():
     rig = Rig(["لا"], transcriber={"words": ""})
     await rig.turn()
     assert spoken(rig) == [UNHEARD_LINE]
+
+
+async def test_an_empty_account_is_not_called_bad_hearing():
+    rig = Rig(["لا"], transcriber={"words": NoCredit()})
+    await rig.turn()
+    assert spoken(rig) == [CREDIT_LINE] and rig.brain.turns[0].asked is None
 
 
 @pytest.mark.parametrize("fail", ["open", "silent"])

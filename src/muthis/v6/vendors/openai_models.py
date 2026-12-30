@@ -11,6 +11,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 from typing import Any, AsyncIterator, Optional
 
 from ..prompt import SYSTEM, TOOLS
@@ -234,6 +235,7 @@ class OpenAITurn:
     async def _read(self, events) -> AsyncIterator[Event]:
         clock = asyncio.get_running_loop().time
         started, created, first = clock(), 0.0, 0.0
+        said, again = "", None             # the text so far, and a later message until it is complete
         async for event in events:
             kind = event.type
             created = created or clock() - started
@@ -241,7 +243,19 @@ class OpenAITurn:
                 first = first or clock() - started
             if kind == "response.output_text.delta":
                 self._meter.heard(event.delta)
-                yield TextDelta(event.delta)
+                if again is None:
+                    said += event.delta
+                    yield TextDelta(event.delta)
+                else:
+                    again += event.delta
+                    yield Progress()
+            elif kind == "response.output_item.added" and event.item.type == "message" and said.strip():
+                again = ""
+            elif kind == "response.output_item.done" and event.item.type == "message":
+                if again and not _repeats(again, said):
+                    said += again
+                    yield TextDelta("\n" + again)
+                again = None
             elif kind == "response.function_call_arguments.delta":
                 self._meter.heard(event.delta)
                 yield Progress()
@@ -282,6 +296,15 @@ class OpenAITurn:
         if self._preparing is not None and not self._preparing.done():
             self._preparing.cancel()
         await _hang_up(self._line)
+
+
+def _repeats(later: str, first: str) -> bool:
+    """The model may send its answer as `commentary` and then once more as `final_answer`. The voice is still busy with
+    the first when the second is complete, so waiting for it costs no time."""
+    if "[[" in later and "[[" not in first:
+        return False
+    new, old = (set(re.findall(r"\w+", re.sub(r"\[\[.*?\]\]", " ", text))) for text in (later, first))
+    return len(new & old) >= 0.6 * len(new)
 
 
 def _reason(event: Any) -> str:

@@ -22,6 +22,7 @@ from typing import Any, AsyncIterator, Callable, Optional
 from . import prompt
 from .clauses import ClauseCutter
 from .elements import mouse_position
+from .hearing import NoCredit
 from .hub import Hub
 from .marks import Mark, MarkReader, Say, SceneChange
 from .memory import Memory
@@ -47,6 +48,7 @@ MODEL_LINE = "ما قدرت أوصل للخدمة، جرّب بعد شوي."
 BUDGET_LINE = "وصلنا حد الصرف حق اليوم."
 UNHEARD_LINE = "ما سمعتك زين، عيدها."
 HEARING_LINE = "ما وصلني كلامك، الخدمة بطيئة. عيدها."
+CREDIT_LINE = "رصيد ElevenLabs خلص، فما أقدر أسمعك ولا أتكلم."
 EMPTY_LINE = "ما طلع عندي جواب، اسألني بطريقة ثانية."
 BROKEN_LINE = "صار عندي خطأ، عيد سؤالك."
 STOPPED_LINE = "وانقطع الرد عندي هنا."
@@ -245,6 +247,8 @@ class Turn:
             return False
         try:
             self.words = await asyncio.wait_for(self.transcriber.finish(wav), HEAR_LIMIT_S)
+        except NoCredit:
+            raise NoAnswer(CREDIT_LINE) from None
         except Exception as error:  # noqa: BLE001 - every way of transcribing failed
             logger.warning("[turn %d] no transcript (%s)", self.number, type(error).__name__)
             raise NoAnswer(HEARING_LINE) from None

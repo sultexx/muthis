@@ -77,11 +77,13 @@ KINDS = {
     "document": ("«وش يقول المستند المفتوح عن مدة الضمان؟»", "guide", ""),
     "look": ("«خذ لقطة جديدة للشاشة الحين، وقل لي وش العنوان المكتوب فيها.»", "form2", ""),
     # five generated screens for tests/v6/messages
-    "settings": ("«طفّ الإشعارات كلها من وين؟»", "set4", "row_all"),
+    "settings": ("«وين أطفّي الإشعارات كلها؟»", "set4", "row_all"),
     "files": ("«أشّر لي على آخر فاتورة نزلت.»", "file4", "f4"),
     "cutdash": ("«اشرح لي بالتفصيل كل شي ظاهر في هذه الصفحة، خذ وقتك.»", "dash2", ""),
     "nofile": ("«دوّر في جهازي على ملف اسمه خطة الرحلة، واقرا لي وش فيه.»", "form2", ""),
 }
+# Counted together in the table.
+GROUPS = {"settings": "pointing", "files": "pointing", "web": "search"}
 # The file in front of him, in the window title, for the kinds that work on a file.
 OPEN_FILES = {"bug": "area.py", "read": "robot.py", "document": "guide.pdf"}
 # USD for one turn, for the estimate printed before a run: measured on 29 December 2026, rounded up.
@@ -303,7 +305,7 @@ class Drive:
                     break
                 page = KINDS[kind][1]
                 if window:
-                    await window.show(page)
+                    self.shots[page]["boxes"] = await window.show(page)
                 else:
                     core.eyes = self.eyes.setdefault(kind, still_eyes(self.shots[page], OPEN_FILES.get(kind, "")))
                 core.memory = Memory()
@@ -351,7 +353,8 @@ class Drive:
                "calls": turn.time.model_calls, "tools": turn.time.tools, "cut": turn.time.cut, "hit": hits,
                "prepared": getattr(turn.thought, "prepared", None), "words": len(turn.reply.split()),
                "characters": turn.voice.characters, "line": turn._line, "hearing": turn.transcriber.model,
-               "silence_s": silence and round(silence, 4), "reply": turn.reply, "heard": turn.words}
+               "elements": len(turn.frame.snapshot.elements) if turn.frame else 0, "tree": turn.frame.snapshot.status if turn.frame else "",
+               "tree_ms": round(turn.frame.snapshot.ms) if turn.frame else 0, "silence_s": silence and round(silence, 4), "reply": turn.reply, "heard": turn.words}
         row["tool_messages"] = [f for n, t, f in self.messages if t == "tool" and n == turn.number]
         self.records.append(row)
         self._keep_sound(kind, index)
@@ -381,14 +384,17 @@ class Drive:
               f"{self.limit.spent:.4f} USD, {sum(r['characters'] for r in self.records)} characters spoken")
         print(f"{'':10}{'n':>3}" + "".join(f"{name:>20}" for name in ("transcript", "first_token", "first_word", "useful_word",
                                                                        "first_mark", "end")) + "     (median / P95, s)")
-        for kind in dict.fromkeys(r["kind"] for r in self.records):
-            rows = [r for r in self.records if r["kind"] == kind]
+        for kind in dict.fromkeys(GROUPS.get(r["kind"], r["kind"]) for r in self.records):
+            rows = [r for r in self.records if GROUPS.get(r["kind"], r["kind"]) == kind]
             cells = ""
             for name in ("transcript", "first_token", "first_word", "useful_word", "first_mark", "end"):
                 values = [r["times"][name] for r in rows if name in r["times"]]
                 cells += f"{(f'{statistics.median(values):.2f} / {p95(values):.2f}' if values else '-'):>20}"
             print(f"{kind:10}{len(rows):>3}{cells}")
-            silence = [r["silence_s"] for r in rows if r["silence_s"]]
+            right = [any(r["hit"]) for r in rows if KINDS[r["kind"]][2]]
+            if right:
+                print(f"{'':13}a mark in the right box: {sum(right)} of {len(right)}")
+            silence = [r["silence_s"] for r in rows if r["silence_s"] is not None]
             if silence:
                 print(f"{'':13}F9 to silence: {statistics.median(silence) * 1000:.0f} / {p95(silence) * 1000:.0f} ms")
 
@@ -411,6 +417,7 @@ def main() -> int:
     parser.add_argument("kinds", nargs="+", choices=list(KINDS))
     parser.add_argument("--times", type=int, default=1)
     parser.add_argument("--model", default="")
+    parser.add_argument("--table", nargs="+", default=[], help="saved records: one table for all of them, no call")
     parser.add_argument("--messages", default="", help="a folder: save what a stage would receive, one file for each turn")
     parser.add_argument("--keep-sound", action="store_true", help="save what the real voice said, beside the records")
     parser.add_argument("--voice", choices=("stand-in", "real"), default="stand-in")
@@ -423,6 +430,15 @@ def main() -> int:
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
     load_dotenv(REPO / ".env")
+    if args.table:
+        drive = Drive(args)
+        for path in args.table:
+            saved = json.loads(Path(path).read_text(encoding="utf-8"))
+            drive.records += saved["turns"]
+            args.voice, args.screen, args.model = saved["voice"], saved["screen"], saved["model"]
+            drive.limit.spent += saved["spent_usd"]
+        drive.summary()
+        return
     args.model = args.model or os.getenv(app.MODEL_ENV) or vendors.DEFAULT
     expected = args.times * sum(EXPECTED.get(kind, 0.03) for kind in args.kinds)
     print(f"{args.times * len(args.kinds)} turns, expected cost {expected:.3f} USD, stops at {args.budget} USD", flush=True)

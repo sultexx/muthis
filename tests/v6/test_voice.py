@@ -7,7 +7,7 @@ import json
 import pytest
 from fakes import FakeSession
 
-from muthis.v6.hearing import Transcriber
+from muthis.v6.hearing import NoCredit, Transcriber
 from muthis.v6.voice import BYTES_PER_S, TimedSession, Voice
 
 
@@ -206,6 +206,30 @@ async def test_a_broken_stream_never_loses_what_he_said(plans, expected):
     assert await t.finish(b"RIFF") == expected
     if expected.startswith("scribe"):
         assert sockets[-1].audio.rstrip(b"\0") == sound, "the second model hears the recording from its start"
+
+
+async def test_an_empty_account_is_named_and_the_other_ways_are_not_tried():
+    """The messages of the provider on 30 December 2026, when the credits had run out."""
+    asked = []
+
+    class Empty(SttSocket):
+        async def __aenter__(self):
+            asked.append(self.model)
+            await self.out.put(json.dumps({"message_type": "session_started"}))
+            await self.out.put(json.dumps({"message_type": "quota_exceeded", "error": "You have exceeded your quota."}))
+            return self
+
+    async def batch(wav):
+        asked.append("batch")
+        return ""
+    t = Transcriber(asyncio.get_running_loop(), "key", batch=batch,
+                    connect=lambda url, headers: Empty(url.split("model_id=")[1].split("&")[0], "empty"))
+    t.start()
+    t.push(b"\1\0" * 4000)
+    await asyncio.sleep(0.02)
+    with pytest.raises(NoCredit):
+        await t.finish(b"RIFF")
+    assert asked == ["scribe_v3_live"]
 
 
 async def test_the_key_goes_in_a_header_and_never_in_the_address():

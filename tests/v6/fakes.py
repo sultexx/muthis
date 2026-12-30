@@ -47,6 +47,8 @@ class FakeTranscriber:
 
     async def finish(self, wav=None):
         await asyncio.sleep(self.delay)
+        if isinstance(self.words, Exception):
+            raise self.words
         return self.words
 
     async def abort(self):

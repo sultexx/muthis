@@ -42,6 +42,10 @@ class Refused(RuntimeError):
     """The provider answered with an error message."""
 
 
+class NoCredit(Refused):
+    """The account is empty. Every other way of transcribing uses the same account."""
+
+
 class Transcriber:
     """One hold. `push` may be called from the audio thread; everything else runs on the loop."""
 
@@ -71,6 +75,8 @@ class Transcriber:
                 async with self._connect(address(model), {"xi-api-key": self._key}) as socket:
                     self.model = model
                     return await self._stream(socket)
+            except NoCredit:
+                raise
             except Exception as error:  # noqa: BLE001 - next model, then the whole recording
                 logger.warning("[hearing] %s failed (%s)", model, type(error).__name__)
                 sent = len(self._audio)
@@ -104,7 +110,7 @@ class Transcriber:
                             done.set_result(data.get("text") or "")
                         return
                     elif "error" in data or "error" in kind or kind in ("quota_exceeded", "rate_limited"):
-                        raise Refused(kind or "error")
+                        raise NoCredit(kind) if kind == "quota_exceeded" else Refused(kind or "error")
             except Exception as error:  # noqa: BLE001
                 if not done.done():
                     done.set_exception(error if isinstance(error, Refused) else Refused(type(error).__name__))
@@ -154,7 +160,7 @@ class Transcriber:
             logger.info("[hearing] %s, %d characters, %d ms after release", self.model, len(words),
                         (time.monotonic() - started) * 1000)
             return words
-        except asyncio.CancelledError:
+        except (asyncio.CancelledError, NoCredit):
             raise
         except Exception as error:  # noqa: BLE001
             logger.warning("[hearing] live transcription lost (%s)", type(error).__name__)
@@ -169,4 +175,4 @@ class Transcriber:
             await asyncio.gather(self._task, return_exceptions=True)
 
 
-__all__ = ["KEY_TERMS", "MODELS", "Refused", "Transcriber", "address"]
+__all__ = ["KEY_TERMS", "MODELS", "NoCredit", "Refused", "Transcriber", "address"]

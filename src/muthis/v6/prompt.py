@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Optional
 
 BUDGET = 6000
@@ -29,7 +30,7 @@ WORK
 - Do what he asked, now. Never ask permission to search, open a page, read a file or run code, and never say you cannot: you have the tools.
 - «شغّل» means run_code. A question about what is inside a file or document means read it first: the picture is not the whole file.
 - Ask one short question only when two readings would lead to different results.
-- Search when a fact may have changed or you are not sure, and name the site. Say so when something is not confirmed.
+- Search when a fact may have changed or you are not sure. Then at most 12 words: the answer and the site that says it. Dates and other details wait until he asks. Say so when something is not confirmed.
 - Run code before you say it works. When something fails, say what failed and what to try next.
 - His files are read only: try fixes on a copy in the sandbox and tell him the result.
 - If you notice a real mistake or a clearly better way, add it in one sentence.
@@ -39,6 +40,7 @@ WORK
 EXAMPLES
 «وش الغلط هنا؟»  [[circle "pritn" 263,161]] كتبت pritn بدل print، عدّل الاسم ويشتغل.
 «وين أغيّر اللغة؟»  [[point 8|من هنا]] افتح Time & language، وبعدها Language.
+«كم سعر الدولار؟»  (search) ثلاثة ريال وخمس وسبعين هللة، حسب البنك المركزي السعودي.
 «هذا الكود يشتغل؟»  (run_code) يشتغل، بس يوقف لو كتبت حرف بدل رقم."""
 
 
@@ -51,7 +53,7 @@ def _tool(name: str, description: str, required: tuple[str, ...] = (), **propert
 _TEXT = {"type": "string"}
 
 TOOLS: list[dict] = [
-    _tool("search", "Search the web. Returns titles, links and short extracts.", ("query",), query=_TEXT),
+    _tool("search", "Search the web. Returns titles, links and short extracts. For what changes (a version, a price, news) the query must hold the month and year of TODAY: without them old copies of the pages come back.", ("query",), query=_TEXT),
     _tool("open_page", "Read one page from the search results, or a link he gave.", ("url",), url=_TEXT),
     _tool("run_code", "Run code in a sandbox without internet. `files` names files you read; empty `code` runs the first.",
           ("language", "code"), language={"type": "string", "enum": ["python", "bash"]}, code=_TEXT,
@@ -66,6 +68,7 @@ TOOLS: list[dict] = [
 SCENES_HEAD = "SCENES you can show: [[open name {\"key\":1}]], change with [[set {\"style\":\"xray\"}]], [[undo]], [[redo]], [[close]]"
 SCENE_NOW = "OPEN SCENE"
 POINTER_NOW = "POINTER now"
+TODAY = "TODAY"
 
 
 def scenes_text(scenes: list[dict]) -> str:
@@ -74,7 +77,7 @@ def scenes_text(scenes: list[dict]) -> str:
 
 def context_text(elements: str, pointer: str, scenes: str = "") -> str:
     """What goes beside the picture. It can be sent while he is still talking."""
-    return "\n\n".join(part for part in (elements, pointer, scenes) if part)
+    return "\n\n".join(part for part in (elements, pointer, scenes, f"{TODAY} {date.today():%Y-%m-%d, %A}") if part)
 
 
 def ask_text(words: str, *, pointer: str = "", scene: Optional[dict] = None) -> str:
@@ -92,7 +95,7 @@ def fixed_characters() -> int:
     from .screen import FIXED_NOTES
     tools = json.dumps([{"type": "function", "name": t["name"], "description": t["description"],
                          "parameters": t["schema"]} for t in TOOLS], ensure_ascii=False)
-    return len(SYSTEM) + len(tools) + len(SCENES_HEAD) + len(SCENE_NOW) + len(POINTER_NOW) + sum(map(len, FIXED_NOTES))
+    return len(SYSTEM) + len(tools) + len(SCENES_HEAD) + len(SCENE_NOW) + len(POINTER_NOW) + len(TODAY) + sum(map(len, FIXED_NOTES))
 
 
 __all__ = ["BUDGET", "SYSTEM", "TOOLS", "ask_text", "context_text", "fixed_characters", "scenes_text"]

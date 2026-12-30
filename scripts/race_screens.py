@@ -375,6 +375,105 @@ async def _shoot(pages: list[Page], out: Path, port: int) -> list[Shot]:
     return shots
 
 
+class Window:
+    """One private Edge window over the whole screen that shows the generated pages, one after the other. For the real
+    path: a real grab and the real element tree. It is refused when another window is in front."""
+
+    def __init__(self) -> None:
+        self._profile = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self._edge: subprocess.Popen | None = None
+        self._ws = None
+        self._number = 0
+        self._pages = {page.id: page for page in PAGES}
+
+    async def open(self) -> None:
+        import socket
+
+        import httpx
+        import websockets
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self._edge = subprocess.Popen([EDGE, "--kiosk", "about:blank", "--edge-kiosk-type=fullscreen", f"--remote-debugging-port={port}",
+                                       f"--user-data-dir={self._profile.name}", "--no-first-run", "--force-device-scale-factor=1"],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        async with httpx.AsyncClient() as client:
+            for _ in range(100):
+                try:
+                    tabs = (await client.get(f"http://127.0.0.1:{port}/json")).json()
+                    url = next(t["webSocketDebuggerUrl"] for t in tabs if t["type"] == "page")
+                    break
+                except (httpx.HTTPError, StopIteration):
+                    await asyncio.sleep(0.1)
+            else:
+                raise RuntimeError("Edge did not start")
+        self._ws = await websockets.connect(url, max_size=None)
+        self._frame = (await self._call("Page.getFrameTree"))["frameTree"]["frame"]["id"]
+
+    async def _call(self, method: str, **params) -> dict:
+        self._number += 1
+        await self._ws.send(json.dumps({"id": self._number, "method": method, "params": params}))
+        while True:
+            answer = json.loads(await self._ws.recv())
+            if answer.get("id") == self._number:
+                return answer.get("result", {})
+
+    async def show(self, page_id: str) -> dict[str, list[float]]:
+        """Shows the page and returns the boxes that it has on this real screen."""
+        page = self._pages[page_id]
+        await self._call("Page.setDocumentContent", frameId=self._frame, html=document(page))
+        await self._call("Page.bringToFront")
+        await self._call("Runtime.evaluate", expression="document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))",
+                         awaitPromise=True)
+        await asyncio.sleep(0.4)
+        if not self._in_front(page.title):
+            raise RuntimeError("the test page is not the front window, so nothing is captured")
+        return json.loads((await self._call("Runtime.evaluate", expression=_COLLECT))["result"]["value"])["boxes"]
+
+    def _in_front(self, title: str) -> bool:
+        """Windows does not let a new program take the front by itself, so our own window is minimised and restored."""
+        import ctypes
+        import time
+        from ctypes import wintypes
+        user32, ours = ctypes.windll.user32, []
+        user32.GetForegroundWindow.restype = wintypes.HWND
+
+        def name(window) -> str:
+            text = ctypes.create_unicode_buffer(300)
+            user32.GetWindowTextW(wintypes.HWND(window), text, 300)
+            return text.value.lstrip("\u202a\u202b\u200e\u200f")       # Edge begins its title with a direction mark
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(window, _):
+            if user32.IsWindowVisible(wintypes.HWND(window)) and name(window).startswith(title):
+                ours.append(window)
+            return True
+        for _ in range(3):
+            if name(user32.GetForegroundWindow() or 0).startswith(title):
+                return True
+            ours.clear()
+            user32.EnumWindows(each, 0)
+            for window in ours[:1]:
+                user32.ShowWindow(wintypes.HWND(window), 6)
+                user32.ShowWindow(wintypes.HWND(window), 9)
+                user32.SetForegroundWindow(wintypes.HWND(window))
+            time.sleep(0.6)
+        return False
+
+    async def close(self) -> None:
+        if self._ws is not None:
+            try:
+                await asyncio.wait_for(self._call("Browser.close"), 2)
+            except Exception:  # noqa: BLE001 - it closes the socket before it answers, or never answers
+                pass
+        if self._edge is not None:
+            try:
+                await asyncio.to_thread(self._edge.wait, 3)
+            except subprocess.TimeoutExpired:
+                self._edge.kill()                 # the window must never stay on his screen
+        self._profile.cleanup()
+
+
 def make_screens(out: Path, pages: list[Page] | None = None) -> list[Shot]:
     """Render the pages in a private headless Edge and save the pictures under `out`."""
     out.mkdir(parents=True, exist_ok=True)
