@@ -73,8 +73,9 @@ code: the pin, and marks that go with their sentence.
 4. **What is under his mouse** goes out as `pointing` in `scene.state`, so that «وش هذا؟» can mean a part.
 5. **No value changes in silence.** `clean` in `core.js` turns 6 ohm into 100 and tells nobody. Name it in `dropped`, and let the
    resistors go from 1 ohm to 1 megohm.
-6. **Facts he can hear.** Values first, then one line for each part: its id, its Arabic name, what it does. At most 2,000 characters,
-   because they travel with every question while the scene is open.
+6. **Facts he can hear.** Values first, then one line for each part: its id, its Arabic name, what it does. At most 20 lines of 160
+   characters, that is the limit of the contract, and 2,000 together, because they travel with every question while the scene is
+   open. Today the text is cut every 150 characters, also in the middle of a word.
 7. **Marks stay** as agreed above. The word under a mark must still be there to press after he has stopped speaking.
 8. **The proof line says what happened.** `exit 1` is not a success: its own colour and «اشتغل ووقف بخطأ». A failure shows its reason in
    Arabic, from the last word of `detail`: `not running` is «Docker مو شغّال».
