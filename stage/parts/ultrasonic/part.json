@@ -1,0 +1,164 @@
+{
+  "id": "ultrasonic",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.29, 0.37],
+    "front": [0, 0],
+    "side": [1.5707963267948966, 0],
+    "apart": [0.73, 0.76]
+  },
+  "section": [
+    "sendCover",
+    "receiveCover"
+  ],
+  "joints": [],
+  "ar": "حسّاس الموجات فوق الصوتية",
+  "short": "حسّاس المسافة",
+  "aliases": [
+    "HC-SR04",
+    "سونار",
+    "ultrasonic",
+    "حساس المسافة",
+    "حساس موجات"
+  ],
+  "projection": [-22.5, -10, 22.5, 10],
+  "headline": "HC-SR04    ·    40 kHz    ·    2 – 400 cm",
+  "detail": "يقيس المسافة من زمن ذهاب الصوت ورجوعه",
+  "demo": {
+    "period": 2.6,
+    "text": "مثال مبطّأ · صدى بعد 2 ملّي ثانية يعني 34 سم عند 340 م/ث"
+  },
+  "labels": [
+    {
+      "id": "sender",
+      "text": "المرسِل",
+      "anchor": [-13, 0, 5],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "receiver",
+      "text": "المستقبِل",
+      "anchor": [13, 0, 5],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "facts": [
+    {
+      "url": "https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf#page=1",
+      "page": 1,
+      "fact": "45 by 20 by 15 mm. Eight cycles at 40 kHz. Echo time times 340 m/s divided by two. Range 2 to 400 cm."
+    }
+  ],
+  "parts": [
+    {
+      "id": "board",
+      "ar": "لوحة الحساس",
+      "note": "تربط المرسل والمستقبل بدارة التوقيت.",
+      "material": "FR-4 and copper",
+      "offset": [0, 0, 0],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24
+    },
+    {
+      "id": "timer",
+      "ar": "دارة التوقيت",
+      "note": "تقيس طول نبضة الصدى وتجهّز إشارة الخرج.",
+      "material": "Silicon, quartz, ceramics",
+      "offset": [0, 0, -9],
+      "order": 2,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24
+    },
+    {
+      "id": "pins",
+      "ar": "أرجل التوصيل",
+      "note": "توصل التغذية والأرضي وإشارتَي الإطلاق والصدى.",
+      "material": "Plated pins and insulator",
+      "offset": [0, -9, 2],
+      "order": 3,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24
+    },
+    {
+      "id": "sendCover",
+      "ar": "شبكة الإرسال",
+      "note": "تحمي الغشاء من الأجسام الخارجية.",
+      "material": "Aluminium and stainless mesh",
+      "offset": [0, 0, 24],
+      "order": 4,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.13
+    },
+    {
+      "id": "sender",
+      "ar": "المرسِل",
+      "note": "يصدر حزمة من ثماني دورات صوتية.",
+      "material": "Piezoelectric ceramic, aluminium",
+      "offset": [0, 0, 10],
+      "order": 5,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "pulse": [0, 0.22]
+    },
+    {
+      "id": "receiveCover",
+      "ar": "شبكة الاستقبال",
+      "note": "تحمي الغشاء من الأجسام الخارجية.",
+      "material": "Aluminium and stainless mesh",
+      "offset": [0, 0, 24],
+      "order": 6,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.13
+    },
+    {
+      "id": "receiver",
+      "ar": "المستقبِل",
+      "note": "يحوّل صدى الصوت إلى إشارة كهربائية.",
+      "material": "Piezoelectric ceramic, aluminium",
+      "offset": [0, 0, 10],
+      "order": 7,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "pulse": [0.53, 0.82]
+    },
+    {
+      "id": "quartz",
+      "ar": "البلّورة",
+      "note": "تعطي دارة القياس مرجعًا زمنيًا.",
+      "material": "Quartz and tinned can",
+      "offset": [0, 0, 9],
+      "order": 8,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24
+    }
+  ],
+  "unit": 5.4141,
+  "dimensions": {
+    "width": 45,
+    "height": 25,
+    "length": 16.77
+  }
+}

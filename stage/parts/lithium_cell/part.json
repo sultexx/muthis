@@ -1,0 +1,169 @@
+{
+  "id": "lithium_cell",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.42, 0.36],
+    "side": [1.5707963267948966, 0],
+    "front": [0, 0],
+    "apart": [0.78, 0.44]
+  },
+  "section": [
+    "sleeve",
+    "foil"
+  ],
+  "joints": [],
+  "ar": "خلية ليثيوم 18650",
+  "aliases": [
+    "بطارية ليثيوم",
+    "بطارية أسطوانية",
+    "18650",
+    "Li-ion",
+    "NCR18650B"
+  ],
+  "projection": [-32.65, -9.25, 32.65, 9.25],
+  "headline": "18650    ·    Ø 18.5 × 65.3 mm    ·    3.6 V",
+  "detail": "مقطع توضيحي للخلية المغلقة · لا تفكّك بطارية حقيقية",
+  "demo": {
+    "period": 3,
+    "text": "أثناء التفريغ تنتقل الأيونات داخليًا من السالب إلى الموجب"
+  },
+  "labels": [
+    {
+      "id": "roll",
+      "text": "لفائف الأقطاب",
+      "anchor": [-7, 1.5, 5],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "vent",
+      "text": "صمام الأمان",
+      "anchor": [29, 2, 4],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "facts": [
+    {
+      "url": "https://static.rapidonline.com/pdf/12-5774_v1.pdf#page=2",
+      "page": 2,
+      "fact": "NCR18650B sleeve diameter 18.5 mm, height 65.3 mm, nominal 3.6 V."
+    },
+    {
+      "url": "https://www.energy.gov/cmei/ammto/breaking-it-down-next-generation-batteries",
+      "page": "Battery components",
+      "fact": "Electrodes, separator and current collectors. The winding count and section are schematic."
+    }
+  ],
+  "parts": [
+    {
+      "id": "can",
+      "ar": "العلبة الفولاذية",
+      "note": "يعزل الغلاف الخارجي الجدار المعدني عن الأجسام المجاورة.",
+      "material": "Insulated steel can",
+      "offset": [0, 0, -15],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.08
+    },
+    {
+      "id": "sleeve",
+      "ar": "الغلاف العازل",
+      "note": "يعزل الغلاف الخارجي الجدار المعدني عن الأجسام المجاورة.",
+      "material": "Insulated steel can",
+      "offset": [0, 0, 29],
+      "order": 2,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.08
+    },
+    {
+      "id": "roll",
+      "ar": "لفائف الأقطاب",
+      "note": "تزيد مساحة التبادل بين مادتي القطبين داخل الخلية.",
+      "material": "Graphite, copper, cathode, aluminium",
+      "offset": [0, 0, 0],
+      "order": 3,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.08,
+      "pulse": [0, 0.4]
+    },
+    {
+      "id": "foil",
+      "ar": "الفاصل والرقائق",
+      "note": "يمنع الفاصل تلامس القطبين ويسمح بمرور الأيونات.",
+      "material": "Porous separator, aluminium and copper",
+      "offset": [0, 0, 15],
+      "order": 4,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.06
+    },
+    {
+      "id": "negative",
+      "ar": "الطرف السالب",
+      "note": "يوصل جامع التيار السالب بالدائرة الخارجية.",
+      "material": "Nickel plated steel",
+      "offset": [-8, 0, 0],
+      "order": 5,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "pulse": [0.8, 1]
+    },
+    {
+      "id": "insulator",
+      "ar": "حلقة العزل",
+      "note": "تفصل الطرف الموجب عن جدار الخلية.",
+      "material": "Nylon",
+      "offset": [9, 0, 0],
+      "order": 6,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24
+    },
+    {
+      "id": "vent",
+      "ar": "صمام الأمان",
+      "note": "يتيح تحرير الضغط الزائد عند الحاجة.",
+      "material": "Stamped aluminium",
+      "offset": [17, 0, 0],
+      "order": 7,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24
+    },
+    {
+      "id": "positive",
+      "ar": "الطرف الموجب",
+      "note": "يوصل جامع التيار الموجب بالدائرة الخارجية.",
+      "material": "Nickel plated cap and gasket",
+      "offset": [25, 0, 0],
+      "order": 8,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24,
+      "pulse": [0.41, 0.79]
+    }
+  ],
+  "unit": 7.0357,
+  "dimensions": {
+    "width": 65.3,
+    "height": 18.52,
+    "length": 18.52
+  }
+}

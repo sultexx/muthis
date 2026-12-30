@@ -1,0 +1,155 @@
+{
+  "id": "breadboard",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.42, 0.36],
+    "side": [1.5707963267948966, 0],
+    "front": [0, 0],
+    "apart": [0.78, 0.44]
+  },
+  "section": [
+    "housing"
+  ],
+  "joints": [],
+  "ar": "لوحة تجارب بدائرة ضوئية",
+  "short": "لوحة التجارب",
+  "aliases": [
+    "breadboard",
+    "BB400",
+    "بريدبورد",
+    "لوح تجارب",
+    "لوحة توصيل"
+  ],
+  "projection": [-42, -27.15, 42, 27.15],
+  "headline": "5 V    ·    330 Ω    ·    LED ≈ 2 V    ·    I ≈ 9.1 mA",
+  "detail": "دائرة توضيحية مع تغذية مفترضة على السكتين العلويتين",
+  "demo": {
+    "period": 2.5,
+    "text": "نبض توضيحي · التيار من السكة الموجبة عبر المقاومة والصمام إلى السالبة"
+  },
+  "facts": [
+    {
+      "url": "https://www.busboard.com/BB400",
+      "page": "Specifications",
+      "fact": "84 by 54.3 by 8.5 mm. 300 tie points in groups of five, four rails of 25 points."
+    },
+    {
+      "url": "https://www.busboard.com/BB400",
+      "page": "Circuit example",
+      "fact": "Example values are assumptions, not ratings. (5 V - 2 V) / 330 ohms = 9.09 mA."
+    }
+  ],
+  "labels": [
+    {
+      "id": "resistor",
+      "text": "المقاومة",
+      "anchor": [-10, 8.89, 8],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "led",
+      "text": "الصمام",
+      "anchor": [0, 4, 8],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "parts": [
+    {
+      "id": "back",
+      "ar": "القاعدة اللاصقة",
+      "note": "تثبت اللوحة وتعزل مجموعات التلامس عن السطح.",
+      "material": "Foam and adhesive",
+      "offset": [0, 0, -28],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24
+    },
+    {
+      "id": "housing",
+      "ar": "السطح المثقّب",
+      "note": "يفصل فتحات التوصيل، وفي الوسط مجرى للشرائح.",
+      "material": "White ABS",
+      "offset": [0, 0, -4],
+      "order": 2,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.065
+    },
+    {
+      "id": "contacts",
+      "ar": "مشابك التوصيل",
+      "note": "تربط كل خمس فتحات متجاورة على جانب واحد من المجرى.",
+      "material": "Nickel plated phosphor bronze",
+      "offset": [0, 0, -12],
+      "order": 3,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24
+    },
+    {
+      "id": "rails",
+      "ar": "سكك التغذية",
+      "note": "تجمع كل سكة خمسة وعشرين موضعًا على جهد واحد.",
+      "material": "Nickel plated bronze",
+      "offset": [0, 0, -20],
+      "order": 4,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24
+    },
+    {
+      "id": "jumpers",
+      "ar": "سلكا التوصيل",
+      "note": "يوصلان فرع الإضاءة بسكتي التغذية.",
+      "material": "Insulated copper",
+      "offset": [0, 0, 23],
+      "order": 5,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24
+    },
+    {
+      "id": "resistor",
+      "ar": "مقاومة ٣٣٠ أوم",
+      "note": "تحد التيار المار في الصمام الضوئي.",
+      "material": "Carbon film, ceramic and wire",
+      "offset": [0, 0, 12],
+      "order": 6,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24
+    },
+    {
+      "id": "led",
+      "ar": "الصمام المضيء",
+      "note": "ينبعث الضوء عند مرور تيار أمامي في الوصلة.",
+      "material": "Red epoxy, semiconductor",
+      "offset": [0, 0, 8],
+      "order": 7,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "pulse": [0.02, 0.83]
+    }
+  ],
+  "unit": 10.1904,
+  "dimensions": {
+    "width": 83.98,
+    "height": 54.26,
+    "length": 19.69
+  }
+}
