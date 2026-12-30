@@ -97,6 +97,8 @@ async def test_opening_the_open_scene_changes_it_and_never_starts_it_again():
     await ask(hub, do="open", name="circuit")
     status, told = await ask(hub, do="open", name="circuit", set={"R2": 6})
     assert status == "ok" and told["state"]["R2"] == 6 and stage.names().count("scene.open") == 1
+    status, said = await ask(hub, do="open", name="circuit")
+    assert status == "ok" and said.startswith("it was open already") and '"R2":6' in said, "«شغّل المحرك» came as `open` and looked done"
 
 
 async def test_a_stage_that_says_nothing_is_a_timeout_and_one_that_dies_ends_the_waiting(monkeypatch):

@@ -45,6 +45,8 @@ async def change(hub: Hub, turn: int, args: dict) -> ToolResult:
         if clean:
             state = await _answer(hub, lambda: hub.send(turn, "scene.set", scene=hub.scene, set=clean),
                                   lambda now: all(_taken(key, value, now) for key, value in clean.items()))
+        elif before and do == "open":
+            return ToolResult("ok", f"{says('was open')}\n{told(before, lost)}")
         elif not before:
             state = None
     return ToolResult("ok", told(state, lost)) if state else ToolResult("timeout", says("scene", hub.scene or scene))

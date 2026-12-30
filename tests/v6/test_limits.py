@@ -11,8 +11,10 @@ from muthis.v6 import contract, prompt, vendors
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_all_fixed_text_stays_under_six_thousand_characters():
+def test_the_fixed_text_does_not_grow():
+    """4,156 characters, then 4,943 in one milestone. A new rule replaces an old one."""
     assert prompt.fixed_characters() <= prompt.BUDGET == 6000
+    assert prompt.fixed_characters(stage=False) < 4700
 
 
 def test_seven_tools_at_most_with_one_line_each():

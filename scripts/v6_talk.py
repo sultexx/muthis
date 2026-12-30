@@ -7,6 +7,7 @@ page, never his own)."""
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from pathlib import Path
@@ -64,6 +65,24 @@ class Silence:
     def stop(self) -> None: ...
 
     close = stop
+
+
+def try_words(path: str) -> int:
+    """Other instructions for one run: a JSON list of [old, new]. The program itself is not touched. Returns their length."""
+    from muthis.v6 import prompt
+    from muthis.v6.vendors import anthropic_models, openai_models
+    system = prompt.SYSTEM
+    for old, new in json.loads(Path(path).read_text(encoding="utf-8")):
+        tools = [t for t in (*prompt.TOOLS, prompt.SCENE) if old in t["description"]]
+        beside = [k for k in ("FRONT_FILE", "ELEMENTS_HEAD", "SCENES_HEAD") if old in getattr(prompt, k)]
+        assert (old in system) + len(tools) + len(beside) == 1, f"not there exactly once: {old[:60]!r}"
+        for k in beside:
+            setattr(prompt, k, getattr(prompt, k).replace(old, new))
+        system = system.replace(old, new)
+        for tool in tools:
+            tool["description"] = tool["description"].replace(old, new)
+    prompt.SYSTEM = openai_models.SYSTEM = anthropic_models.SYSTEM = system
+    return prompt.fixed_characters(stage=False)
 
 
 class Talk:

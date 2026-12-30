@@ -236,7 +236,7 @@ class Toolbox:
     async def _run_code(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
         """Runs in a container made for this one call. His files go in as copies."""
         staged: list[dict] = []
-        for name in list(args.get("files") or [])[:10]:
+        for name in [*([args["file"]] if args.get("file") else []), *(args.get("files") or [])][:10]:
             path = await self._open_name(str(name), view)
             if path is None or not path.is_file():
                 return ToolResult("missing", str(name)), ""
@@ -254,7 +254,8 @@ class Toolbox:
             staged = [f for f in staged if f is not his]
         what = says("his file", his["name"]) if his else \
             says("with his file", ", ".join(f["name"] for f in staged)) if staged else says("new code")
-        language = "python" if his and his["name"].lower().endswith(".py") else args.get("language")
+        language = {".py": "python", ".sh": "bash"}.get(Path(his["name"]).suffix.lower()) if his else None
+        language = language or args.get("language") or "python"
         outcome = await self._in_sandbox({"language": language, "code": his["content"] if his else code, "files": staged})
         if outcome.exit_code is None and not outcome.timed_out:
             reason = _sandbox_reason(outcome.note_ar)
@@ -363,8 +364,9 @@ async def _docker_kill(name: str) -> None:
     await process.wait()
 
 
-def _lines(code: str) -> list[str]:
-    return [line.rstrip() for line in code.splitlines() if line.strip()]
+def _lines(code: str) -> list[tuple[int, str]]:
+    """How deep each line stands and its signs: what a program is, however it is spaced."""
+    return [(len(line) - len(line.lstrip()), "".join(line.split())) for line in code.splitlines() if line.strip()]
 
 
 def _sandbox_reason(note: Optional[str]) -> str:

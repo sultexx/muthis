@@ -143,10 +143,11 @@ HIS = "import math\n\ndef area(r):\n    return math.pi * r ** 2\n\npritn(area(2)
 
 
 @pytest.mark.parametrize("args, ran, said", [
-    ({"code": "", "files": ["area.py"]}, HIS, "area.py as it is"),
+    ({"file": "area.py"}, HIS, "area.py as it is"), ({"code": "", "files": ["area.py"]}, HIS, "area.py as it is"),
     ({"code": "python area.py", "files": ["area.py"], "language": "bash"}, HIS, "area.py as it is"),
-    ({"code": HIS.replace("\n\n", "\n").strip()}, HIS, "area.py as it is"),          # typed again from what it read, without the empty lines
+    ({"code": HIS.replace("\n\n", "\n").replace(" * ", "*").strip()}, HIS, "area.py as it is"),          # typed again from what it read, without the empty lines
     ({"code": HIS.replace("pritn", "print")}, None, "code written for this, not his file"),
+    ({"file": "area.py", "code": "import area; area.area(3)"}, None, "code written for this, with a copy of area.py"),
     ({"code": "import area", "files": ["area.py"]}, None, "code written for this, with a copy of area.py")])
 async def test_the_result_and_the_chip_say_what_ran(args, ran, said, tmp_path):
     """Luna corrected the file in its own copy, ran that, and said that his file works."""
@@ -156,7 +157,7 @@ async def test_the_result_and_the_chip_say_what_ran(args, ran, said, tmp_path):
     await box.run(call("read_file", path=str(file)), view())
     result = await box.run(call("run_code", **{"language": "python", **args}), view(chips=chips))
     assert result.data.split("\n")[0] == f"ran: {said}" and chips[-1]["detail"] == f"Docker · {said} · exit 0"
-    assert Runner.ran[-1]["code"] == (ran or args["code"]) and (not ran or Runner.ran[-1]["language"] == "python")
+    assert Runner.ran[-1]["code"] == (ran or args["code"]) and Runner.ran[-1]["language"] == "python"
 
 
 async def test_a_cut_turn_kills_the_container():
@@ -320,8 +321,8 @@ async def test_a_text_file_asked_as_a_document_is_read_as_a_file(tmp_path):
 
 
 @pytest.mark.parametrize("title, line", [
-    ("C:\\Users\\x\\guide.pdf - Adobe Acrobat", 'FRONT FILE "guide.pdf": the picture shows only a part of it'),
-    ("● main.py - demo - Visual Studio Code", 'FRONT FILE "main.py": the picture shows only a part of it'),
+    ("C:\\Users\\x\\guide.pdf - Adobe Acrobat", 'FRONT FILE "guide.pdf"'),
+    ("● main.py - demo - Visual Studio Code", 'FRONT FILE "main.py"'),
     ("Settings", None)])
 async def test_the_model_is_told_which_file_is_in_front(title, line):
     from fakes import fake_eyes

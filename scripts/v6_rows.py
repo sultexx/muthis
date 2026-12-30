@@ -29,7 +29,7 @@ from typing import Any, Awaitable, Callable
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
 
 import race_screens as pages  # noqa: E402
-from v6_talk import DEMO, Talk, near, numbers, same, sentences, until  # noqa: E402
+from v6_talk import DEMO, Talk, near, numbers, same, sentences, try_words, until  # noqa: E402
 from v6_voice import REPO, RESULTS, Limit, load_screens, p95, read_screens  # noqa: E402
 
 from muthis.v6 import app, vendors  # noqa: E402
@@ -479,6 +479,7 @@ def main() -> int:
     parser.add_argument("--case", nargs="+", default=[])
     parser.add_argument("--model", default="")
     parser.add_argument("--label", default="")
+    parser.add_argument("--try", dest="words_from", default="", help="a JSON list of [old, new] for the instructions of this run")
     parser.add_argument("--together", type=int, default=5, help="conversations at the same time")
     parser.add_argument("--clock", action="store_true", help="one at a time, the voice at its real speed")
     parser.add_argument("--no-stage", action="store_true")
@@ -502,6 +503,8 @@ def main() -> int:
                 records.append({**r, "right": right, "why": why})
         print("\n".join(line(r, args.words) for r in records), summary(records))
         return 0
+    if args.words_from:
+        print(f"other words from {Path(args.words_from).name}: {try_words(args.words_from)} fixed characters")
     args.rows = [r for r in ROWS if r.isdigit()] if args.rows == ["all"] else args.rows
     args.model = args.model or os.getenv(app.MODEL_ENV) or vendors.DEFAULT
     count = sum(args.times * len([c for c in ROWS[r][5] if not args.case or str(c) in args.case]) for r in args.rows)
