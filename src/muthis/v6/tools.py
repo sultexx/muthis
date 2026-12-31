@@ -25,7 +25,7 @@ from ..broker.net import extract as net_extract
 from ..broker.net import fetcher as net_fetcher
 from ..broker.search.protocol import NO_RESULTS_AR
 from ..file_reader import MAX_FILE_BYTES, FileReader, _blocked_name, stage_file_gate
-from . import front_file
+from . import flight, front_file
 from .prompt import says
 from .vendors.base import ToolCall, ToolResult
 
@@ -93,6 +93,7 @@ class Toolbox:
         self._make_runner, self._kill = make_runner or _runner, kill or _docker_kill
         self._find_file, self._find_name = find_file, find_name
         self.session = Session()
+        self.containers: set[str] = set()          # of ours, alive now
         self._cleanup: set[asyncio.Task] = set()
 
     def heard(self, words: str) -> None:
@@ -102,6 +103,16 @@ class Toolbox:
 
     async def run(self, call: ToolCall, view: TurnView) -> ToolResult:
         """One tool call. Never raises except when the turn is cancelled."""
+        status, began = "cut", time.monotonic()
+        flight.note("tool", name=call.name, state="started")
+        try:
+            result = await self._run(call, view)
+            status = result.status
+            return result
+        finally:
+            flight.note("tool", name=call.name, state="finished", status=status, ms=(time.monotonic() - began) * 1000)
+
+    async def _run(self, call: ToolCall, view: TurnView) -> ToolResult:
         if call.name == "scene" and view.scene is not None:
             return await self._change_scene(call.args, view)
         work = {"search": self._search_web, "open_page": self._open_page, "run_code": self._run_code,
@@ -352,7 +363,10 @@ class Toolbox:
         live: dict[str, Any] = {"name": None, "stop": False}
 
         def active(name: Optional[str]) -> None:
+            self.containers.discard(live["name"])
             live["name"] = name
+            if name:
+                self.containers.add(name)
             if name and live["stop"]:
                 self._later(self._kill(name))
 

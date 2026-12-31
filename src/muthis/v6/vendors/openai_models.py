@@ -14,6 +14,7 @@ import logging
 import re
 from typing import Any, AsyncIterator, Optional
 
+from .. import flight
 from ..prompt import SYSTEM, TOOLS
 from .base import Context, Event, Finished, Meter, ModelFailed, Price, Progress, Setting, TextDelta, ToolCall, ToolResult
 
@@ -147,6 +148,7 @@ class OpenAITurn:
                     self._meter.prepared(usage.cost_usd)
                     logger.info("[openai] picture prepared in %d ms; tokens fresh %d cached %d written %d",
                                 (clock() - started) * 1000, usage.fresh, usage.cached, usage.written)
+                    flight.note("prepared", ok=True, ms=(clock() - started) * 1000, fresh=usage.fresh, cached=usage.cached, written=usage.written)
                     return event.response.id
                 if event.type in ("error", "response.failed", "response.incomplete"):
                     raise ModelFailed(event.type)
@@ -154,6 +156,7 @@ class OpenAITurn:
             raise
         except Exception as error:  # noqa: BLE001
             logger.warning("[openai] preparation failed (%s)", type(error).__name__)
+            flight.note("prepared", ok=False, ms=(clock() - started) * 1000)
             return ""
 
     # ── after the release ──

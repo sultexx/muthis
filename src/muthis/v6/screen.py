@@ -17,7 +17,7 @@ from ..vision.image import DownscaledImage
 from .elements import ElementReader, Snapshot, under
 from .front_file import names_in_title
 from .locate import centre, locate, pointer_line
-from . import prompt
+from . import flight, prompt
 from .marks import Mark
 from .ocr import Page, line_under
 
@@ -150,6 +150,7 @@ class Eyes:
             if grab is None and self._settle:
                 await asyncio.sleep(self._settle)
             snapshot, grab = await asyncio.gather(self._elements.read(), self._ready(grab))
+            seen = time.perf_counter()
             page = Page.read(grab.picture) if self._read_text else None
             image = await asyncio.to_thread(encode, grab.picture, self._width)
         except Exception as error:  # noqa: BLE001
@@ -158,6 +159,8 @@ class Eyes:
         logger.info("[screen] %dx%d sent %d KB, elements %d (%s, %d ms), ready in %d ms", image.sent_width,
                     image.sent_height, len(image.sent_bytes or b"") // 1024, len(snapshot.elements), snapshot.status,
                     snapshot.ms, (time.perf_counter() - started) * 1000)
+        flight.note("picture", ms=(time.perf_counter() - started) * 1000, grab_ms=(seen - started) * 1000, encode_ms=(time.perf_counter() - seen) * 1000,
+                    tree_ms=snapshot.ms, elements=len(snapshot.elements), tree=snapshot.status, kb=len(image.sent_bytes or b"") // 1024)
         return Frame(image, grab.picture.size, snapshot, page, grab.thumbnail)
 
     async def _ready(self, grab: Optional[Grab]) -> Grab:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -15,7 +16,7 @@ from ..mic import Mic, _default_stream_factory
 from ..tts_elevenlabs import DEFAULT_MODEL_ID, DEFAULT_VOICE_ID, DEFAULT_VOICE_SETTINGS
 from ..vision.screen_capture import primary_monitor_size
 from .elements import ElementReader
-from . import health, vendors, windows_voice
+from . import flight, health, machine, stage_process, vendors, windows_voice
 from .hearing import OpenAIEars, Transcriber
 from .hub import Hub
 from .overlay_stage import OverlayStage
@@ -135,6 +136,21 @@ def build(loop: asyncio.AbstractEventLoop, *, model: str = "", open_microphone: 
     return core
 
 
+def record(core: Core, server: Optional[StageServer] = None) -> None:
+    """The numbers that the flight recorder reads every few seconds."""
+    def player() -> int:
+        return core.turn.voice._session._player._queue.qsize() if core.turn is not None else 0
+
+    def ears() -> int:
+        return core.turn.transcriber._queue.qsize() if core.turn is not None else 0
+    flight.gauge("player", player)
+    flight.gauge("ears", ears)
+    flight.gauge("containers", lambda: len(core.toolbox.containers))
+    if server is not None:
+        flight.gauge("hub", lambda: server.waiting)
+        flight.gauge("stage_mb", lambda: machine.private_mb(stage_process.pids()), slow=True)
+
+
 def _only_one() -> bool:
     """A named mutex: a second v6 would hear the same key."""
     import ctypes
@@ -146,6 +162,7 @@ def _only_one() -> bool:
 async def _run() -> int:
     from ..overlay.sidekick_window import SidekickOverlay
     loop = asyncio.get_running_loop()
+    flight.start(model=(os.getenv(MODEL_ENV) or vendors.DEFAULT).split("/")[0])
     overlay = SidekickOverlay()
     overlay.set_state("idle")                # the window takes a second to appear, so make it now
     credits = health.Credits()
@@ -157,6 +174,7 @@ async def _run() -> int:
     checks = make_health(core, credits)
     server = StageServer(core.hub)
     await server.start()
+    record(core, server)
     stage = StageProcess(server, Path(os.getenv(ENV_DIR) or ROOT / "stage"))
     if stage.ready:
         stage.start()
@@ -165,8 +183,10 @@ async def _run() -> int:
     earcons = EarconPlayer()
 
     def press() -> None:
+        began = time.monotonic()
         core.press()
         earcons.play("listening")
+        flight.note("hook", core.presses, ms=(time.monotonic() - began) * 1000)
 
     key = os.getenv("MUTHIS_HOTKEY") or DEFAULT_HOTKEY
     keyboard = HotkeyListener(loop=loop, on_press=press, on_release=core.release, hotkey=key)
@@ -175,6 +195,7 @@ async def _run() -> int:
     checks.soon()
     warming = asyncio.ensure_future(windows_voice.warm())
     keyboard.start()
+    flight.note("ready", what="key", ms=machine.age_ms())
     print(f"Mut'his v6 ({core.brain.setting.model}, {core.brain.setting.thinking}). Hold {key.upper()} and talk. "
           "Ctrl+C stops it.", flush=True)
     try:
@@ -188,6 +209,7 @@ async def _run() -> int:
         await core.aclose()
         await server.close()
         overlay.close()
+        flight.stop()
     return 0
 
 

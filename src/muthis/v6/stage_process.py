@@ -61,6 +61,21 @@ def tie_to_us(pid: int) -> None:
         kernel.CloseHandle(process)
 
 
+def pids() -> list[int]:
+    """The processes of the stage: whatever is in the job, also the ones that it started itself."""
+    import ctypes
+    from ctypes import wintypes
+
+    class List(ctypes.Structure):
+        _fields_ = [("assigned", wintypes.DWORD), ("count", wintypes.DWORD), ("ids", ctypes.c_size_t * 64)]
+    if not hasattr(tie_to_us, "job"):
+        return []
+    kernel, found = ctypes.WinDLL("kernel32"), List()
+    kernel.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
+    kernel.QueryInformationJobObject(tie_to_us.job, 3, ctypes.byref(found), ctypes.sizeof(found), None)
+    return list(found.ids[:found.count])
+
+
 class StageProcess:
     def __init__(self, server: StageServer, folder: Path, *, start: Spawn = spawn, pause_s: float = 1.0) -> None:
         self._server, self.folder, self._spawn, self._pause = server, folder, start, pause_s
@@ -101,4 +116,4 @@ class StageProcess:
             await self._process.wait()
 
 
-__all__ = ["ENV_DIR", "ENV_URL", "RESTARTS", "StageProcess"]
+__all__ = ["ENV_DIR", "ENV_URL", "RESTARTS", "StageProcess", "pids"]

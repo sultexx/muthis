@@ -10,10 +10,11 @@ import hmac
 import logging
 import secrets
 import time
+from collections import OrderedDict
 from typing import Optional
 from urllib.parse import parse_qs, urlsplit
 
-from . import contract
+from . import contract, flight, machine
 from .contract import Bad
 from .hub import Hub
 
@@ -26,13 +27,31 @@ class _Link:
     def __init__(self, socket) -> None:
         self._socket, self._sent, self.seen = socket, 0, 0
         self._queue: asyncio.Queue[str] = asyncio.Queue(maxsize=1000)
+        self._went: OrderedDict[int, tuple[str, int, float]] = OrderedDict()      # the last messages, until the stage says that it drew them
 
     def deliver(self, t: str, turn: int, fields: dict) -> None:
         self._sent += 1
+        raw = contract.pack(t, turn, self._sent, fields)
+        flight.note("sent", turn, name=t, seq=self._sent, bytes=len(raw.encode()), waiting=self._queue.qsize())
+        self._went[self._sent] = (t, turn, time.monotonic())
+        while len(self._went) > 300:
+            self._went.popitem(last=False)
         try:
-            self._queue.put_nowait(contract.pack(t, turn, self._sent, fields))
+            self._queue.put_nowait(raw)
         except asyncio.QueueFull:
             pass                      # the stage sees the gap in `seq` and asks for `sync`
+
+    def measured(self, message: contract.Message) -> None:
+        """What the stage says about its own frames. Joined with the message that it drew, this is the delay that he sees."""
+        name, value, ref = (message.fields.get(k) for k in ("name", "value", "ref"))
+        if name == "visible":
+            t, turn, at = self._went.pop(ref, ("", message.turn, 0.0))
+            if t:
+                flight.note("seen", turn, name=t, seq=ref, ms=value, back_ms=(time.monotonic() - at) * 1000)
+        elif name == "stall":
+            flight.note("stall", message.turn, who="stage", ms=value, about=message.fields.get("about", ""))
+        else:
+            flight.note("stage", message.turn, what=name, value=value)
 
     async def pump(self) -> None:
         while True:
@@ -62,6 +81,11 @@ class StageServer:
         return f"ws://127.0.0.1:{self.port}/?token={self._token}"
 
     @property
+    def waiting(self) -> int:
+        """Messages that the stage has not taken yet."""
+        return self._link._queue.qsize() if self._link is not None else 0
+
+    @property
     def connected(self) -> bool:
         return self._link is not None
 
@@ -82,6 +106,7 @@ class StageServer:
         link = self._link = _Link(socket)
         pump = asyncio.create_task(link.pump())
         self._hub.add(link, stage=True)
+        flight.note("stage", what="connected")
         self._sync(link)
         try:
             async for raw in socket:
@@ -90,6 +115,7 @@ class StageServer:
             logger.info("[stage] connection ended (%s)", type(error).__name__)
         finally:
             pump.cancel()
+            flight.note("stage", what="gone")
             self._hub.stage_gone()
             self._hub.remove(link, stage=True)
             self._link, self._token, self.left_at = None, secrets.token_urlsafe(32), time.monotonic()
@@ -108,6 +134,11 @@ class StageServer:
         if message.t == "sync":
             self._sync(link)
             return
+        if message.t == "measure":
+            link.measured(message)
+            return
+        if message.t == "hello":
+            flight.note("ready", what="stage", ms=machine.age_ms())
         self._hub.receive(message)
 
     def _sync(self, link: _Link) -> None:

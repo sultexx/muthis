@@ -7,6 +7,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from . import flight
+
 # An opening like these is heard, but it is not an answer yet.
 OPENINGS = {"ابشر", "لحظه", "ثواني", "ثانيه", "طيب", "تمام", "حاضر", "سم", "اوكي", "اوكيه", "خلني", "اشوف", "شوف", "يلا",
             "هلا", "ايه", "ايوه", "اي", "نعم", "اكيد", "ولا", "يهمك", "عيوني", "من", "دقيقه", "وحده", "طال", "عمرك"}
@@ -41,6 +43,8 @@ class Timeline:
         """The first time counts."""
         if name not in self.at:
             self.at[name] = self.clock() if when is None else when
+            if self.released is not None:
+                flight.note("step", self.turn, name=name, ms=(self.at[name] - self.released) * 1000)
 
     def after_release(self, name: str) -> Optional[float]:
         if self.released is None or name not in self.at:

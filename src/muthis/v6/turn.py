@@ -23,7 +23,8 @@ import re
 import time
 from typing import Any, AsyncIterator, Callable, Optional
 
-from . import prompt, scenes
+from ..mic import BYTES_PER_SECOND
+from . import flight, prompt, scenes
 from .clauses import ClauseCutter, is_sentence_end
 from .elements import mouse_position
 from .hearing import NoCredit
@@ -103,12 +104,14 @@ class Core:
         self.turn: Optional[Turn] = None
         self.hearing: Any = None         # the transcriber of the current hold; the microphone feeds it
         self.refused: list[str] = []     # new looks of a scene that were not allowed, told to the model once
+        self.presses, self.pressed_at = 0, 0.0
         self._cleanup: set[asyncio.Task] = set()
 
     # ── the key ──
 
     def press(self) -> None:
         """F9 down, on the keyboard thread. The microphone opens here; the rest runs on the loop."""
+        self.presses, self.pressed_at = self.presses + 1, time.monotonic()
         transcriber = self.make_transcriber()
         self.hearing = transcriber
         self.loop.call_soon_threadsafe(self._begin, transcriber)
@@ -117,12 +120,14 @@ class Core:
     def tee(self, open_stream: Callable[[Any], Any]) -> Callable[[Any], Any]:
         """Wrap the microphone's stream factory: every block also goes to the transcriber of its own hold."""
         def factory(on_block: Any) -> Any:
-            hearing, told = self.hearing, 0.0
+            hearing, told, number, pressed = self.hearing, 0.0, self.presses, self.pressed_at
 
             def both(data: Any, *rest: Any) -> None:
                 nonlocal told
                 on_block(data, *rest)
                 block, now = bytes(data), time.monotonic()
+                if not told:
+                    flight.note("sound", number, ms=(now - pressed) * 1000)
                 hearing.push(block)
                 if now - told >= LEVEL_EVERY_S:
                     told = now
@@ -137,9 +142,11 @@ class Core:
 
     def _begin(self, transcriber: Any) -> None:
         old, self.number = self.turn, self.number + 1
+        flight.note("press", self.number, loop_ms=(time.monotonic() - self.pressed_at) * 1000)
         cut = old is not None and old.live
         if cut:
             old.cancel()
+        flight.live(self.number)
         self.hub.begin(self.number, cancelled=cut)
         self.turn = Turn(self, self.number, transcriber)
         self.turn.listen()
@@ -239,6 +246,7 @@ class Turn:
 
     def released(self) -> None:
         self.time.release()
+        flight.note("release", self.number, held_ms=(self.core.clock() - self._began) * 1000)
         self.task = asyncio.ensure_future(self._answer())
 
     async def _answer(self) -> None:
@@ -284,7 +292,11 @@ class Turn:
         if self.time.released - self._began < MIN_HOLD_S:
             return False
         try:
-            self.words = await asyncio.wait_for(self.transcriber.finish(wav), HEAR_LIMIT_S)
+            try:
+                self.words = await asyncio.wait_for(self.transcriber.finish(wav), HEAR_LIMIT_S)
+            finally:
+                flight.note("heard", self.number, by=getattr(self.transcriber, "model", ""), sound_ms=len(wav) / BYTES_PER_SECOND * 1000,
+                            ms=(self.core.clock() - self.time.released) * 1000, ok=bool(self.words))
         except NoCredit:
             raise NoAnswer(CREDIT_LINE) from None
         except Exception as error:  # noqa: BLE001 - every way of transcribing failed
@@ -345,10 +357,11 @@ class Turn:
 
     async def _read(self, stream: Any, *, tools: bool = True) -> list[tuple[ToolCall, asyncio.Task]]:
         """Speak and draw one model answer as it arrives. Tools start the moment they are asked for."""
-        reader = MarkReader()
+        reader, asked, first = MarkReader(), time.monotonic(), 0.0
         running: list[tuple[ToolCall, asyncio.Task]] = []
         try:
             async for event in self._alive(stream):
+                first = first or time.monotonic()
                 if isinstance(event, TextDelta):
                     self.time.mark("first_token")
                     for piece in reader.feed(event.text):
@@ -361,6 +374,8 @@ class Turn:
                     running.append((event, self._run_tool(event)))
                 elif isinstance(event, Finished):
                     self.time.cost_usd += event.cost_usd
+                    flight.note("request", self.number, n=self.time.model_calls, model=event.served, fresh=event.fresh, cached=event.cached, written=event.written,
+                                out=event.out, first_ms=(first - asked) * 1000, ms=(time.monotonic() - asked) * 1000, prepared=getattr(self.thought, "prepared", False))
             for piece in reader.finish():
                 await self._piece(piece)
             for clause in self._cutter.finish():
@@ -581,7 +596,13 @@ class Turn:
             task.cancel()
         self.core.later(self._tidy())
         logger.info("%s", self.time.line())
+        self._log_end()
         self.core.on_done(self)
+
+    def _log_end(self) -> None:
+        flight.note("over", self.number, cut=self.time.cut, calls=self.time.model_calls, usd=self.time.cost_usd, line=_NAMES.get(self._line),
+                    marks=len(self.marks), ms=(self.time.after_release("end") or 0) * 1000)
+        flight.live(0)
 
     def cancel(self) -> None:
         """F9 was pressed again. Runs in one step on the loop, so nothing of this turn comes after it."""
@@ -590,13 +611,18 @@ class Turn:
         self.time.mark("end")
         self._bill()
         self.live = False
-        self.core.later(self.voice.abort())           # first: silence
+        self.core.later(self._silence(self.core.pressed_at))           # first: silence
         for task in [self.task, *self._listening, *self._drawing]:
             if task is not None:
                 task.cancel()
         self.core.later(self._tidy())
         logger.info("%s", self.time.line())
+        self._log_end()
         self.core.on_done(self)
+
+    async def _silence(self, pressed: float) -> None:
+        await self.voice.abort()
+        flight.note("silence", self.number, ms=(time.monotonic() - pressed) * 1000)
 
     async def _tidy(self) -> None:
         await asyncio.gather(self.thought.close(), self.transcriber.abort(), self.voice.abort(), return_exceptions=True)
