@@ -26,7 +26,7 @@ def shapes_for(kind: str, box: list[int], note: str, screen: tuple[int, int]) ->
     if kind == "circle":
         pad_x, pad_y = max(8, (x2 - x1) * 0.12), max(8, (y2 - y1) * 0.35)
         return [Shape("circle", (x1 - pad_x, y1 - pad_y, x2 + pad_x, y2 + pad_y), note)]
-    if kind == "underline":
+    if kind in ("underline", "correct"):
         return [Shape("line", (x1, y2 + 5, x2, y2 + 5), note)]
     # The arrow comes from the side that has room, and stops at the edge of the box.
     length = 130 if kind == "arrow" else 70

@@ -36,8 +36,10 @@ SHORT_S = 15.0                           # for a command that runs nothing
 QUIET_S = 240.0                          # Docker may be asleep after five minutes
 RECENT_S = 600.0
 
-# Runs inside the container. `show` of matplotlib saves the open figures and closes them, as closing their windows would.
+# Runs inside the container. `show` of matplotlib saves the open figures and closes them, as closing their windows would. What is still open at
+# the end is saved too: registered after the import of matplotlib, so that it runs before matplotlib throws its figures away.
 _SHOW = r'''
+import atexit
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.backend_bases import FigureManagerBase as FigureManager
 count = 0
@@ -49,13 +51,7 @@ def show(*args, **kwargs):
             count += 1
             pyplot.figure(number).savefig("/work/fig%d.png" % count, dpi=130)
         pyplot.close(number)
-'''
-_SITE = r'''
-import atexit, sys
-def _open_figures():
-    if "matplotlib.pyplot" in sys.modules and "muthis_show" in sys.modules:
-        sys.modules["muthis_show"].show()
-atexit.register(_open_figures)
+atexit.register(show)
 '''
 _BOOT = r'''
 import base64, json, os, shutil, subprocess, sys
@@ -85,7 +81,8 @@ sys.exit(code if code >= 0 else 128 - code)
 '''
 _COMMAND = f"import base64;exec(base64.b64decode('{base64.b64encode(_BOOT.encode()).decode()}'))"
 _RUN = {"python": ("main.py", ["python", "/work/main.py"]), "bash": ("main.sh", ["bash", "/work/main.sh"])}
-_NO_DOCKER = ("error response from daemon", "error during connect", "cannot connect to the docker", "failed to connect to the docker", "docker desktop is")
+_NO_DOCKER = ("error response from daemon", "error during connect", "cannot connect to the docker", "failed to connect to the docker", "docker desktop is", "failed to initialize")
+_IN_USE = b"being used by another process"          # two docker commands, or a virus scanner, at the same file of its settings
 
 Exec = Callable[..., Awaitable[Any]]
 
@@ -196,7 +193,7 @@ class Sandbox:
         if refused:
             return Outcome(note_ar=refused)
         end, (main, argv) = secrets.token_hex(16), _RUN[language]
-        payload = json.dumps({"boot": {"muthis_show.py": _SHOW, "sitecustomize.py": _SITE}, "argv": argv, "end": end,
+        payload = json.dumps({"boot": {"muthis_show.py": _SHOW}, "argv": argv, "end": end,
                               "stdin": base64.b64encode(str(args.get("stdin") or "").encode()).decode(),
                               "files": {name: base64.b64encode(data).decode() for name, data in {**files, main: code.encode()}.items()}}).encode()
         began, spare = time.monotonic(), self._take()
@@ -225,7 +222,7 @@ class Sandbox:
         spare, self._spare = self._spare, None
         return spare
 
-    async def _start(self, name: str, payload: bytes, end: bytes) -> Optional[Outcome]:
+    async def _start(self, name: str, payload: bytes, end: bytes, *, again: bool = True) -> Optional[Outcome]:
         """None when Docker could not start this container."""
         from muthis_plugins.sandbox_exec.docker_cmd import build_kill, build_start, tail_text
         process = await self._exec(*build_start(name), stdin=PIPE, stdout=PIPE, stderr=PIPE)
@@ -247,6 +244,9 @@ class Sandbox:
             reading.cancel()
             raise
         code, errors = await process.wait(), tail_text(err, OUTPUT_BYTES)
+        if made is None and code and again and _IN_USE in err:
+            await asyncio.sleep(0.1)
+            return await self._start(name, payload, end, again=False)
         if made is None and not timed_out and code and errors.lower().lstrip().startswith(_NO_DOCKER):
             logger.info("[sandbox] Docker did not start it")
             return None
@@ -254,10 +254,13 @@ class Sandbox:
 
     # ── small things ──
 
-    async def _command(self, *words: str) -> tuple[int, bytes, bytes]:
+    async def _command(self, *words: str, again: bool = True) -> tuple[int, bytes, bytes]:
         try:
             process = await self._exec("docker", *words, stdin=DEVNULL, stdout=PIPE, stderr=PIPE)
             out, err = await asyncio.wait_for(process.communicate(), SHORT_S)
+            if process.returncode and again and _IN_USE in err:
+                await asyncio.sleep(0.1)
+                return await self._command(*words, again=False)
             return process.returncode, out, err
         except TimeoutError:
             process.kill()

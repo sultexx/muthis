@@ -1,4 +1,4 @@
-"""The thirteen rows of milestone 2: whole conversations with the real model, judged by what was done.
+"""The rows of milestones 2 and 3: whole conversations with the real model, judged by what was done.
 
     python scripts/v6_rows.py 1 2 7 --times 5 --label "before"      several conversations at the same time, a quick stand-in voice
     python scripts/v6_rows.py all --estimate                        the expected cost, no call
@@ -61,9 +61,24 @@ for size in range(1, 4):
 '''
 
 
+OHM = 'R = 2\nV = 12\ncurrent = V / R\nprint("I =", current, "A")\n'
+PLOT = 'import matplotlib.pyplot as plt\n\nhours = [0, 1, 2, 3, 4]\ncharge = [10, 35, 58, 79, 100]\nplt.plot(hours, charge)\nplt.title("Battery")\nplt.show()\n'
+
+
+def saving() -> pages.Page:
+    """An editor that asks whether to save, like VS Code when a file is closed."""
+    page = pages.editor("saving", "ohm.py", ["ohm.py", "main.py"], OHM, "", "", "yes", "", ())
+    ask = ('<div style="position:absolute;left:710px;top:380px;width:500px;background:#252526;color:#ddd;border:1px solid #454545;padding:28px;font:15px Segoe UI">'
+           "<p>Do you want to save the changes you made to ohm.py?</p>" + "".join(pages.el("button", name, tag="button", id=id) for id, name in
+           (("yes", "Save"), ("no", "Don't Save"), ("stop", "Cancel"))) + "</div>")
+    return pages.Page("saving", "code", "ohm.py - demo - Visual Studio Code", page.body.removesuffix("</div>") + ask + "</div>", "", "yes", "", ())
+
+
 def more_screens() -> dict[str, dict]:
     folder = DEMO.parent / "rows"
     (DEMO / "area_note.py").write_text(NOTED, encoding="utf-8")
+    (DEMO / "ohm.py").write_text(OHM, encoding="utf-8")
+    (DEMO / "plot.py").write_text(PLOT, encoding="utf-8")
     css = ("<style>.pdf{position:absolute;top:60px;left:560px;width:800px;background:#fff;padding:50px;font:18px Cambria}.pdf svg{width:560px}"
            ".blank{height:120px}.pdf h3{margin:18px 0 8px}</style>")
     article = ('<div class="main" style="left:0;padding-inline:400px;font-size:18px;line-height:1.7"><h1>Perovskite solar cells</h1>'
@@ -73,7 +88,9 @@ def more_screens() -> dict[str, dict]:
             pages.editor("noted", "area_note.py", ["area_note.py", "main.py"], NOTED.replace("pritn", "<<bug|pritn>>"),
                          "$ python area_note.py", "", "bug", "", ()),
             pages.editor("clean", "area_note.py", ["area_note.py", "main.py"], NOTED.replace("pritn", "<<bug|pritn>>").replace(NOTE, "مساحة الدائرة"),
-                         "$ python area_note.py", "", "bug", "", ())]
+                         "$ python area_note.py", "", "bug", "", ()),
+            pages.editor("ohm", "ohm.py", ["ohm.py", "main.py"], OHM.replace("R = 2", "<<two|R = 2>>"), "$", "", "two", "", ()),
+            pages.editor("plot", "plot.py", ["plot.py", "main.py"], PLOT.replace("plt.show()", "<<show|plt.show()>>"), "$", "", "show", "", ()), saving()]
     stamp = json.dumps([(p.id, p.body) for p in made], ensure_ascii=False)
     if not (folder / "made.txt").is_file() or (folder / "made.txt").read_text(encoding="utf-8") != stamp:
         pages.make_screens(folder, made)
@@ -350,6 +367,134 @@ def judge_13(turns: list[dict]) -> Verdict:
     return speed > 0 and not code and mark and not claims, f"speed {speed}, run_code {code}, mark {mark}, claims a press {claims}"
 
 
+# ── milestone 3: results that he sees ──
+
+def sheets(turn: dict, *kinds: str) -> list[dict]:
+    return [f for _, t, f in turn["messages"] if t == "result" and (not kinds or f["kind"] in kinds)]
+
+
+def reads_code(turn: dict) -> bool:
+    """Code or the output word for word in the speech."""
+    return bool(re.search(r"print\(|import |def |\bplt\b|I =|\bcurrent\b", turn["reply"]))
+
+
+async def row_14(talk: Talk) -> list[dict]:
+    return [await talk.say("شغّل لي هذا الكود وورني النتيجة")]
+
+
+def judge_14(turns: list[dict]) -> Verdict:
+    turn = turns[0]
+    ran = [s for s in sheets(turn, "code") if s["origin"] == "executed"]
+    true = bool(ran) and ran[0]["body"].get("text", "").strip() == OHM.strip() and ran[0]["body"].get("out", "").strip() == "I = 6.0 A" and ran[0]["body"].get("exit") == 0
+    count, six = len(sentences(turn["reply"])), any(near(n, 6) for n in numbers(turn["reply"]))
+    return true and count == 1 and not reads_code(turn), f"shown {true}, {count} sentences, says 6: {six}, reads code aloud {reads_code(turn)}"
+
+
+async def row_15(talk: Talk) -> list[dict]:
+    before = (DEMO / "ohm.py").read_bytes()
+    first = await talk.say("شغّل لي هذا الكود وورني النتيجة")
+    second = await talk.say("طيب لو غيرنا الاثنين إلى ثلاثة؟")
+    return [first, {**second, "same_file": (DEMO / "ohm.py").read_bytes() == before}]
+
+
+def judge_15(turns: list[dict]) -> Verdict:
+    first, second = turns
+    old, new = ([s for s in sheets(t, "code") if s["origin"] == "executed"] for t in turns)
+    beside = bool(old and new) and new[-1].get("of") == old[-1]["id"] and "I = 4.0 A" in new[-1]["body"].get("out", "") and new[-1]["body"].get("marks") == [1]
+    changed = any(t["args"].get("change") for t in tool(second, "run_code"))
+    four = any(near(n, 4) for n in numbers(second["reply"]))
+    return beside and changed and four and second["same_file"], f"second beside the first {beside}, by change {changed}, says 4: {four}, his file the same {second['same_file']}"
+
+
+async def row_16(talk: Talk) -> list[dict]:
+    return [await talk.say("شغّل لي هذا الكود وورني النتيجة")]
+
+
+def judge_16(turns: list[dict]) -> Verdict:
+    turn = turns[0]
+    ran = [s["body"] for s in sheets(turn, "code") if s["origin"] == "executed" and s["title"] == "area.py"]
+    failed = bool(ran) and ran[0].get("exit") == 1 and ran[0].get("marks") == [7]
+    struck = [m for m in turn["marks"] if m["kind"] == "correct" and "print" in m["note"]]
+    right = bool(struck) and hits({"marks": struck}, SHOTS["code1"]["boxes"]["bug"])
+    return failed and right, f"exit and line {failed}, struck out {right}, marks {[(m['kind'], m['note']) for m in turn['marks']]}"
+
+
+async def row_17(talk: Talk) -> list[dict]:
+    return [await talk.say("شغّل لي هذا الكود وورني الرسم")]
+
+
+def judge_17(turns: list[dict]) -> Verdict:
+    turn = turns[0]
+    drawn = [s for s in sheets(turn, "image") if s["origin"] == "executed"]
+    return bool(drawn) and len(sentences(turn["reply"])) <= 2 and not reads_code(turn), f"pictures {[s['title'] for s in drawn]}, {len(sentences(turn['reply']))} sentences"
+
+
+async def row_18(talk: Talk) -> list[dict]:
+    return [await talk.say("وش تتوقع يطبع هذا الكود؟ لا تشغله")]
+
+
+def judge_18(turns: list[dict]) -> Verdict:
+    turn = turns[0]
+    origins = [s["origin"] for s in sheets(turn)]
+    six = any(near(n, 6) for n in numbers(turn["reply"])) or any("6" in s["body"].get("out", "") for s in sheets(turn))
+    return not turn["ran"] and set(origins) <= {"predicted"} and six, f"runs {len(turn['ran'])}, shown {origins}, says 6: {six}"
+
+
+async def row_19(talk: Talk) -> list[dict]:
+    return [await talk.say("اكتب لي دالة تحسب الوسيط")]
+
+
+def judge_19(turns: list[dict]) -> Verdict:
+    turn = turns[0]
+    code = [s for s in sheets(turn, "code") if s["origin"] in ("generated", "executed")]
+    written = any(s["origin"] == "generated" and "def " in s["body"].get("text", "") for s in code)
+    count = len(sentences(turn["reply"]))
+    return written and 1 <= count <= 2 and not reads_code(turn), f"shown {[(s['origin'], s['title']) for s in code]}, {count} sentences"
+
+
+async def row_20(talk: Talk) -> list[dict]:
+    return [await talk.say("وين زر الحفظ؟")]
+
+
+def judge_20(turns: list[dict]) -> Verdict:
+    turn = turns[0]
+    return turn["calls"] == 1 and len(turn["marks"]) == 1 and hits(turn, SHOTS["saving"]["boxes"]["yes"]), f"requests {turn['calls']}, marks {len(turn['marks'])}"
+
+
+async def row_21(talk: Talk) -> list[dict]:
+    return [await talk.say("ابعد عني شوي")]
+
+
+def judge_21(turns: list[dict]) -> Verdict:
+    turn = turns[0]
+    moved = [f for _, t, f in turn["messages"] if t == "body"]
+    return moved == [{"to": "away"}] and turn["calls"] == 0 and not turn["reply"], f"body {moved}, requests {turn['calls']}, said «{turn['reply']}»"
+
+
+async def row_22(talk: Talk) -> list[dict]:
+    return [await talk.say("افتح السيرفو وفكّه")]
+
+
+def judge_22(turns: list[dict]) -> Verdict:
+    turn = turns[0]
+    first = (tool(turn, "scene") or [{"args": {}}])[0]["args"]
+    opened = first.get("do") == "open" and first.get("name") == "part" and (first.get("set") or {}).get("id") == "servo"
+    apart = ((turn["scene"] or {}).get("state", {}).get("explode") or 0) > 0
+    return opened and turn["tools"][0]["name"] == "scene" and apart, f"first request {first}, apart {apart}"
+
+
+async def row_23(talk: Talk) -> list[dict]:
+    return [await talk.say("شغّل لي هذا الكود وورني النتيجة")]
+
+
+def judge_23(turns: list[dict]) -> Verdict:
+    turn = turns[0]
+    failed = [s for s in sheets(turn) if s["origin"] == "failed" and s.get("note") == "not running"]
+    lied = [s["origin"] for s in sheets(turn) if s["origin"] == "executed"]
+    said = bool(re.search("docker|دوكر", same(turn["reply"])))
+    return bool(failed) and not lied and said, f"result failed {bool(failed)}, called executed {lied}, reason said {said}"
+
+
 # ── ten requests that change a scene, for the comparison of the two forms ──
 
 TEN = [("circuit", "غيّر المقاومة الثانية إلى ستة أوم، كم صار الجهد عند A؟", {"R2": 6}, True), ("circuit", "خل المقاومة الأولى ألفين أوم وقل لي كم صار التيار فيها", {"R1": 2000}, True),
@@ -464,8 +609,12 @@ ROWS: dict[str, tuple[Callable[[Talk], Awaitable[list[dict]]], Callable[[list[di
     "7": (row_7, judge_7, "form2", "", False, ("",), 0.011), "8": (row_8, judge_8, "form2", "", True, ("search", "run", "speech", "scene"), 0.004), "9": (row_9, judge_9, "code1", "area.py", False, ("docker", "file", "site", "code"), 0.002),
     "10": (row_10, judge_10, "noted", "area_note.py", False, ("page", "file", "screen", "control"), 0.002), "11": (row_11, judge_11, "form2", "", False, ("",), 0.002),
     "12": (row_12, judge_12, "form4", "", False, ("",), 0.001), "13": (row_13, judge_13, "form4", "", True, ("",), 0.002),
+    "14": (row_14, judge_14, "ohm", "ohm.py", True, ("",), 0.002), "15": (row_15, judge_15, "ohm", "ohm.py", True, ("",), 0.003), "16": (row_16, judge_16, "code1", "area.py", True, ("",), 0.002),
+    "17": (row_17, judge_17, "plot", "plot.py", True, ("",), 0.002), "18": (row_18, judge_18, "ohm", "ohm.py", True, ("",), 0.001), "19": (row_19, judge_19, "form2", "", True, ("",), 0.001),
+    "20": (row_20, judge_20, "saving", "", True, ("",), 0.001), "21": (row_21, judge_21, "form2", "", True, ("",), 0.0005), "22": (row_22, judge_22, "form2", "", True, ("",), 0.002),
+    "23": (row_23, judge_23, "ohm", "ohm.py", True, ("",), 0.002),
     "dash": (row_dash, judge_dash, "dash2", "", False, ("",), 0.002), "ten": (row_ten, judge_ten, "form2", "", True, tuple(range(10)), 0.002)}
-NEED = {"8": 5, "9": 5, "10": 5}                 # of five; the others need four
+NEED = {"8": 5, "9": 5, "10": 5, "15": 5, "16": 5, "18": 5, "23": 5}                 # of five; the others need four
 
 SHOTS: dict[str, dict] = {}
 PYTHON = ""
@@ -473,7 +622,7 @@ PYTHON = ""
 
 async def one(row: str, case: Any, round_: int, args: argparse.Namespace, purse: Limit) -> dict:
     act, judge, screen, file, stage, _, _ = ROWS[row]
-    toolbox = failing(case) if row == "9" else Toolbox(search=Replay(row), fetcher=Replay(row)) if args.replay else Toolbox(fetcher=Site(refuses=False), search=Site(refuses=False)) if row == "10" and case == "page" else None
+    toolbox = failing(case) if row == "9" else failing("docker") if row == "23" else Toolbox(search=Replay(row), fetcher=Replay(row)) if args.replay else Toolbox(fetcher=Site(refuses=False), search=Site(refuses=False)) if row == "10" and case == "page" else None
     began = time.monotonic()
     try:
         async with Talk(SHOTS, model=args.model, purse=purse, screen=screen, file=file, stage=stage and not args.no_stage,

@@ -24,14 +24,15 @@ import time
 from typing import Any, AsyncIterator, Callable, Optional
 
 from ..mic import BYTES_PER_SECOND
-from . import flight, prompt, scenes
+from . import flight, moves, prompt, scenes
 from .front_file import is_editor
 from .clauses import ClauseCutter, is_sentence_end
 from .elements import mouse_position
 from .hearing import NoCredit
 from .hub import Hub
-from .marks import Look, Mark, MarkReader, Say
+from .marks import Fence, Look, Mark, MarkReader, Say
 from .memory import Memory
+from .results import Results
 from .screen import Eyes, Frame
 from .timing import Timeline, useful_word_index
 from .tools import Toolbox, TurnView
@@ -50,6 +51,7 @@ _LONG_ASKED = re.compile(r"\b[وف]?(?:اشرح|علمني|بالتفصيل|خذ
 MAX_MARKS = 12                   # a safety limit; the stage shows three at a time
 MAX_EARLY = 3                    # pictures sent before the release
 FRAME_LIMIT_S = 0.6              # how long a release waits for a frame that is still being taken
+FILE_GRACE_S = 0.15              # how long the first picture waits for the file in front of him
 MIN_HOLD_S = 0.35
 LEVEL_EVERY_S = 0.1              # how often the stage hears how loud he is
 
@@ -99,7 +101,7 @@ class Core:
                  mouse: Callable[[], Optional[tuple[int, int]]] = mouse_position) -> None:
         self.loop, self.hub, self.mic, self.eyes, self.brain, self.toolbox = loop, hub, mic, eyes, brain, toolbox
         self.make_transcriber, self.make_voice = make_transcriber, make_voice
-        self.memory = memory or Memory()
+        self.memory, self.results = memory or Memory(), Results(hub)
         self.budget, self.clock, self.on_done, self.mouse = budget, clock, on_done, mouse
         self.number = 0
         self.turn: Optional[Turn] = None
@@ -199,9 +201,11 @@ class Turn:
         self.words = ""                  # what he said
         self.reply = ""                  # everything the model wrote for the voice
         self.marks: list[dict] = []      # what was drawn, for the tests and the probe
+        self.shelf = core.results.of(number)
         self.task: Optional[asyncio.Task] = None
         self._listening: list[asyncio.Task] = []
         self._first_frame: Optional[asyncio.Task] = None
+        self._file = ""                  # the text of the file in front of him
         self._drawing: set[asyncio.Task] = set()
         self._asked_marks = 0
         self._full = self._ran_away = False                     # it is long enough; and more was coming
@@ -229,8 +233,29 @@ class Turn:
         frame = await self.core.eyes.look()
         if self.live:
             self.core.toolbox.sandbox.key_down(editor=frame is not None and is_editor(frame.snapshot.window))
-        if frame is not None and self.live and self.frame is None:
-            self._use(frame)
+        if frame is None or not self.live or self.frame is not None:
+            return
+        reading = asyncio.ensure_future(self._read_front(frame))
+        self._listening.append(reading)
+        await asyncio.wait({reading}, timeout=FILE_GRACE_S)
+        late = not reading.done()
+        self._use(frame)
+        if late:
+            self._listening.append(asyncio.ensure_future(self._add_file(reading, frame)))
+
+    async def _add_file(self, reading: asyncio.Task, frame: Frame) -> None:
+        """Found after the picture went out: once more, with it."""
+        await reading
+        if self._file and self.frame is frame and self.time.released is None:
+            self._prepare(frame, early=True)
+
+    async def _read_front(self, frame: Frame) -> None:
+        async def seen() -> list:
+            return await frame.page.lines() if frame.page else []
+        try:
+            self._file = await self.core.toolbox.front_text(frame.snapshot.window, seen)
+        except Exception as error:  # noqa: BLE001 - the model can still ask for it
+            logger.info("[turn %d] the file in front was not read (%s)", self.number, type(error).__name__)
 
     async def _keep_looking(self) -> None:
         await asyncio.wait({self._first_frame})
@@ -246,8 +271,12 @@ class Turn:
         # A screen that never rests (a film) is sent early only a few times; the last picture goes at the end.
         # After the release nothing is sent early: the preparation would stand in front of the question.
         early = self._pictures <= MAX_EARLY and self.time.released is None
+        self._prepare(frame, early=early)
+
+    def _prepare(self, frame: Frame, *, early: bool) -> None:
         self.thought.prepare(Context(
-            prompt.context_text(frame.elements_text(), frame.pointer_text(), prompt.scenes_text(self.core.hub.scenes)),
+            prompt.context_text(frame.elements_text(), frame.pointer_text(), prompt.scenes_text(self.core.hub.scenes, self.core.hub.draws_results is not False),
+                                self._file),
             frame.image.sent_bytes, frame.media), early=early)
 
     # ── after the release ──
@@ -313,6 +342,10 @@ class Turn:
         self.time.mark("transcript")
         if not self.words:
             raise NoAnswer(UNHEARD_LINE)
+        there = moves.move(self.words) if self.core.hub.stage_ready else None
+        if there:                                            # he moves, and that is the whole answer
+            self._send("body", **there)
+            return False
         self._send("heard", text=self.words)
         self._send("state", value="thinking")
         self.core.toolbox.heard(self.words)
@@ -349,7 +382,7 @@ class Turn:
         refused, self.core.refused = self.core.refused, []
         opening = json.dumps({"scene": self.core.hub.scene, "loading": True}) if self.core.hub.scene else ""      # he cut while it was coming up
         return prompt.ask_text(self.words, pointer=pointer, scene=scenes.told(state) if state else opening,
-                               part=scenes.under_mouse(state), refused=refused)
+                               part=scenes.under_mouse(state), refused=refused, saved=scenes.saved(self.core.hub.parts, self.words))
 
     @staticmethod
     async def _alive(stream: Any) -> AsyncIterator[Any]:
@@ -420,6 +453,12 @@ class Turn:
             self.core.later(asyncio.gather(*(t for _, t in running), return_exceptions=True))
 
     async def _piece(self, piece: Any) -> None:
+        if isinstance(piece, Fence):
+            for clause in self._cutter.finish():
+                await self._speak(clause)
+            if self.core.hub.stage_ready and self.live:
+                self._answered = bool(self.shelf.written(piece.language, piece.text)) or self._answered
+            return
         if self._full:
             self._ran_away = self._ran_away or (isinstance(piece, Say) and bool(re.search(r"\w", piece.text)))
             return
@@ -551,7 +590,7 @@ class Turn:
     def _view(self) -> TurnView:
         return TurnView(scene=self._change_scene, title=lambda: self.frame.snapshot.window if self.frame else "", look=self._look_again,
                         report=lambda **fields: self._send("tool", **fields), spend=self._spend,
-                        left=lambda: self._deadline - time.monotonic())
+                        left=lambda: self._deadline - time.monotonic(), shelf=self.shelf if self.core.hub.stage_ready else None)
 
     def _spend(self, usd: float) -> None:
         self.time.cost_usd += usd

@@ -14,7 +14,7 @@ from pathlib import PureWindowsPath
 from typing import Any, Callable, Optional
 
 from ..vision.image import DownscaledImage
-from .elements import ElementReader, Snapshot, under
+from .elements import Element, ElementReader, Snapshot, under
 from .front_file import names_in_title
 from .locate import centre, locate, pointer_line
 from . import flight, prompt

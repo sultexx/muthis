@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import Any, Callable, Optional
 
 from .contract import scene_values
 from .hub import Hub
+from .moves import plain
 from .prompt import says
 from .vendors.base import ToolResult
 
 DOES = ("open", "set", "undo", "redo", "close")
 LIMIT_S = 3.0              # for the first word of the stage
+MOST_MODELS = 3            # saved models named beside one question
 SAME_S = 0.4               # the stage has spoken, and nothing is as it was asked: then this is the answer
 
 
@@ -89,6 +92,23 @@ def told(state: dict, lost: Optional[list[str]] = None) -> str:
                       ensure_ascii=False, separators=(",", ":"))
 
 
+def _bare(word: str) -> set[str]:
+    """A word as it is, and without what Arabic writes at its front: «السيرفو», «للسيرفو» and «وبالسيرفو» are all سيرفو."""
+    return {word, re.sub(r"^[وف]?(?:[بك]?ال|لل)(?=\w{2})", "", word)}
+
+
+def saved(parts: list[dict], words: str) -> list[tuple[str, str]]:
+    """The saved models that he names, with the name he used. Code finds them: the list never travels to the model."""
+    said, found = [_bare(w) for w in plain(words.casefold())], []
+    for part in parts:
+        for name in [*part["names"], part["id"]]:
+            wanted = [_bare(w) for w in plain(name.casefold().replace("_", " "))]
+            if wanted and any(all(a & b for a, b in zip(wanted, said[i:])) for i in range(len(said) - len(wanted) + 1)):
+                found.append((len(wanted), part["id"], name))
+                break
+    return [(id, name) for _, id, name in sorted(found, key=lambda f: -f[0])[:MOST_MODELS]]
+
+
 def under_mouse(state: Optional[dict]) -> str:
     """The part of the scene under his mouse, with the name that the stage shows him."""
     part = state and state.get("pointing")
@@ -98,4 +118,4 @@ def under_mouse(state: Optional[dict]) -> str:
     return f"{part} \"{line.split(' · ')[1]}\"" if line else str(part)
 
 
-__all__ = ["DOES", "LIMIT_S", "change", "told", "under_mouse"]
+__all__ = ["DOES", "LIMIT_S", "change", "saved", "told", "under_mouse"]

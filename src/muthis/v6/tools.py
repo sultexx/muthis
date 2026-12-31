@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
@@ -26,8 +27,9 @@ from ..broker.net import fetcher as net_fetcher
 from ..broker.search.protocol import NO_RESULTS_AR
 from ..file_reader import MAX_FILE_BYTES, FileReader, _blocked_name
 from . import flight, front_file
-from .prompt import says
-from .sandbox import Outcome, Sandbox
+from .prompt import front_text, says
+from .results import Shelf
+from .sandbox import Outcome, Sandbox, main_file
 from .vendors.base import ToolCall, ToolResult
 
 logger = logging.getLogger("muthis.v6.tools")
@@ -39,6 +41,7 @@ OUTPUT_CHARS = 4000
 DID_RUN = ("ok", "empty", "error", "stopped")
 PAGED = (".pdf", ".docx")          # read by the document service; anything else is a text file
 COPY_LIKE = 0.6                    # one changed line of three
+FRONT_ENV = "MUTHIS_FRONT_FILE"     # 0: the file in front goes to the model only when it asks
 LIMIT_S = 45.0                     # for one tool; most have a shorter limit of their own, and the turn has one too
 _STARTS = re.compile(r"(?:python3?|bash|sh)\s+(?:\./|/work/)?[\"']?([^\s\"']+)[\"']?")
 _DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)
@@ -56,6 +59,23 @@ class TurnView:
     report: Report = lambda **fields: None
     spend: Callable[[float], None] = lambda usd: None       # called when the money is spent, not when it is known
     left: Callable[[], float] = lambda: LIMIT_S             # seconds of work that the turn still has
+    shelf: Optional[Shelf] = None                           # where results stand; None without a stage
+
+
+@dataclass(frozen=True)
+class Job:
+    """One program to run, and what it is for him."""
+    code: str
+    language: str
+    what: str                          # for the model: whose code it is
+    staged: tuple = ()
+    file: str = ""                     # the name of his file, when `code` is all of it, unchanged
+    copy_of: str = ""                  # the name of his file that this is a changed copy of
+    before: Optional[str] = None       # the code before the change
+
+    @property
+    def title(self) -> str:
+        return self.file or self.copy_of or self.language
 
 
 @dataclass
@@ -70,6 +90,9 @@ class Session:
     cites: dict[str, str] = field(default_factory=dict)        # label of a result -> its site
     webs: int = 0                                              # searches and opened pages so far
     ran: dict[str, str] = field(default_factory=dict)          # his files that ran as they are, with their text then
+    sheets: dict[str, int] = field(default_factory=dict)       # and the result that shows it
+    last_run: Optional[Job] = None
+    last_sheet: int = 0
     ids: int = 0
 
 
@@ -95,6 +118,7 @@ class Toolbox:
         self._make_runner, self._kill = make_runner or (lambda *, on_active: _Run(self.sandbox, on_active)), kill or _docker_kill
         self._find_file, self._find_name = find_file, find_name
         self.session = Session()
+        self._fronts: dict[str, Path] = {}         # window title -> the file that it shows
         self.containers: set[str] = set()          # of ours, alive now
         self._cleanup: set[asyncio.Task] = set()
 
@@ -200,6 +224,27 @@ class Toolbox:
 
     # ── files ──
 
+    async def front_text(self, title: str, seen: Callable[[], Awaitable[Any]]) -> str:
+        """The file in front of him, for the model to have before he has finished talking. `read_file` has the same gate: a name that it
+        refuses is not read here either. `seen` gives the lines of text on the screen, asked for only when the file is long."""
+        if os.getenv(FRONT_ENV) == "0" or not front_file.is_editor(title):
+            return ""
+        path = self._fronts.get(title) or await asyncio.to_thread(self._find_file, title)
+        if path is None or path.suffix.lower() in PAGED or not _HEADER.match(await self._reader.read({"path": str(path)})):
+            return ""
+        self._fronts[title] = path
+        text = await asyncio.to_thread(path.read_text, encoding="utf-8-sig", errors="replace")
+        certain = str(path).casefold() in title.casefold()                 # the title says where it is
+        rows = [line.text for line in await seen()] if len(text) > front_file.WHOLE_CHARS or not certain else []
+        if not certain and not await asyncio.to_thread(front_file.is_this_one, text.splitlines(), rows):
+            return ""
+        shown = await asyncio.to_thread(front_file.lines_for_the_model, text, rows)
+        if shown is None:
+            return ""
+        self.session.files[path.name.casefold()] = path
+        self.session.last_file = path
+        return front_text(path.name, *shown, changed=title.lstrip()[:1] in ("●", "*"))
+
     async def _open_name(self, path: str, view: TurnView, *, documents: bool = False) -> Optional[Path]:
         """The file he means. A name without a folder is looked for; no name means the front window."""
         title = view.title()
@@ -267,6 +312,8 @@ class Toolbox:
 
     async def _run_code(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
         """Runs in a container made for this one call. His files go in as copies."""
+        if args.get("change"):
+            return await self._run_changed(args["change"], view)
         staged: list[dict] = []
         for name in [*([args["file"]] if args.get("file") else []), *(args.get("files") or [])][:10]:
             path = await self._open_name(str(name), view)
@@ -286,14 +333,15 @@ class Toolbox:
             staged = [f for f in staged if f is not his]
         language = args.get("language") or "python"
         if his:
-            return await self._one_run(his["content"], language, staged, file=his["name"])
+            return await self._one_run(_his(his, language, staged), view)
         source = await self._source(code)
         if source is None:
             what = says("with his file", ", ".join(f["name"] for f in staged)) if staged else says("new code")
-            return await self._one_run(code, language, staged, what)
-        mine = self._one_run(code, language, staged, says("changed copy", source["name"]))
+            return await self._one_run(Job(code, language, what, tuple(staged)), view)
+        copy = Job(code, language, says("changed copy", source["name"]), tuple(staged), copy_of=source["name"], before=source["content"])
         if self.session.ran.get(source["name"]) == source["content"]:
-            return await mine
+            return await self._one_run(copy, view, of=self.session.sheets.get(source["name"], 0))
+        original: asyncio.Future[int] = asyncio.get_running_loop().create_future()
         # He sees and the model reads what his file does, also when the model only ran a corrected copy of it.
         self.session.ids += 1
         chip, started = {"id": self.session.ids, "name": "run_code"}, time.monotonic()
@@ -302,30 +350,57 @@ class Toolbox:
         async def as_it_is() -> ToolResult:
             result, seen = ToolResult("timeout"), ""
             try:
-                result, seen = await self._one_run(source["content"], language, staged, file=source["name"])
+                result, seen = await self._one_run(_his(source, language, staged), view, last=False)
             finally:
+                original.set_result(self.session.sheets.get(source["name"], 0))
                 view.report(**chip, state="finished" if result.status in DID_RUN else "failed", detail=f"{SOURCES['run_code']} · {seen or result.status}",
                             ms=int((time.monotonic() - started) * 1000))
             return result
-        first, (second, seen) = await asyncio.gather(as_it_is(), mine)
+        first, (second, seen) = await asyncio.gather(as_it_is(), self._one_run(copy, view, of=original))
         if first.status not in DID_RUN:
             return second, seen
         return ToolResult(second.status, f"{first.data}\n\n{second.data}"), seen
 
-    async def _one_run(self, code: str, language: str, staged: list[dict], what: str = "", *, file: str = "") -> tuple[ToolResult, str]:
-        """`file` is the name of his file when `code` is all of it, unchanged."""
-        if file:
-            what, language = says("his file", file), {".py": "python", ".sh": "bash"}.get(Path(file).suffix.lower()) or language
-        outcome = await self._in_sandbox({"language": language, "code": code, "files": staged})
+    async def _run_changed(self, change: Any, view: TurnView) -> tuple[ToolResult, str]:
+        """The code of the last run with a few words changed. His file stays as it is."""
+        last = self.session.last_run
+        if last is None:
+            return ToolResult("refused", says("no run")), ""
+        code = last.code
+        for pair in change if isinstance(change, list) else [None]:
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2 or not all(isinstance(text, str) for text in pair) or not pair[0]:
+                return ToolResult("refused", says("no pairs")), ""
+            if code.count(pair[0]) != 1:
+                return ToolResult("refused", says("not once", pair[0], code.count(pair[0]))), ""
+            code = code.replace(pair[0], pair[1])
+        his = last.file or last.copy_of
+        what = says("changed copy", his) if his else says("changed run")
+        return await self._one_run(replace(last, code=code, what=what, file="", copy_of=his, before=last.code), view, of=self.session.last_sheet)
+
+    async def _one_run(self, job: Job, view: TurnView, *, of: Any = 0, last: bool = True) -> tuple[ToolResult, str]:
+        """`of`: the result that this one stands beside, or a future of it. `last`: a later `change` starts from here."""
+        outcome = await self._in_sandbox({"language": job.language, "code": job.code, "files": list(job.staged)})
+        what = job.what
         if outcome.exit_code is None and not outcome.timed_out:
             reason = _sandbox_reason(outcome.note_ar)
+            if view.shelf:
+                view.shelf.nothing_ran(job.title, "not running" if reason == "no docker" else "failed", code=job.code)
             return ToolResult("failed", says(reason)), "not running" if reason == "no docker" else ""
-        if file:
-            self.session.ran[file] = code
+        sheet, made = 0, []
+        if view.shelf:
+            of = await of if isinstance(of, asyncio.Future) else of
+            sheet = view.shelf.run(outcome, code=job.code, title=job.title, main=main_file(job.language), before=job.before, his=bool(job.copy_of), of=of)
+            made = await view.shelf.made(getattr(outcome, "made", ()))
+        if job.file:
+            self.session.ran[job.file], self.session.sheets[job.file] = job.code, sheet
+        if last:
+            self.session.last_run, self.session.last_sheet = job, sheet
         data = says("ran", what, outcome.exit_code)
         for label, stream in (("output", outcome.stdout_tail), ("errors", outcome.stderr_tail)):
             if stream.strip():
                 data += "\n" + says(label, stream.strip()[-OUTPUT_CHARS:])
+        if sheet and await view.shelf.seen():
+            data += "\n" + says("shown", ", ".join(["code", *(["output"] if (outcome.stdout_tail + outcome.stderr_tail).strip() else []), *made]))
         status, end = ("stopped", "stopped") if outcome.timed_out else \
             ("ok" if outcome.exit_code == 0 else "error", f"exit {outcome.exit_code}")
         return ToolResult(status, data), f"{what} · {end}"
@@ -345,8 +420,8 @@ class Toolbox:
     async def _source(self, code: str) -> Optional[dict]:
         """His file that `code` is a changed copy of: most of its lines are the same."""
         lines = _lines(code)
-        alike = [(SequenceMatcher(None, _lines(file["content"]), lines, autojunk=False).ratio(), i, file)
-                 for i, file in enumerate(await self._read_files())]
+        files = await self._read_files()
+        alike = await asyncio.to_thread(lambda: [(SequenceMatcher(None, _lines(file["content"]), lines, autojunk=False).ratio(), i, file) for i, file in enumerate(files)])
         best = max(alike, default=(0.0, 0, None))
         return best[2] if best[0] >= COPY_LIKE else None
 
@@ -426,6 +501,12 @@ class Toolbox:
 
 
 SOURCES = {"run_code": "Docker"}
+
+
+def _his(file: dict, language: str, staged: list[dict]) -> Job:
+    """His file as it is. Its ending says the language."""
+    name = file["name"]
+    return Job(file["content"], {".py": "python", ".sh": "bash"}.get(Path(name).suffix.lower()) or language, says("his file", name), tuple(staged), file=name)
 
 
 async def _quiet(task: asyncio.Task) -> None:

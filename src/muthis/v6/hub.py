@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import OrderedDict
 from contextlib import contextmanager
 from typing import Any, Iterator, Optional, Protocol
 
@@ -11,6 +12,8 @@ from . import contract
 from .contract import LOOK_KEYS, Bad, Message, scene_values
 
 logger = logging.getLogger("muthis.v6.hub")
+
+SHEETS = 3                                      # results that a stage gets again after a gap; more than that he does not see at once
 
 
 class Sink(Protocol):
@@ -27,6 +30,10 @@ class Hub:
         self._stages = 0
         self._now: dict[str, Any] = {}          # what the live turn has shown so far, for `sync`
         self.scenes: list[dict] = []            # from the stage's hello
+        self.parts: list[dict] = []             # the saved models and the names he may call them by
+        self.draws_results: Optional[bool] = None    # None until this stage has drawn one, or did not
+        self.drew_result = asyncio.Event()
+        self._sheets: OrderedDict[int, dict] = OrderedDict()     # they stay over F9, so they belong to no turn
         self.scene: str = ""                    # the open scene
         self.scene_state: Optional[dict] = None  # the last scene.state
         self.voice = 1.0                        # the speed of the voice he chose; the pen is the stage's own
@@ -95,6 +102,13 @@ class Hub:
             self._now["say"].append(fields)
         elif t in ("mark", "tool"):
             self._now[t][fields["id"]] = fields
+        elif t == "result":
+            self._sheets[fields["id"]] = {key: value for key, value in fields.items() if key != "say"}
+            while len(self._sheets) > SHEETS:
+                self._sheets.popitem(last=False)
+        elif t == "result.close":
+            for i in list(self._sheets) if fields.get("all") else fields.get("ids", []):
+                self._sheets.pop(i, None)
         elif t == "mark.clear":
             for i in list(self._now["mark"]) if fields.get("all") else fields.get("ids", []):
                 self._now["mark"].pop(i, None)
@@ -106,6 +120,7 @@ class Hub:
         out += [(t, now[t]) for t in ("state", "heard") if now[t]]
         out += [("say", s) for s in now["say"][-20:]]
         out += [("mark", m) for m in now["mark"].values()] + [("tool", m) for m in now["tool"].values()]
+        out += [("result", sheet) for sheet in self._sheets.values()]
         if self.scene:
             out.append(("scene.open", {"scene": self.scene, "set": (self.scene_state or {}).get("state", {})}))
         return out + [("health", row) for row in self.health.values()]
@@ -150,7 +165,10 @@ class Hub:
         whatever turn it carries. Anything else from an old turn is dropped."""
         t, fields = message.t, message.fields
         if t == "hello":
-            self.scenes = fields["scenes"]
+            self.scenes, self.parts = fields["scenes"], fields.get("parts", [])
+            return True
+        if t == "result.close":
+            self._sheets.pop(fields["id"], None)
             return True
         if t == "setting":
             self.voice = fields["value"]
@@ -171,8 +189,14 @@ class Hub:
             logger.warning("[stage] %s: %s", fields["about"], fields["message"])
         return True
 
+    def result_drawn(self) -> None:
+        """The stage has just said that a result is visible."""
+        self.draws_results = True
+        self.drew_result.set()
+
     def stage_gone(self) -> None:
-        self.scenes, self.scene, self.scene_state = [], "", None
+        self.scenes, self.parts, self.scene, self.scene_state, self.draws_results = [], [], "", None, None
+        self.drew_result.clear()
         self._told(None)
 
 

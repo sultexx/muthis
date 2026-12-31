@@ -41,17 +41,20 @@ class _Link:
         except asyncio.QueueFull:
             pass                      # the stage sees the gap in `seq` and asks for `sync`
 
-    def measured(self, message: contract.Message) -> None:
-        """What the stage says about its own frames. Joined with the message that it drew, this is the delay that he sees."""
+    def measured(self, message: contract.Message) -> str:
+        """What the stage says about its own frames. Joined with the message that it drew, this is the delay that he sees. Returns the
+        name of the message that became visible."""
         name, value, ref = (message.fields.get(k) for k in ("name", "value", "ref"))
         if name == "visible":
             t, turn, at = self._went.pop(ref, ("", message.turn, 0.0))
             if t:
                 flight.note("seen", turn, name=t, seq=ref, ms=value, back_ms=(time.monotonic() - at) * 1000)
+            return t
         elif name == "stall":
             flight.note("stall", message.turn, who="stage", ms=value, about=message.fields.get("about", ""))
         else:
             flight.note("stage", message.turn, what=name, value=value)
+        return ""
 
     async def pump(self) -> None:
         while True:
@@ -135,7 +138,8 @@ class StageServer:
             self._sync(link)
             return
         if message.t == "measure":
-            link.measured(message)
+            if link.measured(message) == "result":
+                self._hub.result_drawn()
             return
         if message.t == "hello":
             flight.note("ready", what="stage", ms=machine.age_ms())

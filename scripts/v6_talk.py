@@ -132,6 +132,8 @@ class Talk:
         box.run, box._in_sandbox = noted, watched
 
     def deliver(self, t: str, turn: int, fields: dict) -> None:
+        if t == "result" and "data" in fields["body"]:                       # a record keeps the size of a picture, not the picture
+            fields = {**fields, "body": {**fields["body"], "data": len(fields["body"]["data"])}}
         self.messages.append((round(time.monotonic() - self.started, 3), turn, t, fields))
 
     async def __aenter__(self) -> "Talk":

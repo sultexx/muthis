@@ -17,6 +17,9 @@ logger = logging.getLogger("muthis.v6.front_file")
 EDITORS = ("Code", "Cursor", "Windsurf", "VSCodium", "Code - Insiders")
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".idea", "dist", "build", ".mypy_cache", "site-packages",
         "$recycle.bin", "appdata"}
+WHOLE_CHARS = 8000             # a file up to this size goes beside the picture as a whole
+AROUND = 60                    # lines before and after those on the screen, for a longer one
+WINDOW_CHARS = 16_000
 WALK_LIMIT_S = 1.0
 WALK_ENTRIES = 40_000
 CODE = {".py", ".pyw", ".ipynb", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".ino", ".c", ".cpp", ".h", ".hpp", ".cs", ".java", ".kt", ".go", ".rs", ".rb", ".php", ".sh", ".ps1", ".sql", ".r", ".m",
@@ -175,4 +178,44 @@ def front_file(title: str, *, documents: bool = False, folders: Optional[list[Pa
     return None
 
 
-__all__ = ["CODE", "editor_folders", "is_editor", "find", "front_file", "names_in_title"]
+def _found(rows: list[str], seen: Iterable[str]) -> tuple[list[int], int]:
+    """The numbers of the lines that the recognised text of the screen shows, and how many lines are long enough to be known by their start."""
+    from .locate import plain
+    places: dict[str, int] = {}
+    for number, row in enumerate(rows, 1):
+        start = plain(row)[:24]
+        if len(start) >= 8:
+            places[start] = 0 if start in places else number          # 0: the same words twice say nothing
+    found = sorted({n for text in seen for start in (plain(text), plain(text.lstrip("0123456789 "))) if (n := places.get(start[:24]))})
+    return found, sum(1 for n in places.values() if n)
+
+
+def is_this_one(rows: list[str], seen: Iterable[str]) -> bool:
+    """Two files can have one name. The one in front of him has its lines on the screen."""
+    found, known = _found(rows, seen)
+    return len(found) >= min(3, max(1, known))
+
+
+def on_screen(rows: list[str], seen: Iterable[str]) -> Optional[tuple[int, int]]:
+    """The first and the last line of the file that he sees, or None."""
+    found, _ = _found(rows, seen)
+    best = max(((sum(first <= n < first + 90 for n in found), -first) for first in found), default=(0, 0))
+    inside = [n for n in found if -best[1] <= n < -best[1] + 90]
+    return (inside[0], inside[-1]) if len(inside) >= 3 else None
+
+
+def lines_for_the_model(text: str, seen: Optional[Iterable[str]] = None) -> Optional[tuple[int, int, int, str]]:
+    """First line, last line, how many there are, and the lines with their numbers. None when it is not known where he is in a long file."""
+    rows = text.splitlines()
+    if not rows:
+        return None
+    first, last = 1, len(rows)
+    if len(text) > WHOLE_CHARS:
+        place = on_screen(rows, seen or ())
+        if place is None:
+            return None
+        first, last = max(1, place[0] - AROUND), min(len(rows), place[1] + AROUND)
+    return first, last, len(rows), "\n".join(f"{n} {rows[n - 1]}" for n in range(first, last + 1))[:WINDOW_CHARS]
+
+
+__all__ = ["CODE", "editor_folders", "is_editor", "find", "front_file", "is_this_one", "lines_for_the_model", "names_in_title", "on_screen"]

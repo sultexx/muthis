@@ -11,7 +11,7 @@ from muthis.v6 import contract, flight
 from muthis.v6.stage_server import _Link
 from muthis.v6.vendors.base import ToolCall
 
-SECRET = "kalimat_sirriyya"
+PLANTED = "kalimat_sirriyya"
 
 
 @pytest.fixture
@@ -27,24 +27,24 @@ def lines(home):
 
 
 async def test_his_words_the_answer_and_every_name_stay_out_of_the_file(home):
-    flight.start(home, model=SECRET, commit="v6-m2")
-    toolbox = SlowToolbox(answer=f"{SECRET}.com")
-    rig = Rig([f"{SECRET} answer. ", '[[circle "' + SECRET + '" 100,60|' + SECRET + "]]", ToolCall("1", "search", {"query": SECRET})],
-              [f"{SECRET} again."], toolbox=toolbox, transcriber={"words": f"where is {SECRET}.py"})
+    flight.start(home, model=PLANTED, commit="v6-m2")
+    toolbox = SlowToolbox(answer=f"{PLANTED}.com")
+    rig = Rig([f"{PLANTED} answer. ", '[[circle "' + PLANTED + '" 100,60|' + PLANTED + "]]", ToolCall("1", "search", {"query": PLANTED})],
+              [f"{PLANTED} again."], toolbox=toolbox, transcriber={"words": f"where is {PLANTED}.py"})
     link = _Link(None)
     rig.hub.add(link, stage=True)
     SceneStage(rig.hub)
     await rig.turn()
-    rig.hub.send(rig.core.number, "heard", text=SECRET)
-    link.measured(contract.Message("measure", {"name": "stall", "value": 300, "about": f"model scene.open part {SECRET}"}, turn=1))
+    rig.hub.send(rig.core.number, "heard", text=PLANTED)
+    link.measured(contract.Message("measure", {"name": "stall", "value": 300, "about": f"model scene.open part {PLANTED}"}, turn=1))
     link.measured(contract.Message("measure", {"name": "visible", "value": 12.0, "ref": 1}, turn=1))
     for event, fields in flight.EVENTS.items():                       # every field of every event, with a marked word in it
-        flight.note(event, 1, **dict.fromkeys(fields, SECRET), **{SECRET: SECRET})
-        flight.note(event, 1, **dict.fromkeys(fields, f"C:\\{SECRET}\\{SECRET}.txt"))
-    flight.note(SECRET, 1, ms=5)
+        flight.note(event, 1, **dict.fromkeys(fields, PLANTED), **{PLANTED: PLANTED})
+        flight.note(event, 1, **dict.fromkeys(fields, f"C:\\{PLANTED}\\{PLANTED}.txt"))
+    flight.note(PLANTED, 1, ms=5)
     flight.stop()
     text = "".join(path.read_text(encoding="utf-8") for path in home.glob("*"))
-    assert SECRET not in text
+    assert PLANTED not in text
     rows = lines(home)
     assert {"press", "sound", "release", "heard", "picture", "request", "tool", "step", "sent", "seen", "over"} <= {r["t"] for r in rows}
     assert next(r for r in rows if r["t"] == "stall")["about"] == "model scene.open part"

@@ -4,6 +4,8 @@ import asyncio
 import base64
 import json
 
+import pytest
+
 from muthis.v6.sandbox import LABEL, SLIM, WITH_PLOTS, Sandbox
 
 
@@ -29,6 +31,9 @@ class Process:
 
     async def communicate(self):
         out = b""
+        if self.docker.meets(self.words[0]):
+            self.returncode = 1
+            return 1, b"", IN_USE
         if self.docker.closed:
             self.returncode = 1
         elif self.words[0] == "images":
@@ -45,7 +50,10 @@ class Process:
 
     async def run(self):
         name = self.words[-1]
-        if self.docker.closed or name in self.docker.gone:
+        if self.docker.meets("start"):
+            self.stderr.feed_data(IN_USE)
+            self.returncode = 1
+        elif self.docker.closed or name in self.docker.gone:
             self.stderr.feed_data(b"Error response from daemon: No such container: " + name.encode())
             self.returncode = 1
         else:
@@ -70,7 +78,16 @@ class Process:
     def kill(self): ...
 
 
+IN_USE = b"Failed to initialize: unable to resolve docker endpoint: open meta.json: The process cannot access the file because it is being used by another process."
+
+
 class Docker:
+    busy: dict = {}                                    # command -> how often it meets a locked settings file
+
+    def meets(self, word):
+        self.busy = {**self.busy, word: self.busy.get(word, 0) - 1}
+        return self.busy[word] >= 0
+
     def __init__(self):
         self.calls, self.made, self.removed, self.ran, self.left, self.gone = [], [], [], [], {}, set()
         self.closed = self.plots = self.hangs = False
@@ -185,4 +202,17 @@ async def test_the_image_with_plots_is_used_when_he_has_made_it():
     sandbox = box(docker)
     await sandbox.run({"code": "x"})
     assert WITH_PLOTS in docker.said("create")[0] and SLIM not in docker.said("create")[0]
+    await sandbox.aclose()
+
+
+@pytest.mark.parametrize("word", ["create", "start"])
+async def test_a_locked_settings_file_of_docker_is_not_a_mistake_in_his_program(word):
+    docker = Docker()
+    docker.busy = {word: 1}
+    sandbox = box(docker)
+    outcome = await sandbox.run({"language": "python", "code": "print(1)"})
+    assert outcome.exit_code == 0 and len(docker.ran) == 1
+    docker.busy = {"create": 9, "start": 9}
+    outcome = await box(docker).run({"language": "python", "code": "print(1)"})
+    assert outcome.exit_code is None and outcome.note_ar, "it never ran, and that is what is said"
     await sandbox.aclose()
