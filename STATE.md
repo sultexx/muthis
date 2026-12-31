@@ -1,6 +1,6 @@
 # State
 
-Last change: 30 December 2026. `v6` holds `v6-m1`, `stage-3a` and milestone 2, tag `v6-m2`. `stage-3` and later are not merged yet.
+Last change: 31 December 2026. `joint` holds `v6-m2`, `stage-5a` and the next messages: 290 of 293 core tests on Linux (three need Windows), 26 of 26 on the stage.
 
 ## Stage lane, branch `stage`
 
@@ -68,7 +68,10 @@ Last change: 30 December 2026. `v6` holds `v6-m1`, `stage-3a` and milestone 2, t
 
 ## The contract
 
-Agreed on 30 December and implemented in `src/muthis/v6/contract.py`, which is now the only list of the messages.
+`src/muthis/v6/contract.py` is the only list of the messages. Added on 31 December, not used by either lane yet:
+- `result`, `result.close`: what a tool or a calculation shows, with its origin. Examples for both lanes in `examples/results/results.jsonl`.
+- `body`: he told the character to move or to calm down. `mark` can also be `correct`, `bracket` or `number`, which the stage already draws.
+- From the stage: `measure` (when a message became visible, how long nothing moved), `result.close`, and `parts` in `hello`.
 
 ## Dependencies
 

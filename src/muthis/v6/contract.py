@@ -7,6 +7,8 @@ Unknown keys are dropped, numbers are clamped, text is made plain. No code, HTML
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import math
 import re
@@ -15,15 +17,24 @@ from typing import Any, Callable, Optional
 
 VERSION = 1
 STATES = ("idle", "listening", "thinking", "speaking")
-KINDS = ("circle", "underline", "arrow", "point")
+# `correct` strikes a word out and writes `note` over it by hand, `bracket` holds lines together beside `note`, `number` is step 1 to 3.
+KINDS = ("circle", "underline", "arrow", "point", "correct", "bracket", "number")
 TOOL_STATES = ("started", "finished", "failed")
 SERVICES = ("mic", "voice", "model", "search", "docker", "documents")
 # The last word of a failed tool's `detail`. `HTTP 403` and the like stand beside these.
 REASONS = ("not running", "missing", "refused", "timeout", "too_big", "unsupported", "no_text", "no_credit", "failed")
 STYLES = ("ink", "plan", "real", "xray")
 LOOKS = ("ink", "line", "real", "xray", "off")      # what one part can wear
+# Where a result comes from. Only the program that produced it may say `executed`, `calculated` or `extracted`. What the model wrote
+# itself is `generated`, or `predicted` when it is the output it expects. `failed`: nothing was produced. A program that ran and
+# stopped with an error was executed: its `exit` says how it ended.
+ORIGINS = ("executed", "calculated", "extracted", "generated", "predicted", "failed")
+PLACES = ("left", "right", "top", "bottom", "away", "here", "home")     # away: out of his work, here: beside his pointer
+MOODS = ("quiet", "natural", "playful")
+MEASURES = ("visible", "stall", "late_frames", "memory_mb")
 MAX_PARTS = 64
 MAX_BYTES = 64 * 1024
+RESULT_BYTES = 768 * 1024                           # one `result`, because it can hold a picture. Every other message: MAX_BYTES
 _NAME = re.compile(r"^[A-Za-z][\w.-]{0,39}$")
 _PATH = re.compile(r"(?:[A-Za-z]:|\\\\|(?<![\w:/])/|~)[\\/]?(?:[^\\/\s\"'<>|]+[\\/])+([^\\/\s\"'<>|]*)")
 
@@ -46,6 +57,29 @@ def plain_text(value: Any, limit: int = 400) -> str:
 
 def text(limit: int) -> Check:
     return lambda value: plain_text(value, limit)
+
+
+def block(limit: int) -> Check:
+    """Text with its lines, such as code or an output, letter for letter. It is data: the stage writes it as text, never as HTML."""
+    def check(value: Any) -> str:
+        if not isinstance(value, str):
+            raise Bad("text")
+        kept = "".join(c if c.isprintable() or c in "\n\t" else " " for c in value.replace("\r\n", "\n"))
+        return kept if len(kept) <= limit else kept[:limit - 1] + "…"
+    return check
+
+
+def picture(value: Any) -> str:
+    """A PNG, JPEG or WebP that the core has drawn again itself, in base64."""
+    if not isinstance(value, str) or len(value) > 700_000:
+        raise Bad("picture")
+    try:
+        start = base64.b64decode(value, validate=True)[:12]
+    except (binascii.Error, ValueError):
+        raise Bad("picture") from None
+    if not (start.startswith((b"\x89PNG", b"\xff\xd8\xff")) or (start[:4], start[8:]) == (b"RIFF", b"WEBP")):
+        raise Bad("picture")
+    return value
 
 
 def number(low: float, high: float, *, whole: bool = False) -> Check:
@@ -168,10 +202,33 @@ def _scene_line(value: Any) -> dict:
     return {"name": name(value.get("name")), "about": plain_text(value.get("about", ""), 120)}
 
 
+def _part_line(value: Any) -> dict:
+    """One saved model and the names he may call it by."""
+    if not isinstance(value, dict):
+        raise Bad("part")
+    return {"id": name(value.get("id")), "names": list_of(text(40), 12)(value.get("names", []))}
+
+
+def _body(value: Any) -> dict:
+    """The body of a result. Its rules depend on `kind`: see RESULT_BODIES."""
+    raise Bad("body")
+
+
 ID = number(0, 10 ** 9, whole=True)
+LINE = number(1, 10 ** 6, whole=True)
+SIDE = number(1, 8192, whole=True)
 MS = number(0, 3_600_000, whole=True)
 STAMP = number(0, 2 ** 53, whole=True)          # milliseconds since 1970
 Fields = dict[str, tuple[Check, bool]]          # field -> (check, required)
+
+# One mechanism for everything a tool or a calculation shows. A new kind is one entry here and one component on the stage.
+RESULT_BODIES: dict[str, Fields] = {
+    # `text` starts at line `from`; `marks` are the lines that matter: the one that failed, or the ones that changed.
+    "code": {"text": (block(20_000), False), "from": (LINE, False), "marks": (list_of(LINE, 40), False),
+             "out": (block(8_000), False), "err": (block(4_000), False), "exit": (number(-2 ** 31, 2 ** 31, whole=True), False)},
+    "table": {"head": (list_of(text(80), 12), False), "rows": (list_of(list_of(text(80), 12), 60), True)},
+    "image": {"data": (picture, True), "w": (SIDE, True), "h": (SIDE, True), "box": (box, False)},   # box: what matters in it
+}
 
 CORE_TO_STAGE: dict[str, Fields] = {
     "turn.start": {}, "turn.cancel": {},
@@ -179,10 +236,15 @@ CORE_TO_STAGE: dict[str, Fields] = {
     "heard": {"text": (text(2000), True)},
     "say": {"id": (ID, True), "text": (text(1000), True), "at_ms": (MS, True), "dur_ms": (MS, True)},
     "mark": {"id": (ID, True), "kind": (one_of(*KINDS), True), "box": (box, True), "note": (text(60), False),
-             "say": (ID, False)},
+             "say": (ID, False), "order": (number(1, 3, whole=True), False)},
     "mark.clear": {"ids": (list_of(ID, 64), False), "all": (flag, False)},
     "tool": {"id": (ID, True), "name": (text(40), True), "state": (one_of(*TOOL_STATES), True),
              "detail": (text(80), False), "ms": (MS, False)},
+    # Shown at once, or with the sentence `say`. `of` is the earlier result it is compared with; both stay visible.
+    "result": {"id": (ID, True), "kind": (one_of(*RESULT_BODIES), True), "origin": (one_of(*ORIGINS), True), "title": (text(80), True),
+               "body": (_body, True), "note": (text(200), False), "of": (ID, False), "say": (ID, False), "ms": (MS, False)},
+    "result.close": {"ids": (list_of(ID, 16), False), "all": (flag, False)},
+    "body": {"to": (one_of(*PLACES), False), "mood": (one_of(*MOODS), False)},     # he told the character to move or to calm down
     "scene.open": {"scene": (name, True), "set": (_set, False)},
     "scene.set": {"scene": (name, True), "set": (_set, True)},
     "undo": {}, "redo": {}, "scene.close": {}, "sync": {},
@@ -190,12 +252,16 @@ CORE_TO_STAGE: dict[str, Fields] = {
                "hint": (text(120), True)},
 }
 STAGE_TO_CORE: dict[str, Fields] = {
-    "hello": {"scenes": (list_of(_scene_line, 40), True)},
+    "hello": {"scenes": (list_of(_scene_line, 40), True), "parts": (list_of(_part_line, 200), False)},
     "scene.state": {"scene": (name, True), "state": (_set, True), "keys": (list_of(name, 60), False),
                     "facts": (list_of(text(160), 20), False), "selected": (simple, False),
                     "pointing": (simple, False), "dropped": (list_of(text(80), 40), False)},
     "scene.set": {"scene": (name, True), "set": (_set, True)},
     "scene.close": {"scene": (name, True)},                                  # he closed it, or it broke
+    "result.close": {"id": (ID, True)},                                      # he closed it by hand
+    # visible: ms from the arrival of message `ref` to the first frame that shows it. stall: ms without a frame, over 100, while
+    # something had to move. late_frames: frames over 33 ms in this turn. memory_mb: the whole stage, once a turn.
+    "measure": {"name": (one_of(*MEASURES), True), "value": (number(0, 10 ** 9), True), "ref": (ID, False), "about": (text(80), False)},
     "pace": {"value": (number(0.5, 2.0), True)},                             # the pen
     "setting": {"key": (one_of("voice"), True), "value": (number(0.7, 1.2), True)},    # the speed of the voice
     "error": {"about": (text(80), True), "message": (text(300), True)},
@@ -212,6 +278,12 @@ class Message:
     dropped: tuple[str, ...] = ()
 
 
+def _object(value: Any) -> dict:
+    if not isinstance(value, dict):
+        raise Bad("object")
+    return value
+
+
 def check(table: dict[str, Fields], t: str, fields: dict) -> tuple[dict, list[str]]:
     """The clean fields and the names of what was dropped. Raises Bad when a required field is unusable."""
     if t not in table:
@@ -223,8 +295,8 @@ def check(table: dict[str, Fields], t: str, fields: dict) -> tuple[dict, list[st
                 raise Bad(f"{t}: {key} is missing")
             continue
         try:
-            if rule is _set:
-                clean[key], lost = scene_values(fields[key])
+            if rule is _set or rule is _body:
+                clean[key], lost = scene_values(fields[key]) if rule is _set else check(RESULT_BODIES, clean["kind"], _object(fields[key]))
                 dropped += lost
             else:
                 clean[key] = rule(fields[key])
@@ -259,5 +331,6 @@ def unpack(raw: str | bytes, table: dict[str, Fields] = STAGE_TO_CORE) -> Messag
     return Message(t, clean, turn, seq, tuple(dropped))
 
 
-__all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "LOOKS", "LOOK_KEYS", "Message", "REASONS", "SERVICES", "SHARED", "STAGE_TO_CORE", "STATES",
-           "TOOL_STATES", "VERSION", "check", "pack", "plain_text", "scene_values", "unpack"]
+__all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "LOOKS", "LOOK_KEYS", "MAX_BYTES", "MEASURES", "MOODS", "Message", "ORIGINS", "PLACES", "REASONS",
+           "RESULT_BODIES", "RESULT_BYTES", "SERVICES", "SHARED", "STAGE_TO_CORE", "STATES", "TOOL_STATES", "VERSION", "check", "pack",
+           "plain_text", "scene_values", "unpack"]
