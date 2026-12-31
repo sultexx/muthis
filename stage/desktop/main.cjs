@@ -23,6 +23,7 @@ async function run() {
   const measures=require('./metrics.cjs').metrics(app,(...args)=>link?.send(...args));
   const display = await overlay((...args)=>link?.report(...args),(type,data)=>{
     if(type==='result.close')link?.send(type,data);
+    else if(type==='anchor')windows.receive({t:'anchor',value:data});
     else measures(type,data);
   });
   display.win.on('closed', () => app.quit());
@@ -46,7 +47,10 @@ async function run() {
       if (socket!==ws || stopping) return;
       opened=true;
       link=new Session(raw=>{if (ws.readyState===WebSocket.OPEN) ws.send(raw);},
-        m=>['health','setting'].includes(m.t)?windows.receive(m):display.draw(m),windows.values,parts);
+        m=>{
+          if(['health','setting','body'].includes(m.t))windows.receive(m);
+          if(!['health','setting'].includes(m.t))display.draw(m);
+        },windows.values,parts);
       link.start();
     };
     ws.onmessage=e=>{if (socket===ws && !stopping) link?.read(e.data);};

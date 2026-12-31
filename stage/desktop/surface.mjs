@@ -164,6 +164,13 @@ export class Surface {
     if(this.key!==key){this.key=key;stage.action('hits',boxes);}
   }
   handle(m){
+    if(m.t==='anchor'){
+      if(m.to==='away'){
+        this.avoid.push([m.x*innerWidth-75,m.y*innerHeight-75,m.x*innerWidth+75,m.y*innerHeight+75]);
+        if(this.scene&&!this.pin)this.place();
+      }
+      return true;
+    }
     if(m.t==='obstacles'){this.avoid=m.boxes;if(this.scene&&!this.pin&&!this.drag)this.place();return true;}
     if(m.t==='origin'){this.origin=m;return true;}
     if(m.t==='body'&&m.to==='away'&&this.scene&&!this.pin)this.place();

@@ -16,7 +16,7 @@ const allowed = [
   /^\/node_modules\/prismjs\/components\/prism-(core|clike|python|c|cpp|javascript|bash|json)\.min\.js$/,
   /^\/tags\.css$/,
   /^\/desktop\/(ink|scene|studio|quiet|surface|results)\.(html|mjs|css)$/,
-  /^\/desktop\/((surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
+  /^\/desktop\/((awake|surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/node_modules\/three\/examples\/jsm\/(loaders\/GLTFLoader|utils\/BufferGeometryUtils)\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,
@@ -178,11 +178,12 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
         gate();surface.send({t:'input',...data});
       }
       if(type==='obstacles'||type==='origin')surface.send({t:type,...data});
-      if(type==='anchor')events(type,data);
+      if(type==='anchor'){events(type,data);surface.send({t:'anchor',...data});}
       return;
     }
     if(type==='hits'){
       hits=data;gate();
+      pen.send({t:'occupied',boxes:hits});
     }else if(type==='pose'&&scene)scene.pose=data;
     else if(type==='close')closeScene(true);
     else if(type==='broken')recover(surface);

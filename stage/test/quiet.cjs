@@ -31,7 +31,7 @@ async function test() {
   ui.receive({t:'setting',key:'answers',value:'short'});
   await ui.open('settings');
   await wait(100);
-  const prefs={voice:1.2,pace:.8,size:1,corner:'top-left',answers:'full'};
+  const prefs={mood:'playful',voice:1.2,pace:.8,size:1,corner:'top-left',answers:'full'};
   for (const [key,value] of Object.entries(prefs)) {
     await run('(()=>{const f=document.getElementById("'+key+'");f.value="'+value+'";f.dispatchEvent(new Event("change"));})()');
   }
@@ -39,6 +39,6 @@ async function test() {
   assert.deepEqual(views.at(-1).values,prefs);
   assert.deepEqual(sent,[{t:'setting',key:'voice',value:1.2}]);
   assert.equal(views.at(-1).values.pace,.8);
-  console.log('three steps, six unknown checks, simulated checks and five controls passed');
+  console.log('three steps, six unknown checks, simulated checks and six controls passed');
 }
 test().then(()=>app.quit(),e=>{console.error(e);app.exit(1);});

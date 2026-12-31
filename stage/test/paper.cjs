@@ -12,14 +12,14 @@ app.on('web-contents-created',(_,wc)=>wc.on('console-message',e=>{
 }));
 async function test(){
   await app.whenReady();localOnly();
-  const sent=[],times=[];
+  const sent=[],times=[],immediate=[],deferred=new Set();
   const d=await overlay(()=>{},(key,m)=>{
-    if(key==='visible'&&m.about==='result')times.push(m.value);
+    if(key==='visible'&&m.about==='result'){times.push(m.value);if(!deferred.has(m.ref))immediate.push(m.value);}
     if(key==='result.close')sent.push(m.id);
   });
   const wc=d.surface.wc,run=s=>wc.executeJavaScript(s);
   const s=new Session(()=>{},d.draw);
-  const send=m=>s.read(JSON.stringify(m));
+  const send=m=>{if(m.say)deferred.add(m.seq);s.read(JSON.stringify(m));};
   for(let i=0;i<160&&!await run("import('muthis://stage/desktop/scene.mjs').then(m=>m.prepared())");i++)await wait(100);
   for(const m of rows){
     send(m);
@@ -63,6 +63,6 @@ async function test(){
   next(samples[5]);next({t:'say',id:2,at_ms:260,text:'test',dur_ms:500});
   await wait(250);assert.equal(await run('papers.childElementCount'),2);
   assert.deepEqual(errors,[]);
-  console.log('paper visible ms',require('./stats.cjs').stats(times),'closed',sent);
+  console.log('paper visible ms',require('./stats.cjs').stats(times),'immediate',require('./stats.cjs').stats(immediate),'closed',sent);
 }
 test().then(()=>app.exit(0),e=>{console.error(e);app.exit(1);});

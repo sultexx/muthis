@@ -1,6 +1,9 @@
-const defaults = { corner:'bottom-right',size:.72,pace:1,voice:1,answers:'short' };
+const defaults = { mood:'natural',corner:'bottom-right',size:.72,pace:1,voice:1,answers:'short' };
 const services = ['mic','voice','model','search','docker','documents'];
 function setting({key,value}) {
+  if(key==='anchor')return value&&['left','right','top','bottom','home','away','here'].includes(value.to)&&
+    [value.x,value.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1);
+  if(key==='mood')return ['natural','quiet','playful'].includes(value);
   if (key==='corner') return ['top-left','top-right','bottom-left','bottom-right'].includes(value);
   if (key==='answers') return ['short','full'].includes(value);
   if (!Number.isFinite(value)) return false;
