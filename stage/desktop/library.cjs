@@ -42,14 +42,33 @@ function library(root) {
     const {json,glb,config,mesh}=await files(id);
     const version=[config.mtimeMs,config.size,mesh.mtimeMs,mesh.size].join('/');
     if(recent.get(id)?.version===version)return recent.get(id).result;
-    const [raw,bytes]=await Promise.all([readFile(json,'utf8'),readFile(glb)]);
+    const [raw,bytes,lines]=await Promise.all([readFile(json,'utf8'),readFile(glb),drawing(path.join(root,id,id+'.lines'))]);
     const meta=JSON.parse(raw);
     if(meta.id!==id||bytes.length!==mesh.size||bytes.toString('ascii',0,4)!=='glTF')throw Error('invalid model');
-    const result={meta,bytes};
+    const result={meta,bytes,lines};
     if(recent.size>=3)recent.delete(recent.keys().next().value);
     recent.set(id,{version,result});
     return result;
   }
   return {list,asset};
 }
-module.exports={library};
+async function unpack(bytes) {
+  const unzip=require('node:util').promisify(require('node:zlib').gunzip);
+  const data=await unzip(bytes,{maxOutputLength:64*1024*1024});
+  return new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
+}
+async function drawing(file){return unpack(await readFile(file));}
+async function original(name,set) {
+  if(!['engine','gears'].includes(name))throw Error('unknown drawing');
+  const root=path.join(__dirname,'../parts');
+  if(name==='engine'?(set.stroke??68)===68:(set.z1??16)===16&&(set.z2??40)===40)
+    return drawing(path.join(root,name+'.lines'));
+  const {Worker}=require('node:worker_threads');
+  const data=await new Promise((resolve,reject)=>{
+    const worker=new Worker(path.join(root,'lines.mjs'),{workerData:{drawing:name,set}});
+    worker.once('message',resolve);
+    worker.once('error',reject);
+  });
+  return unpack(data);
+}
+module.exports={library,original};

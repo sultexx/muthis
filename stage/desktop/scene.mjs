@@ -1,5 +1,8 @@
+import { activityFor, frame, visible, watchGPU } from './pulse.mjs';
 import { Space } from '../kit.js';
-import { Part, prepareMaterials } from './part.mjs';
+import {Preparation} from './warm.mjs';
+import {installLines} from './lines.mjs';
+import { Part } from './part.mjs';
 import { Ink } from '../ink.js';
 import { Sheets, PAPER } from '../styles.js';
 import { Engine } from '../scene-engine.js';
@@ -16,15 +19,17 @@ import { clamp, driveTransitions } from '../core.js';
 const models = { engine: Engine, gears: Gears, circuit: Circuit, rc: Rc, cpu: Cpu };
 if (preview) models.search=Calculation;
 const $ = id => document.getElementById(id);
-let broken=false;
-function fail() {
+let broken=false,changes=[];
+if(stage.benchmark)watchGPU();
+function fail(event) {
+  if(stage.debug)console.error(event?.error?.stack||event?.reason?.stack||'Scene failed');
   if (!broken) stage.action('broken');
   broken=true;
 }
 addEventListener('error',fail);
 addEventListener('unhandledrejection',fail);
 $('gl').addEventListener('webglcontextlost',fail);
-const space = new Space($('gl')), ink = new Ink($('ink'));
+const space = new Space($('gl'), preview || stage.debug), ink = new Ink($('ink'));
 const app = {
   ink, space, sheet: new Sheets($('sheet')), card: $('card'), four: $('four'),
   wake() { ink.dirty=true; wake(); },
@@ -33,7 +38,7 @@ const app = {
   lights(a, b, ms, solid) { this.far(!PAPER[b], solid); this.room(b); },
   panel() { this.room(this.scene.s.style); }
 };
-const { tagLayer } = attachTags(app, $('tags'));
+const { tagLayer,clearTags } = attachTags(app, $('tags'));
 let scene, last = 0, turn = 0;
 function fit() {
   const W = app.W = innerWidth, H = app.H = innerHeight;
@@ -79,7 +84,7 @@ function moving() {
 }
 function render(now) {
   pending=null;
-  if (broken) return;
+  if (broken || !scene) return;
   const dt = Math.max(0,Math.min(.05,(now-last)/1000));
   last=now;
   for (const fn of jobs.splice(0)) fn(now);
@@ -93,34 +98,129 @@ function render(now) {
   space.draw();
   tagLayer();
   ink.frame();
-  if (jobs.length || moving() || space.rig.far()>.0001) wake();
+  const active=jobs.length || moving() || space.rig.far()>.0001;
+  frame(active);
+  if(openingFrame){
+    openingFrame=false;
+    if(scene.name==='part')scene.ready();
+    report(openDropped);
+  }
+  for(const m of changes.splice(0))visible(m);
+  if(active) wake();
 }
 
-let loading=false, backlog=[];
+let loading=false, backlog=[],generation=0,openingFrame=false,openDropped;
+let previousPart;
+function clear(){
+  if(!scene)return;
+  finish();
+  cancelAnimationFrame(pending);
+  pending=null;finishing=false;
+  space.split=null;
+  space.flash.intensity=0;
+  scene.leave?.();
+  if(scene.name==='part'){
+    if(previousPart&&previousPart!==scene)disposePart(previousPart);
+    previousPart=scene;
+    scene.floor.visible=false;
+  }
+  scene=app.scene=null;
+  clearTags();ink.clear();ink.dirty=true;app.sheet.hide();
+  $('pieces')?.remove();$('drive').replaceChildren();$('readout').replaceChildren();
+  $('machine').hidden=true;
+  $('part').textContent='';
+  pointing=mouse=drag=null;
+  clearTimeout(hoverTimer);hoverTimer=null;
+  changes=[];
+  openingFrame=false;
+  frame(false);
+}
+function disposePart(part){
+  part.root.removeFromParent();part.floor.removeFromParent();
+  for(const root of [part.root,part.floor])root.traverse(o=>{
+    o.geometry?.dispose();
+    if(o.material)for(const mat of [].concat(o.material))mat.dispose();
+  });
+}
+function shapeChanged(target,set){
+  const s=target.s;
+  return (target instanceof Engine&&set.stroke!==undefined&&set.stroke!==s.stroke)||
+    (target instanceof Gears&&((set.z1??s.z1)!==s.z1||(set.z2??s.z2)!==s.z2));
+}
+
 export function partMetrics() { return scene.metrics(); }
 async function receive(m) {
-  if (loading) { backlog.push(m);return; }
-  if (m.t==='scene.open' && m.scene==='part') {
+  if(activityFor(m))return;
+  if(m.t==='state'){if(prep)prep.busy=m.value!=='idle';return;}
+  if(prep&&m.t==='turn.cancel')prep.busy=false;
+  if(m.t==='scene.open'||m.t==='scene.close'){
+    generation++;
+    clear();
+    loading=false;backlog=[];
+    if(m.t==='scene.close'){visible(m);return;}
+  }
+  const ticket=generation;
+  if (loading) {
+    if(m.t==='turn.cancel')backlog=backlog.filter(row=>row.t!=='scene.set'&&row.t!=='undo'&&row.t!=='redo');
+    backlog.push(m);return;
+  }
+  if(m.t==='scene.open'){
     loading=true;
-    const start=performance.now();
-    const asset=await (preview?parent.stage:window.stage).asset(m.set?.id);
-    scene=app.scene=await Part.create(app,asset,start);
-    m={...m,set:{...m.set,id:asset.meta.id}};
-    scene.control=(t,set)=>receive({t,set,scene:'part',turn});
-    $('name').textContent=asset.meta.ar;
+    let next;
+    try{
+      if(m.scene==='part'){
+        const start=performance.now();
+        if(previousPart?.meta.id===m.set?.id && previousPart){
+          next=previousPart;previousPart=null;
+          next.store.reset();
+          next.p={e:0,angle:0};next.turned=false;
+          next.start=start;next.phases=[start,start,start,start];
+          for(const p of Object.values(next.L.parts))p.glow(0);
+          space.box([0,0,0],7.1);
+        }else{
+        const asset=await (preview?parent.stage:window.stage).asset(m.set?.id);
+        if(ticket!==generation)return;
+        next=await Part.create(app,asset,start);
+        if(prep){
+          await prep.library;
+          await prep.looks(next);
+          await prep.prepare(next.root);
+        }
+        if(ticket!==generation){disposePart(next);return;}
+        m={...m,set:{...m.set,id:asset.meta.id}};
+        }
+        next.control=(t,set)=>receive({t,set,scene:'part',turn});
+        $('name').textContent=next.meta.ar;
+      }else{
+        next=prep?await prep.get(m.scene):new models[m.scene](app);
+        if(ticket!==generation)return;
+        $('name').textContent=({search:'حساب النبضات · مثال تجريبي',engine:'المحرك',gears:'الترسان',cpu:'المعالج',rc:'المكثّف',circuit:'الدائرة'})[m.scene];
+      }
+      scene=app.scene=next;
+      next.enter();
+      next.resize?.(app.W,app.H);
+    }catch(e){
+      if(ticket===generation){console.error(e);fail();}
+      return;
+    }
     loading=false;
   }
+  if(!scene)return;
   turn=m.turn;
   if (m.t==='turn.cancel') { finish();return; }
-  if (m.t==='turn.start') { report();return; }
+  if (m.t==='turn.start') { if(!openingFrame)report();return; }
+  if(m.t==='scene.open'||m.t==='scene.set')changes.push(m);
   const opening = m.t === 'scene.open';
-  if (opening && m.scene!=='part') {
-    $('name').textContent=({search:'حساب النبضات · مثال تجريبي',engine:'المحرك',gears:'الترسان',cpu:'المعالج',rc:'المكثّف',circuit:'الدائرة'})[m.scene];
-    scene = app.scene = new models[m.scene](app);
-    scene.enter();
-  }
   const store = scene.store;
   const { ok, dropped } = store.clean(m.set || {});
+  const target=m.t==='undo'?store.past.at(-1):m.t==='redo'?store.future.at(-1):ok;
+  if(prep&&target&&shapeChanged(scene,target)){
+    loading=true;
+    const bytes=await stage.drawing(scene.name,{...scene.s,...target});
+    if(ticket!==generation)return;
+    loading=false;
+    scene.reline=()=>installLines(scene.parts,bytes);
+  }
   if (opening) {
     // The three step-based lessons otherwise start on an empty page.
     if (store.schema.step) ok.step ??= store.schema.step.num[1];
@@ -139,17 +239,13 @@ async function receive(m) {
   }
   wake();
   if (opening || m.t==='scene.set' || m.t==='undo' || m.t==='redo') $('part').textContent='';
-  if (scene.name==='part') {
-    scene.updatePanel();
-    if (opening) {
-      scene.aim(0,true);
-      cancelAnimationFrame(pending);
-      render(performance.now());
-      scene.ready();
-    }
-  }
-  if(opening) releaseMaterials?.();
-  report(dropped);
+  if(scene.name==='part')scene.updatePanel();
+  if(opening){
+    scene.aim(0,true);
+    openingFrame=true;
+    openDropped=dropped;
+    cancelAnimationFrame(pending);render(performance.now());
+  }else report(dropped);
   for (const row of backlog.splice(0)) receive(row);
 }
 let pointing=null, hoverTimer, lastHover=-Infinity, mouse;
@@ -245,6 +341,9 @@ $('reset').onclick=()=>{scene.turned=false; scene.aim(.4);wake();};
 $('close').onclick=()=>stage.action('close');
 
 fit();
-const releaseMaterials=preview?null:prepareMaterials(space);
+const prep=preview?null:new Preparation(space,app,models);
+prep?.warm().catch(e=>{console.error(e);fail();});
+export const loadingStep=()=>[prep?.step,document.hidden,space.r.info.programs.length,space.r.info.programs.filter(p=>!p.isReady()).length];
+export const prepared=()=>prep?.ready??null;
 addEventListener('resize', fit);
 stage.receive(receive);

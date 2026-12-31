@@ -153,6 +153,8 @@ export class Assembly {
     const {id,parts}=this.meta;
     console.log(id,parts.length,'parts',faces,'triangles',glb.byteLength,'bytes');
     if(faces>150000||glb.byteLength>3000000)throw Error('part budget');
+    const {libraryDrawing}=await import('./lines.mjs');
+    writeFileSync(new URL(id+'.lines',this.file),await libraryDrawing(this.meta,new Uint8Array(glb)));
     writeFileSync(new URL(id+'.glb',this.file),new Uint8Array(glb));
     writeFileSync(new URL('part.json',this.file),JSON.stringify(this.meta,null,2)
       .replace(/\[\s*-?[\d.]+(?:,\s*-?[\d.]+){1,4}\s*\]/g,m=>m.replace(/\s+/g,'').replaceAll(',',', '))+'\n');

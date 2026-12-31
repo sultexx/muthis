@@ -14,6 +14,7 @@
     "body": "electron test/body.cjs",
     "quiet": "electron test/quiet.cjs",
     "test": "node --test test/*.test.cjs",
+    "first": "node test/lease.cjs node_modules/electron/dist/electron.exe test/first.cjs",
     "measure": "electron test/measure.cjs"
   },
   "dependencies": {

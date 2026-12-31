@@ -43,9 +43,14 @@ class Rig {
 }
 
 export class Space {
-  constructor(canvas) {
-    const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); r.toneMapping = T.NeutralToneMapping; r.localClippingEnabled = true; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.setClearColor(0, 0);
-    this.scene = new T.Scene(); this.scene.environment = new T.PMREMGenerator(r).fromScene(studio(), 0.02).texture; this.scene.environmentIntensity = 0.9;
+  constructor(canvas,debug=true) {
+    const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); r.debug.checkShaderErrors=debug; r.toneMapping = T.NeutralToneMapping; r.localClippingEnabled = true; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.setClearColor(0, 0);
+    this.scene = new T.Scene();
+    const env=new T.PMREMGenerator(r);
+    this.scene.environment=env.fromScene(studio(),.02).texture;
+    env.dispose();
+    this.flash=new T.PointLight(0xff8a2a,0,7,1.6);
+    this.scene.add(this.flash); this.scene.environmentIntensity = 0.9;
     this.sun = new T.DirectionalLight(0xfff1df, 2.6); this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.02; this.rim = new T.DirectionalLight(0xffc9a0, 1.6); this.rim.position.set(6, 5, -8); this.scene.add(this.sun, this.sun.target, this.rim);
     this.cam = new T.PerspectiveCamera(26, 1, 0.1, 4000); this.rig = new Rig(); this.ray = new T.Raycaster(); this.tmp = new T.Vector3(); this.models = {}; this.big = Math.min(innerWidth, innerHeight) > 600; this.box([0, 0, 0], 8);
   }
@@ -97,7 +102,7 @@ export function looks(parts, tint = {}, { marker = {}, fill = {}, dense = {} } =
     const mine = m => { if (!own.has(m)) { const c = m.clone(); c.name = m.name; c.clippingPlanes = P.real; c.onBeforeCompile = lit; c.emissive.set(0xff5a2c); c.emissiveIntensity = 0; own.set(m, c); } return own.get(m); }, each = (m, f) => Array.isArray(m) ? m.map(f) : f(m);
     for (const o of list) {
       const put = (kind, q) => { q.userData.skip = true; q.visible = false; q.castShadow = false; o.add(q); kids[kind].push(q); };
-      drawLines.push(()=>{ put('line', new T.Mesh(o.geometry, each(o.material, m => m.name === 'cut' ? cut : body))); put('line', new T.LineSegments(edgesOf(o.geometry), line)); put('line', new T.Mesh(clean(o.geometry), rim)); kids.line[kids.line.length - 1].userData.hull = true; });
+      drawLines.push(()=>{ put('line', new T.Mesh(o.geometry, each(o.material, m => m.name === 'cut' ? cut : body))); put('line', new T.LineSegments(o.strokes?.line??edgesOf(o.geometry), line)); put('line', new T.Mesh(o.strokes?.hull??clean(o.geometry), rim)); kids.line[kids.line.length - 1].userData.hull = true; });
       put('xray', new T.Mesh(o.geometry, ghost)); kids.xray[kids.xray.length - 1].renderOrder = 6;
       o.material = each(o.material, mine); o.userData.cast = o.castShadow;
     }

@@ -4,16 +4,12 @@ Last change: 31 December 2026. `joint` holds `v6-m2`, `stage-5a` and the next me
 
 ## Stage lane, branch `stage`
 
-- **Implemented** `stage-5a` after `stage-3`. `npm run library` opens 12 local GLBs including the DC motor and portable engine.
-  One part scene, 132 groups, Arabic and English aliases, cutaways, undo and common offline authoring tools. No new dependency.
-- **Tested** 26 Node cases incl. 62 core rows, 4 Python replay cases, Windows sessions, studio and web. Simulated voice, core and pointer. 706 outside probes.
-  725 swept pairs. Four styles, together, apart and beside the engine. See `stage/test/out/library.png` locally.
-  Up to 2,702,676 bytes and 72,968 triangles. First request 318-836 ms and after circuit 353-840 ms. CPU 10% at start. Before fixing rapid reopen, up to 5,129 ms under load.
-- **Measured** Windows 125%, RTX 4060 Laptop, 1920×1080 at 144 Hz with panel open. Ink 98.4 ms, cancel 58.6, mid-change 22.7.
-  706/706 within 20 ms, p95 10.4 ms. Still 0 GL calls/frames, app 0.328% CPU. System 11.3/23.6% still/moving.
-  Position errors 0.98/1.35/1.67 px at renderer 100/125/150% (100/150 simulated). Earlier ink incl. readback 117.5 ms before preparing the spare at startup.
-- **Next** Sultan reviews 5a before the 5b bench. Internal clearances and demos are illustrative. No stage blocker.
-- **Needed from the other lane** Resolve saved aliases before a new design, e.g. `{"t":"scene.open","scene":"part","set":{"id":"servo"}}`.
+- **Implemented** stage-7a. Measure from receipt on both pages, parts in hello, shared renderer, compileAsync and offline lines.
+- **Tested** 28 Node tests. Windows 125%, 144 Hz, RTX 4060. Fake core. Baseline test/out/before.json, 8 cold opens median 881 ms,
+  worst 5821, gap 5606 (pen 301), 20.25 MB in one frame. Engine separation 11 new programs before, 0 after in test/warm.cjs.
+- **Measured** memory vs persistent partition preparation 5069 vs 5116 ms, engine 394 vs 475 ms. Keep memory partition.
+- **Open** first paint and resident memory exceed targets. Drawing every model upfront raised rest from 595 to 946 MB, reduced to engine only.
+- **Next** one protected surface, paper results, local character and endurance. No contract request.
 
 ## Core lane, branch `v6`
 
