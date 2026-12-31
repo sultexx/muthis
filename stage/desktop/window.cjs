@@ -10,11 +10,12 @@ const origin = 'muthis://stage';
 const map = '{"imports":{"three":"/node_modules/three/build/three.module.min.js"}}';
 const hash = createHash('sha256').update(map).digest('base64');
 const policy = "default-src 'none'; script-src 'self' 'sha256-" + hash +
-  "'; style-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'self'";
+  "'; style-src 'self'; img-src blob:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'self'";
 const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.html': 'text/html' };
 const allowed = [
+  /^\/node_modules\/prismjs\/components\/prism-(core|clike|python|c|cpp|javascript|bash|json)\.min\.js$/,
   /^\/tags\.css$/,
-  /^\/desktop\/(ink|scene|studio|quiet|surface)\.(html|mjs|css)$/,
+  /^\/desktop\/(ink|scene|studio|quiet|surface|results)\.(html|mjs|css)$/,
   /^\/desktop\/((surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/node_modules\/three\/examples\/jsm\/(loaders\/GLTFLoader|utils\/BufferGeometryUtils)\.js$/,
@@ -42,7 +43,7 @@ function localOnly() {
   const local = session.fromPartition(webPreferences.partition);
   local.setPermissionRequestHandler((_wc, _name, respond) => respond(false));
   local.setPermissionCheckHandler(() => false);
-  local.webRequest.onBeforeRequest(({ url }, respond) => respond({ cancel: !url.startsWith(origin + '/') }));
+  local.webRequest.onBeforeRequest(({ url }, respond) => respond({ cancel: !url.startsWith(origin + '/')&&!url.startsWith('blob:'+origin+'/') }));
   local.protocol.handle('muthis', async request => {
     const { pathname } = new URL(request.url);
     if (!allowed.some(re => re.test(pathname))) return new Response(null, { status: 403 });
@@ -119,7 +120,7 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
     timer=setTimeout(cursor,moved?16:40);
   }
   let serial=0,turn=0;
-  const papers=new Map();
+  const papers=new Map();let copyUntil=0;
   function closeScene(local=false,m={t:'scene.close'}){
     clearTimeout(watchdog);
     const old=scene;
@@ -172,6 +173,7 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
           if(!inside(data.x,data.y))return;
           drag=true;
         }
+        if(drag&&data.kind==='pointerup'&&data.trusted)copyUntil=performance.now()+350;
         if(['pointerup','pointercancel'].includes(data.kind))drag=false;
         gate();surface.send({t:'input',...data});
       }
@@ -184,7 +186,11 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
     }else if(type==='pose'&&scene)scene.pose=data;
     else if(type==='close')closeScene(true);
     else if(type==='broken')recover(surface);
-    else if(type==='paperClosed'){
+    else if(type==='copy'&&performance.now()<=copyUntil){
+      copyUntil=0;
+      const m=papers.get(data.id);
+      if(m?.kind==='code'&&m.body.text!==undefined)require('electron').clipboard.writeText(m.body.text);
+    }else if(type==='paperClosed'){
       papers.delete(data.id);
       if(data.local)events('result.close',{id:data.id});
     }

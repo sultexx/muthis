@@ -15,7 +15,37 @@ const endpoint = value => {
 const integer = x => Number.isSafeInteger(x) && x >= 0;
 const object = x => x && typeof x === 'object' && !Array.isArray(x);
 const text = (s, n) => typeof s === 'string' && s.length <= 2 * n;
+const RESULT_BYTES=768*1024;
+const one=(array,fn,n)=>Array.isArray(array)&&array.length<=n&&array.every(fn);
+const optional=(x,fn)=>x===undefined||fn(x);
+const bounded=n=>v=>integer(v)&&v>0&&v<=n;
+const block=n=>v=>typeof v==='string'&&[...v].length<=n;
+const line=bounded(1e6);
+const cell=block(80);
+function picture(data) {
+  if(typeof data!=='string'||data.length>700000||data.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))return false;
+  const p=Buffer.from(data.slice(0,16),'base64');
+  return p.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||
+    (p[0]===255&&p[1]===216&&p[2]===255)||
+    (p.toString('latin1',0,4)==='RIFF'&&p.toString('latin1',8,12)==='WEBP');
+}
+const bodies={
+  code:b=>optional(b.text,block(20000))&&optional(b.out,block(8000))&&optional(b.err,block(4000))&&
+    optional(b.from,line)&&optional(b.marks,a=>one(a,line,40))&&optional(b.exit,x=>Number.isInteger(x)&&x>=-2147483648&&x<=2147483647),
+  table:b=>optional(b.head,h=>one(h,cell,12))&&one(b.rows,r=>one(r,cell,12),60),
+  image:b=>bounded(8192)(b.w)&&bounded(8192)(b.h)&&picture(b.data)&&optional(b.box,a=>Array.isArray(a)&&a.length===4&&
+    a.every(n=>Number.isInteger(n)&&n>=-32768&&n<=32767)&&a[0]<=a[2]&&a[1]<=a[3])
+};
+function result(m){
+  return integer(m.id)&&cell(m.title)&&optional(m.note,block(200))&&optional(m.of,integer)&&optional(m.say,integer)&&
+    optional(m.ms,n=>integer(n)&&n<=3600000)&&['executed','calculated','extracted','generated','predicted','failed'].includes(m.origin)&&
+    typeof m.kind==='string'&&Object.hasOwn(bodies,m.kind)&&object(m.body)&&bodies[m.kind](m.body);
+}
 const checks = {
+  result,
+  'result.close':m=>optional(m.all,x=>typeof x==='boolean')&&optional(m.ids,a=>one(a,integer,16)),
+  body:m=>optional(m.to,p=>['left','right','top','bottom','away','here','home'].includes(p))&&
+    optional(m.mood,p=>['quiet','natural','playful'].includes(p)),
   health, setting,
   state: m => ['idle', 'listening', 'thinking', 'speaking'].includes(m.value)
     && (m.level === undefined || (Number.isFinite(m.level) && m.level >= 0 && m.level <= 1)),
@@ -63,9 +93,12 @@ class Session {
     }
   }
   read(raw) {
-    if (typeof raw !== 'string' || Buffer.byteLength(raw) > 65536) return;
+    if(typeof raw!=='string')return;
+    const bytes=Buffer.byteLength(raw);
+    if(bytes>RESULT_BYTES)return;
     let m;
     try { m = JSON.parse(raw); } catch { return; }
+    if(bytes>65536&&m?.t!=='result')return;
     if (m?.v !== 1 || typeof m.t !== 'string' || !integer(m.turn) || !integer(m.seq) || m.seq <= this.seen) return;
     // Sequence numbers are connection-wide. A late packet also consumes its number.
     const gap = m.seq !== this.seen + 1;
@@ -96,4 +129,4 @@ class Session {
     } else if (Object.hasOwn(checks, m.t) && checks[m.t](m)) this.draw(m);
   }
 }
-module.exports = { Session, endpoint };
+module.exports = { Session, endpoint, RESULT_BYTES };

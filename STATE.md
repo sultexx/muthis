@@ -9,7 +9,10 @@ Last change: 31 December 2026. `joint` holds `v6-m2`, `stage-5a` and the next me
   worst 5821, gap 5606 (pen 301), 20.25 MB in one frame. Engine separation 11 new programs before, 0 after in test/warm.cjs.
 - **Measured** memory vs persistent partition preparation 5069 vs 5116 ms, engine 394 vs 475 ms. Keep memory partition.
 - **Open** first paint and resident memory exceed targets. Drawing every model upfront raised rest from 595 to 946 MB, reduced to engine only.
-- **Next** one protected surface, paper results, local character and endurance. No contract request.
+- **Implemented** One persistent surface, paper results. PrismJS 1.30.0 (MIT) tokenizes local code for text-only highlighting.
+- **Tested** Windows native pass-through, four-turn joint replay, crash recovery 636 ms, synthetic dark and white backgrounds.
+  Shared results and malicious fields. 10 result frames median 9.8 ms, worst 236 incl. waiting for a speech cue.
+- **Next** local character and endurance. No contract request.
 
 ## Core lane, branch `v6`
 

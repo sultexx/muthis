@@ -1,5 +1,6 @@
 import { activityFor, frame, visible, watchGPU } from './pulse.mjs';
 import { Space } from '../kit.js';
+import {Papers} from './results.mjs';
 import {Surface} from './surface.mjs';
 import {Preparation} from './warm.mjs';
 import {installLines} from './lines.mjs';
@@ -50,6 +51,7 @@ const surface=preview?null:new Surface(app,
     if(type==='zoom')zoom(a);
     if(type==='reset')$('reset').click();
   });
+const papers=surface?new Papers(surface):null;
 function fit() {
   const [W,H]=surface?surface.size():[innerWidth,innerHeight];
   Object.assign(app,{W,H});
@@ -115,7 +117,7 @@ function render(now) {
   frame(active);
   if(openingFrame){
     openingFrame=false;
-    surface?.open(scene,restore);
+    surface?.open(scene,restore);papers?.layout();
     if(scene.name==='part')scene.ready();
     report(openDropped);
   }
@@ -165,7 +167,7 @@ function shapeChanged(target,set){
 
 export function partMetrics() { return scene.metrics(); }
 async function receive(m) {
-  if(activityFor(m)||surface?.handle(m))return;
+  if(activityFor(m)||papers?.receive(m)||surface?.handle(m))return;
   if(['offline','say','body'].includes(m.t))return;
   if(m.t==='state'){if(prep)prep.busy=m.value!=='idle';return;}
   if(prep&&m.t==='turn.cancel')prep.busy=false;
