@@ -71,7 +71,7 @@ are drawn from the first `measure visible` of a `result`; when none comes, it tr
 `examples/walk/walk.jsonl`:
 - `mark` with `say` is sent early and the stage times it; `step` keeps the earlier ones, pale; `on` puts it on the picture of a result; the kind `trace` follows `paths`.
 - `steps` in a code result and `result.step`: a program that ran, line by line. `open` and `result.more`: a sheet that is still being written.
-- `feel`, `guide`, and `build.start`, `build.line`, `build.end`, `build.state` for an object that is made while he watches.
+- `can` in `hello`: which of these the stage knows. `feel`, `guide`, and `build.start`, `build.line`, `build.end`, `build.state` for an object that is made while he watches.
 
 ## Dependencies
 

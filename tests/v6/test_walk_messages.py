@@ -39,3 +39,9 @@ def test_what_the_stage_says_about_an_object():
     assert unpack(json.dumps(row)).fields == {"id": 1, "parts": 5, "state": "building"}
     with pytest.raises(Bad):
         unpack(json.dumps({**row, "state": "done"}))
+
+
+def test_the_stage_says_what_it_can():
+    row = {"v": 1, "turn": 0, "seq": 1, "t": "hello", "scenes": [], "can": ["timed", "trace"]}
+    assert unpack(json.dumps(row)).fields["can"] == ["timed", "trace"]
+    assert {"timed", "trace", "steps", "live", "recipes"} <= set(contract.CAN)

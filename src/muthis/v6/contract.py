@@ -34,6 +34,7 @@ PLACES = ("left", "right", "top", "bottom", "away", "here", "home")     # away: 
 MOODS = ("quiet", "natural", "playful")
 FEELINGS = ("greet", "puzzled", "sorry", "proud")                        # only from something that happened, never from the model
 BUILD_ENDS = ("ready", "failed", "cut")
+CAN = ("results", "timed", "trace", "steps", "live", "guide", "recipes")     # timed: it holds a mark until its sentence. live: `result.more`
 MEASURES = ("visible", "stall", "late_frames", "memory_mb")
 MAX_PARTS = 64
 MAX_BYTES = 64 * 1024
@@ -284,7 +285,8 @@ CORE_TO_STAGE: dict[str, Fields] = {
                "hint": (text(120), True)},
 }
 STAGE_TO_CORE: dict[str, Fields] = {
-    "hello": {"scenes": (list_of(_scene_line, 40), True), "parts": (list_of(_part_line, 200), False)},
+    # `can`: what this stage does of the newer messages, so that the core never has to guess: CAN.
+    "hello": {"scenes": (list_of(_scene_line, 40), True), "parts": (list_of(_part_line, 200), False), "can": (list_of(name, 20), False)},
     "scene.state": {"scene": (name, True), "state": (_set, True), "keys": (list_of(name, 60), False),
                     "facts": (list_of(text(160), 20), False), "selected": (simple, False),
                     "pointing": (simple, False), "dropped": (list_of(text(80), 40), False)},
@@ -365,6 +367,6 @@ def unpack(raw: str | bytes, table: dict[str, Fields] = STAGE_TO_CORE) -> Messag
     return Message(t, clean, turn, seq, tuple(dropped))
 
 
-__all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "LOOKS", "LOOK_KEYS", "MAX_BYTES", "MEASURES", "MOODS", "Message", "ORIGINS", "PLACES", "REASONS",
+__all__ = ["Bad", "CAN", "CORE_TO_STAGE", "KINDS", "LOOKS", "LOOK_KEYS", "MAX_BYTES", "MEASURES", "MOODS", "Message", "ORIGINS", "PLACES", "REASONS",
            "RESULT_BODIES", "RESULT_BYTES", "FEELINGS", "SERVICES", "SHARED", "STAGE_TO_CORE", "STATES", "TOOL_STATES", "VERSION", "check", "pack",
            "plain_text", "scene_values", "unpack"]
