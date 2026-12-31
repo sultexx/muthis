@@ -428,7 +428,7 @@ class Window:
         await self._call("Runtime.evaluate", expression="document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))",
                          awaitPromise=True)
         await asyncio.sleep(0.4)
-        if not self._in_front(page.title):
+        if not await asyncio.to_thread(self._in_front, page.title):              # it waits, and the loop is being measured
             raise RuntimeError("the test page is not the front window, so nothing is captured")
         return json.loads((await self._call("Runtime.evaluate", expression=_COLLECT))["result"]["value"])["boxes"]
 

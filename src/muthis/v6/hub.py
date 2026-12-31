@@ -36,8 +36,10 @@ class Hub:
         self._sheets: OrderedDict[int, dict] = OrderedDict()     # they stay over F9, so they belong to no turn
         self.scene: str = ""                    # the open scene
         self.scene_state: Optional[dict] = None  # the last scene.state
+        self._left: Optional[tuple[str, dict]] = None   # the scene that was open when the stage broke; the next one gets it back
         self.voice = 1.0                        # the speed of the voice he chose; the pen is the stage's own
         self.health: dict[str, dict] = {}       # the last real check of every service
+        self._again: dict = {}                  # how that scene looked
         self._readers: list[asyncio.Queue] = []  # whoever waits for the next word about the open scene
         self._reset()
 
@@ -50,6 +52,8 @@ class Hub:
             return
         self._sinks.append(sink)
         self._stages += stage
+        if stage and self._left and not self.scene:
+            (self.scene, self._again), self._left = self._left, None
         if stage and self._stages == 1 and self._reserve:
             self._reserve.deliver("turn.cancel", self.live, {})     # two drawings of one answer are one too many
 
@@ -122,7 +126,7 @@ class Hub:
         out += [("mark", m) for m in now["mark"].values()] + [("tool", m) for m in now["tool"].values()]
         out += [("result", sheet) for sheet in self._sheets.values()]
         if self.scene:
-            out.append(("scene.open", {"scene": self.scene, "set": (self.scene_state or {}).get("state", {})}))
+            out.append(("scene.open", {"scene": self.scene, "set": self.scene_state["state"] if self.scene_state else self._again}))
         return out + [("health", row) for row in self.health.values()]
 
     # ── scenes ──
@@ -195,6 +199,8 @@ class Hub:
         self.drew_result.set()
 
     def stage_gone(self) -> None:
+        # Only a scene that had come up: one that breaks the stage while it loads would break the next stage too.
+        self._left = (self.scene, self.scene_state["state"]) if self.scene_state else None
         self.scenes, self.parts, self.scene, self.scene_state, self.draws_results = [], [], "", None, None
         self.drew_result.clear()
         self._told(None)

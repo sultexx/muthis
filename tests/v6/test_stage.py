@@ -161,6 +161,39 @@ async def test_a_gap_in_seq_asks_for_sync_and_sync_gets_the_full_state():
     await server.close()
 
 
+async def test_a_scene_that_was_open_is_there_again_after_the_stage_broke():
+    """In the endurance run the stage was killed with a circuit open: it came back in two seconds, empty."""
+    hub = Hub()
+    hub.begin(1, cancelled=False)
+    server, _, stage, task = await connected(hub)
+    await stage.send("hello", scenes=[{"name": "circuit", "about": ""}])
+    await asyncio.sleep(0.05)
+    hub.send(1, "scene.open", scene="circuit", set={"R1": 2000})
+    await stage.until("scene.open")
+    await asyncio.sleep(0.05)
+    assert hub.scene == "circuit"
+    await stage.socket.close()
+    await asyncio.sleep(0.05)
+    assert not hub.scene, "while there is no stage nothing is open"
+    hub.begin(2, cancelled=False)
+
+    async def opened() -> list:
+        """What the next stage is told to open. It never says that the scene came up, and leaves."""
+        got = []
+        async with websockets.connect(server.url) as socket:
+            try:
+                while True:
+                    got.append(json.loads(await asyncio.wait_for(socket.recv(), 0.1)))
+            except TimeoutError:
+                pass
+        await asyncio.sleep(0.05)
+        return [(m["scene"], m["set"]) for m in got if m["t"] == "scene.open"]
+    assert await opened() == [("circuit", {"R1": 2000})]
+    assert await opened() == [] and not hub.scene, "it broke while the scene was coming up: not a third time"
+    task.cancel()
+    await server.close()
+
+
 def test_a_look_for_one_part_travels_from_the_model_to_the_stage_and_back():
     from muthis.v6.marks import Look, MarkReader
     hub, stage = Hub(), Recorder()
