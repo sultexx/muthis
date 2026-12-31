@@ -21,7 +21,14 @@ export class Engine extends Model {
   }
   page() { return { title: 'محرك الاحتراق الداخلي', html: '<div class="web"><h3>المحرك رباعي الأشواط</h3><p>يحوّل حرارة الاحتراق إلى دوران، ويكمل دورته في أربع حركات للمكبس.</p><figure>صورة توضيحية</figure><div class="bar"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:74%"></div><p style="margin-top:18px">كل حركة تاخذ نص لفة من عمود الكرنك.</p><div class="bar"></div><div class="bar" style="width:86%"></div><div class="bar" style="width:95%"></div><div class="bar" style="width:58%"></div></div>' }; }
   build() {
-    if (this.E) return; const t = performance.now(), E = this.E = buildEngine(T); this.parts = E.parts; for (const k of ['plug', 'crank', 'camIn', 'camOut', 'belt', 'valveIn', 'valveOut']) E.parts[k].traverse(o => { if (o.isMesh && (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) > 5200 && (k === 'plug' || o.geometry.type === 'ExtrudeGeometry' || o.name.endsWith('_spring'))) o.userData.fine = true; }); E.extras.forEach(m => { m.userData.skip = true; m.traverse(o => { o.userData.skip = true; }); }); this.root = new T.Group(); this.root.add(E.root); this.L = looks(E.parts, { piston: 0x8ff5df, crank: 0xb79bff, rod: 0xffcf5e, plug: 0xff9a6b, valveIn: 0x9fdcff, valveOut: 0xffa97e, camIn: 0xd6e6ee, camOut: 0xd6e6ee, belt: 0x86a8b8 }, { marker: MARKER, fill: FILL, dense: { belt: 1, rod: 0.6, case: 0.62, cylinder: 0.34, head: 0.4, intake: 0.5, exhaust: 0.5, stand: 0.34, crank: 0.3, piston: 0.62, camIn: 0.4, camOut: 0.45, plug: 0.5, valveIn: 0.7, valveOut: 0.7 } });
+    if (this.E) return; const t = performance.now(), E = this.E = buildEngine(T); this.parts = E.parts;
+    // The combustion pulse always occupies the same light slot.
+    const light=E.extras.find(m=>m.isLight);
+    if(this.app.space.flash){
+      light.removeFromParent();
+      this.app.space.flash.position.copy(light.position);
+    }
+     for (const k of ['plug', 'crank', 'camIn', 'camOut', 'belt', 'valveIn', 'valveOut']) E.parts[k].traverse(o => { if (o.isMesh && (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) > 5200 && (k === 'plug' || o.geometry.type === 'ExtrudeGeometry' || o.name.endsWith('_spring'))) o.userData.fine = true; }); E.extras.forEach(m => { m.userData.skip = true; m.traverse(o => { o.userData.skip = true; }); }); this.root = new T.Group(); this.root.add(E.root); this.L = looks(E.parts, { piston: 0x8ff5df, crank: 0xb79bff, rod: 0xffcf5e, plug: 0xff9a6b, valveIn: 0x9fdcff, valveOut: 0xffa97e, camIn: 0xd6e6ee, camOut: 0xd6e6ee, belt: 0x86a8b8 }, { marker: MARKER, fill: FILL, dense: { belt: 1, rod: 0.6, case: 0.62, cylinder: 0.34, head: 0.4, intake: 0.5, exhaust: 0.5, stand: 0.34, crank: 0.3, piston: 0.62, camIn: 0.4, camOut: 0.45, plug: 0.5, valveIn: 0.7, valveOut: 0.7 } });
     this.floor = new T.Mesh(new T.PlaneGeometry(9.4, 9.4), new T.MeshBasicMaterial({ map: softShadow(), transparent: true, depthWrite: false, opacity: 0.75 })); this.floor.rotation.x = -Math.PI / 2; this.floor.userData.skip = true; this.root.add(this.floor); this.app.space.add('engine', this.root); this.L.size.value.set(this.app.W, this.app.H); this.ms = Math.round(performance.now() - t);
   }
   sheets() { // the two papers this scene stands on
@@ -46,11 +53,18 @@ export class Engine extends Model {
     if (a.sel !== b.sel) this.flash(b.sel); this.sizes(); this.app.panel(); return Promise.all(jobs);
   }
   sizes() { const s = this.s; this.dimension(s.style === 'plan' && s.explode < 0.5 && !s.iso.length && s.cam === 'auto' ? 1 : 0); }
-  setStroke(mm) { if (this.mm === mm) return; this.mm = mm; const c = this.L.parts.crank, now = c.now; this.E.setStroke(mm); c.strip(); this.refresh(); c.set(now); this.drawPV(); if (this.app.sheet.r) this.sheets(); }
-  refresh() { const again = o => { if (!o.isMesh || o.userData.skip) return; for (const c of o.children) if (c.userData.skip && c.geometry !== o.geometry) { if (c.isLineSegments) c.geometry = creaseLines(o.geometry, 24); else c.geometry = c.userData.hull ? clean(o.geometry) : o.geometry; } }; this.E.parts.crank.traverse(again); }
+  setStroke(mm) { if (this.mm === mm) return; this.mm = mm; const c = this.L.parts.crank, now = c.now; this.E.setStroke(mm); this.reline?.(); c.strip(); this.refresh(); c.set(now); this.drawPV(); if (this.app.sheet.r) this.sheets(); }
+  refresh() { const again = o => { if (!o.isMesh || o.userData.skip) return; for (const c of o.children) if (c.userData.skip && c.geometry !== o.geometry) { if (c.isLineSegments) c.geometry = o.strokes?.line??creaseLines(o.geometry, 24); else c.geometry = c.userData.hull ? o.strokes?.hull??clean(o.geometry) : o.geometry; } }; this.E.parts.crank.traverse(again); }
   frame(dt) {
     if (!this.E) return false; const p = this.p, s = this.s, E = this.E, now = performance.now(), paper = PAPER[s.style]; this.L.width.value = clamp(this.app.space.rig.scale * 0.05, 1.5, 3.4); p.v += ((p.demo ?? s.speed) * 3.4 - p.v) * Math.min(1, dt * 5); if (Math.abs(p.v) < 0.002) p.v = 0; p.phi += p.v * dt; const alive = !s.iso.length && p.e < 0.02 && !!p.live;
-    E.root.userData.running = alive; const st = E.pose(p.phi, p.e); if (!alive) E.extras.forEach(m => { m.visible = false; }); else { E.extras.forEach(m => { if (m.isLight) m.visible = true; }); if (paper) E.extras[1].visible = false; } this.floor.position.y = E.parts.stand.position.y - 2.64; this.floor.visible = !paper && this.lookOf(s, 'stand') !== 'off';
+    E.root.userData.running = alive; const st = E.pose(p.phi, p.e); for(const m of E.extras){
+      if(m.isLight){
+        if(!alive)m.intensity=0;
+        m.visible=true;
+        if(this.app.space.flash)this.app.space.flash.intensity=m.intensity;
+      }else if(!alive)m.visible=false;
+    }
+    if(paper)E.extras[1].visible=false; this.floor.position.y = E.parts.stand.position.y - 2.64; this.floor.visible = !paper && this.lookOf(s, 'stand') !== 'off';
     if (!calm && p.v > 0.05) this.L.beat.value = Math.floor(now / 190) % 50; this.L.scan.value = s.style === 'xray' && !calm ? mix(LOW, HIGH + 5 * p.e, 0.5 - 0.5 * Math.cos(now / 1500)) : -1e4;
     if (this.lamps !== alive) { this.lamps = alive; this.four(alive); } if (st.stroke !== this.at4) { this.at4 = st.stroke; this.app.four?.children && [...this.app.four.children].forEach((f, i) => f.classList.toggle('on', i === st.stroke)); } if (s.pv) this.dotPV(); if (p.v && !this.turned && !paper && !this.app.space.rig.held && p.live && !calm && !s.iso.length) this.app.space.rig.g.yaw += dt * 0.05 * Math.sin(now / 5200); return true;
   }

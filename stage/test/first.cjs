@@ -46,9 +46,9 @@ async function test(){
       row={seq:seq+1,id,pass,action};rows.push(row);
       span=duration;
       send(closing?'scene.close':action==='open'?'scene.open':'scene.set',{scene,set});
-      if(closing&&!display.surface)row.changed=0; // baseline destroys the view synchronously
+      if(closing&&!display.surface?.view)row.changed=0; // baseline destroys the view synchronously
       const end=performance.now()+span+8000;
-      while(!(row.pen&&(row.model||closing&&!display.surface)&&row.changed!=null)){
+      while(!(row.pen&&(row.model||closing&&!display.surface?.view)&&row.changed!=null)){
         if(performance.now()>end)throw Error('No sample '+JSON.stringify([id,action,row.changed,!!row.pen,!!row.model]));
         await wait(20);
       }

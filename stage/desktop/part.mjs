@@ -13,22 +13,7 @@ const colour=hex=>Number.parseInt(hex.slice(1),16);
 const vector=arr=>new T.Vector3(...arr);
 
 
-// Prepare the two material programs used by the library in the empty
-// desktop renderer. No model is read and nothing is drawn on the canvas.
-export function prepareMaterials(space) {
-  const group=new T.Group(),geometry=new T.BoxGeometry();
-  for(const side of [T.FrontSide,T.DoubleSide]) {
-    const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({side}));
-    mesh.castShadow=mesh.receiveShadow=true;
-    group.add(mesh);
-  }
-  const {parts}=looks({sample:group});
-  space.r.compile(group,space.cam,space.scene);
-  return ()=>{
-    for(const material of parts.sample.mats)material.dispose();
-    geometry.dispose();
-  };
-}
+import {installLines} from './lines.mjs';
 
 // Uniform positive scaling leaves normals and tangents unchanged. Reuse
 // the GLB bounds instead of recomputing them from every vertex on the CPU.
@@ -50,11 +35,12 @@ function scaleMesh(geometry,k) {
 }
 
 export class Part extends Model {
-  static async create(app,{meta,bytes},start) {
+  static async create(app,{meta,bytes,lines},start) {
     const received=performance.now();
     const glb=await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer,'');
     const parsed=performance.now();
     const part=new Part(app,meta,glb.scene,start);
+    installLines(part.parts,lines);
     part.phases=[start,received,parsed,performance.now()];
     return part;
   }
@@ -93,7 +79,7 @@ export class Part extends Model {
     for (const p of Object.values(this.parts)) this.bounds.union(p.box);
 
     app.space.add('part',root);
-    root.visible=true;
+    root.visible=false;
     this.L=looks(this.parts,tint,{fill,dense});
     this.L.size.value.set(app.W,app.H);
     this.floor=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
@@ -102,6 +88,11 @@ export class Part extends Model {
     this.floor.userData.skip=true;
     app.space.scene.add(this.floor);
     app.space.box([0,0,0],7.1);
+    this.floor.visible=false;
+  }
+  enter(){
+    this.root.visible=true;
+    const {app}=this;
     this.controls();
     app.sheet.place(this.rect());
     this.fitPanel();

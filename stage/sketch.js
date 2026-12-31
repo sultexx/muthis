@@ -64,10 +64,17 @@ vec4 mvPosition = modelViewMatrix * vec4(mix(a, b, t), 1.);\n#include <clipping_
     fragmentShader: '#include <clipping_planes_pars_fragment>\nuniform vec3 color; uniform float wash; void main(){\n#include <clipping_planes_fragment>\nif (fract((gl_FragCoord.x - gl_FragCoord.y) / 19.) > wash * 1.02) discard; gl_FragColor = vec4(color, 1.);\n#include <colorspace_fragment>\n}' });
   const hull = rim(1), hair = rim(0.36);
   for (const o of meshes) {
-    const unit = o.getWorldScale(w3).x || 1, all = thin(trace(o.geometry, o.userData.inkAngle ?? angle, min, unit)), look = l => { let k = 0, n = 0; for (let i = 0; i < l.length; i += Math.max(1, l.length >> 3)) { n++; if (seen(o.localToWorld(w3.set(...l[i]).divideScalar(unit)))) k++; } return k / n > 0.34; }, front = seen ? all.filter(look) : all, hid = seen ? all.filter(l => !front.includes(l)) : [], mine = order(front).concat(hid), n = mine.reduce((s, l) => s + l.length - 1, 0), A = new Float32Array(n * 3), B = new Float32Array(n * 3), E = new Float32Array(n * 4); let k = 0;
+    let A,B,E,n;
+    if(o.strokes){
+      ({a:A,b:B,e:E}=o.strokes);
+      n=A.length/3;
+      run=part.strokeLength;
+    }else {
+    const unit = o.getWorldScale(w3).x || 1, all = thin(trace(o.geometry, o.userData.inkAngle ?? angle, min, unit)), look = l => { let k = 0, n = 0; for (let i = 0; i < l.length; i += Math.max(1, l.length >> 3)) { n++; if (seen(o.localToWorld(w3.set(...l[i]).divideScalar(unit)))) k++; } return k / n > 0.34; }, front = seen ? all.filter(look) : all, hid = seen ? all.filter(l => !front.includes(l)) : [], mine = order(front).concat(hid); n = mine.reduce((s, l) => s + l.length - 1, 0); A = new Float32Array(n * 3); B = new Float32Array(n * 3); E = new Float32Array(n * 4); let k = 0;
     mine.forEach((l, li) => { const far = li >= front.length; let d = 0; const from = far ? 1e6 + back : run; const end = x => clamp(Math.min(x, l.len - x) / 0.16, 0, 1) * 0.62 + 0.38, loop = Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1], l[0][2] - l[l.length - 1][2]) < 0.02; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], s = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); A.set(a.map(v => v / unit), k * 3); B.set(b.map(v => v / unit), k * 3); E.set([from + d, from + d + s, loop ? 1 : end(d), loop ? 1 : end(d + s)], k * 4); d += s; k++; } if (far) back += d; else { lines.push({ o, l, unit, from: run, to: run + d }); run += d; } });
+    }
     const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(quad, 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('a', new T.InstancedBufferAttribute(A, 3)); g.setAttribute('b', new T.InstancedBufferAttribute(B, 3)); g.setAttribute('e', new T.InstancedBufferAttribute(E, 4)); g.instanceCount = n;
-    const kids = [new T.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(m => m.name === 'cut' ? section : body) : o.material.name === 'cut' ? section : body), new T.Mesh(clean(o.geometry), o.userData.fine ? hair : hull), new T.Mesh(g, pen)]; kids[2].frustumCulled = false; if (!n) kids.pop(); for (const q of kids) { q.userData.skip = true; q.visible = false; q.castShadow = false; o.add(q); fills.push(q); }
+    const kids = [new T.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(m => m.name === 'cut' ? section : body) : o.material.name === 'cut' ? section : body), new T.Mesh(o.strokes?.hull??clean(o.geometry), o.userData.fine ? hair : hull), new T.Mesh(g, pen)]; kids[2].frustumCulled = false; if (!n) kids.pop(); for (const q of kids) { q.userData.skip = true; q.visible = false; q.castShadow = false; o.add(q); fills.push(q); }
   }
   const v = new T.Vector3();
   return { kids: fills, len: run, count: lines.length, U,
