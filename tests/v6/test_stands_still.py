@@ -1,8 +1,10 @@
 """What once held the loop, the key or the voice, and must not again."""
 
 import asyncio
+import gc
 import logging
 import time
+import weakref
 
 import pytest
 from fakes import FakeSession, Rig, fake_eyes
@@ -161,3 +163,35 @@ def test_every_socket_of_the_program_is_opened_that_way():
     for file in Path(v6.__file__).parent.rglob("*.py"):
         text = file.read_text(encoding="utf-8")
         assert text.count("ssl=tls()") + text.count('"ssl": tls()') == text.count("**SOON"), file.name
+
+
+@pytest.mark.parametrize("ending", ["by itself", "cut"])
+async def test_a_question_that_is_over_leaves_nothing_in_the_memory(ending):
+    """On 31 December the core grew from 100 to 600 MB in thirty minutes: every question stayed, with its pictures, until the collector came."""
+    from PIL import Image
+    pictures = []
+
+    def grab():
+        picture = Image.new("RGB", (1280, 720), (len(pictures) * 40 % 255, 90, 90))         # the screen moves, so it is looked at again
+        pictures.append(weakref.ref(picture))
+        return thumb(picture)
+    rig = Rig(["كلام طويل هنا. " * 20], ["جديد."], ["آخر."], eyes=Eyes(fake_eyes()._elements, grab=grab, read_text=False),
+              session={"speed": 1.0 if ending == "cut" else 20.0})
+    rig.core.on_done = lambda turn: None                   # the rig keeps every turn, the program none
+    gc.collect()
+    gc.disable()
+    try:
+        await rig.press(0.9)
+        rig.core.release()
+        first = weakref.ref(rig.core.turn)
+        await rig.until(lambda: rig.sessions[0].started_at)
+        if ending == "by itself":
+            await rig.core.settle()
+        many = len(pictures)
+        for _ in range(2):
+            await rig.turn()
+        await rig.core.settle()
+        assert many >= 2 and not [n for n, picture in enumerate(pictures[:many]) if picture()], "a picture is still held"
+        assert first() is None, "the question is still held"
+    finally:
+        gc.enable()

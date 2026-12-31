@@ -345,6 +345,10 @@ class Voice:
             if self._watch:
                 self._watch.cancel()
 
+    def let_go(self) -> None:
+        """The question is over: nobody is told any more, and it does not stay in the memory because of us."""
+        self._on_say, self._on_problem = (lambda *a: None), (lambda reason: None)
+
     async def abort(self) -> None:
         """Silence now."""
         self.dead = True

@@ -111,3 +111,9 @@ async def test_a_look_waits_for_its_sentence_and_a_number_never_changes_that_way
     await rig.turn()
     assert 'refused ["R2"]' in rig.brain.turns[1].asked
     assert prompt.tools(stage=False) == prompt.TOOLS
+
+
+@pytest.mark.parametrize("name", ["esp32_s3", "ESP32 S3", "esp32_S3"])
+async def test_a_saved_model_is_found_by_its_id_however_it_is_written(name):
+    """The model may give back the id, and an underscore in it was read as a part of the word."""
+    assert scenes.saved([{"id": "esp32_s3", "names": ["المتحكم"]}], name) [0][0] == "esp32_s3"

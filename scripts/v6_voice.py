@@ -356,7 +356,7 @@ class Drive:
                 await window.close()
 
     def _finished(self, turn: Any) -> None:
-        self.done = turn
+        self.done, turn.saw = turn, turn.frame and turn.frame.snapshot          # the turn lets go of its pictures
 
     async def _turn(self, core: Any, microphone: ClipStreamFactory, kind: str, index: int) -> None:
         self.messages.clear()
@@ -391,8 +391,8 @@ class Drive:
                "calls": turn.time.model_calls, "tools": turn.time.tools, "cut": turn.time.cut, "hit": hits,
                "prepared": getattr(turn.thought, "prepared", None), "words": len(turn.reply.split()),
                "characters": turn.voice.characters, "line": turn._line, "hearing": turn.transcriber.model,
-               "elements": len(turn.frame.snapshot.elements) if turn.frame else 0, "tree": turn.frame.snapshot.status if turn.frame else "",
-               "tree_ms": round(turn.frame.snapshot.ms) if turn.frame else 0, "silence_s": silence and round(silence, 4), "reply": turn.reply, "heard": turn.words}
+               "elements": len(turn.saw.elements) if turn.saw else 0, "tree": turn.saw.status if turn.saw else "",
+               "tree_ms": round(turn.saw.ms) if turn.saw else 0, "silence_s": silence and round(silence, 4), "reply": turn.reply, "heard": turn.words}
         row["tool_messages"] = [f for n, t, f in self.messages if t == "tool" and n == turn.number]
         self.records.append(row)
         self._keep_sound(kind, index)

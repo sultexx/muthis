@@ -102,7 +102,7 @@ def _bare(word: str) -> set[str]:
 
 def saved(parts: list[dict], words: str) -> list[tuple[str, str]]:
     """The saved models that he names, with the name he used. Code finds them: the list never travels to the model."""
-    said, found = [_bare(w) for w in plain(words.casefold())], []
+    said, found = [_bare(w) for w in plain(words.casefold().replace("_", " "))], []
     for part in parts:
         for name in [*part["names"], part["id"]]:
             wanted = [_bare(w) for w in plain(name.casefold().replace("_", " "))]

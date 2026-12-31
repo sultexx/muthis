@@ -681,8 +681,19 @@ class Turn:
         flight.note("silence", self.number, ms=(time.monotonic() - pressed) * 1000)
 
     async def _tidy(self) -> None:
-        await asyncio.gather(self.thought.close(), self.transcriber.abort(), self.voice.abort(), return_exceptions=True)
+        await asyncio.gather(self.thought.close(), self.transcriber.abort(), self.voice.abort(), *self._listening, *self._drawing,
+                             return_exceptions=True)
+        self._let_go()
         await self.core.warm()
+
+    def _let_go(self) -> None:
+        """A question holds the pictures of the screen, 7 MB, and itself in circles: its tasks and its voice know it. The collector
+        counts objects and not their size, so half an hour of questions stayed in the memory."""
+        if self.frame is not None and self.frame.page is not None:
+            self.frame.page.cancel()
+        self.voice.let_go()
+        self.frame = self.task = self._first_frame = self._cutter = None
+        self._listening, self._drawing, self._ran, self._file = [], set(), {}, ""
 
 
 _NAMES = {value: name for name, value in list(globals().items()) if name.endswith("_LINE")}
