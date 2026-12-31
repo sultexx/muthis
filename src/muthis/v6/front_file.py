@@ -19,6 +19,10 @@ SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".idea", "dist",
         "$recycle.bin", "appdata"}
 WALK_LIMIT_S = 1.0
 WALK_ENTRIES = 40_000
+CODE = {".py", ".pyw", ".ipynb", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".ino", ".c", ".cpp", ".h", ".hpp", ".cs", ".java", ".kt", ".go", ".rs", ".rb", ".php", ".sh", ".ps1", ".sql", ".r", ".m",
+        ".json", ".yaml", ".yml", ".toml", ".ini", ".xml"}
+_EDITOR = re.compile(r"Visual Studio|Cursor$|Windsurf|VSCodium|PyCharm|IntelliJ|Notepad\+\+|Arduino IDE|Sublime Text|Jupyter")
+_BROWSER = re.compile(r"(Google Chrome|Microsoft\W*Edge|Firefox|Brave|Opera|Vivaldi)\W*$")
 DOCUMENTS = {".pdf", ".docx", ".doc", ".txt", ".md", ".pptx", ".xlsx"}
 _NAME = re.compile(r"[^\\/:*?\"<>|\r\n]*?[^\\/:*?\"<>|\s]\.[A-Za-z0-9_]{1,12}(?![\w.])")
 
@@ -36,6 +40,11 @@ def names_in_title(title: str) -> list[str]:
         if found and found[0].strip() not in out:
             out.append(found[0].strip())
     return [n for n in out if Path(n).suffix.lower() not in {".exe", ".com", ".sa", ".org", ".net"} or "\\" in n]
+
+
+def is_editor(title: str) -> bool:
+    """Code is in front of him: the program is one for code, or a file of code is named in the title and it is not a page of a browser."""
+    return bool(_EDITOR.search(title)) or not _BROWSER.search(title) and any(Path(name).suffix.lower() in CODE for name in names_in_title(title))
 
 
 def _uri_path(uri: str) -> Optional[Path]:
@@ -166,4 +175,4 @@ def front_file(title: str, *, documents: bool = False, folders: Optional[list[Pa
     return None
 
 
-__all__ = ["editor_folders", "find", "front_file", "names_in_title"]
+__all__ = ["CODE", "editor_folders", "is_editor", "find", "front_file", "names_in_title"]

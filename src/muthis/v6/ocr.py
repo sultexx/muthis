@@ -117,11 +117,14 @@ class Page:
         self._latin, self._arabic = latin, arabic
 
     @classmethod
-    def read(cls, image) -> "Page":
-        return cls(*(asyncio.ensure_future(cls._passes(image, *language)) for language in (LATIN, ARABIC)))
+    def read(cls, image, after: float = 0.0) -> "Page":
+        """`after`: so many seconds from now, for a picture that may be replaced before. Reading takes all four fast cores."""
+        return cls(*(asyncio.ensure_future(cls._passes(image, *language, after)) for language in (LATIN, ARABIC)))
 
     @staticmethod
-    async def _passes(image, tag: str, scales: tuple[float, ...]) -> list[Line]:
+    async def _passes(image, tag: str, scales: tuple[float, ...], after: float = 0.0) -> list[Line]:
+        await asyncio.sleep(after)
+
         async def one(scale: float) -> list[Line]:
             return await _read(await asyncio.to_thread(_bitmap, image, scale), tag, scale)
         try:

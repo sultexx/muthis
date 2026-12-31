@@ -14,7 +14,8 @@ from .stage_server import StageServer
 logger = logging.getLogger("muthis.v6.stage_process")
 
 ENV_URL, ENV_DIR = "MUTHIS_STAGE_URL", "MUTHIS_STAGE_DIR"
-RESTARTS = 3
+RESTARTS = 3                   # one after the other. A stage that stood for a while has earned them again
+STOOD_S = 60.0
 CLOSED_BY_HIM_S = 2.0          # a stage that ends well this soon after its connection was closed from the tray
 ELECTRON = Path("node_modules/electron/dist/electron.exe")
 # The panel is hidden until its scene is ready, and Chromium starves a hidden page: the engine opened in 8 to 12 s, and in
@@ -77,8 +78,8 @@ def pids() -> list[int]:
 
 
 class StageProcess:
-    def __init__(self, server: StageServer, folder: Path, *, start: Spawn = spawn, pause_s: float = 1.0) -> None:
-        self._server, self.folder, self._spawn, self._pause = server, folder, start, pause_s
+    def __init__(self, server: StageServer, folder: Path, *, start: Spawn = spawn, pause_s: float = 1.0, stood_s: float = STOOD_S) -> None:
+        self._server, self.folder, self._spawn, self._pause, self._stood = server, folder, start, pause_s, stood_s
         self._process: Any = None
         self._watch: Optional[asyncio.Task] = None
         self.starts = 0
@@ -100,7 +101,10 @@ class StageProcess:
             except OSError as error:
                 logger.warning("[stage] could not start (%s)", type(error).__name__)
                 return
+            began = time.monotonic()
             code = await self._process.wait()
+            if time.monotonic() - began > self._stood:
+                self.starts = 1
             await asyncio.sleep(self._pause)                               # the server notices the lost connection
             if code == 0 and self._server.left_at and time.monotonic() - self._pause - self._server.left_at < CLOSED_BY_HIM_S:
                 logger.info("[stage] closed by him")

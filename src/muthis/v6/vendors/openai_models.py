@@ -15,6 +15,7 @@ import re
 from typing import Any, AsyncIterator, Optional
 
 from .. import flight
+from ..net import tls
 from ..prompt import SYSTEM, TOOLS
 from .base import Context, Event, Finished, Meter, ModelFailed, Price, Progress, Setting, TextDelta, ToolCall, ToolResult
 
@@ -53,7 +54,7 @@ class OpenAIBrain:
         self.setting = setting
         if client is None:
             import openai
-            client = openai.AsyncOpenAI(api_key=key, max_retries=1, timeout=EVENT_LIMIT_S)
+            client = openai.AsyncOpenAI(api_key=key, max_retries=1, timeout=EVENT_LIMIT_S, http_client=openai.DefaultAsyncHttpxClient(verify=tls()))
         self.client = client
         self._spare: Optional[asyncio.Task] = None
 
@@ -63,7 +64,7 @@ class OpenAIBrain:
                 "include": ["reasoning.encrypted_content"]}
 
     async def _connect(self):
-        manager = self.client.responses.connect(max_retries=0)
+        manager = self.client.responses.connect(max_retries=0, websocket_connection_options={"ssl": tls()})
         return manager, await manager.__aenter__()
 
     async def warm(self) -> None:

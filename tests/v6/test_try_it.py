@@ -71,6 +71,19 @@ async def test_a_stage_that_breaks_comes_back_with_a_new_address_and_at_most_thr
     await server.close()
 
 
+async def test_a_stage_that_stood_for_a_while_may_break_again_and_again(tmp_path, monkeypatch):
+    server, stage, seen, made = await started([], tmp_path, monkeypatch)
+    stage._stood = 0.02
+    for n in range(1, 7):                                    # six times in half an hour
+        await asyncio.sleep(0.1)
+        assert len(made) == n
+        made[-1].end(1)
+    await asyncio.sleep(0.1)
+    assert len(seen) == 7
+    await stage.close()
+    await server.close()
+
+
 async def test_a_stage_he_closed_from_the_tray_stays_closed_and_one_that_lost_us_does_not(tmp_path, monkeypatch):
     import time
     for ago, again in ((0.1, 1), (5.0, 2)):

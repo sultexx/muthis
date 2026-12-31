@@ -25,6 +25,7 @@ from typing import Any, AsyncIterator, Callable, Optional
 
 from ..mic import BYTES_PER_SECOND
 from . import flight, prompt, scenes
+from .front_file import is_editor
 from .clauses import ClauseCutter, is_sentence_end
 from .elements import mouse_position
 from .hearing import NoCredit
@@ -110,45 +111,42 @@ class Core:
     # ── the key ──
 
     def press(self) -> None:
-        """F9 down, on the keyboard thread. The microphone opens here; the rest runs on the loop."""
+        """F9 down, on the keyboard thread. The microphone opens on its own thread, the rest runs on the loop."""
         self.presses, self.pressed_at = self.presses + 1, time.monotonic()
         transcriber = self.make_transcriber()
         self.hearing = transcriber
-        self.loop.call_soon_threadsafe(self._begin, transcriber)
-        self.mic.start()
+        self.loop.call_soon_threadsafe(self._begin, transcriber, self.pressed_at)
+        self.mic.start(self._listener(transcriber, self.presses, self.pressed_at))
 
-    def tee(self, open_stream: Callable[[Any], Any]) -> Callable[[Any], Any]:
-        """Wrap the microphone's stream factory: every block also goes to the transcriber of its own hold."""
-        def factory(on_block: Any) -> Any:
-            hearing, told, number, pressed = self.hearing, 0.0, self.presses, self.pressed_at
+    def _listener(self, hearing: Any, number: int, pressed: float) -> Callable[[bytes], None]:
+        """Every block goes to the transcriber of its own hold at once, on the thread of the sound."""
+        told = 0.0
 
-            def both(data: Any, *rest: Any) -> None:
-                nonlocal told
-                on_block(data, *rest)
-                block, now = bytes(data), time.monotonic()
-                if not told:
-                    flight.note("sound", number, ms=(now - pressed) * 1000)
-                hearing.push(block)
-                if now - told >= LEVEL_EVERY_S:
-                    told = now
-                    self.loop.call_soon_threadsafe(self._loud, hearing, loudness(block))
-            return open_stream(both)
-        return factory
+        def take(block: bytes) -> None:
+            nonlocal told
+            now = time.monotonic()
+            if not told:
+                flight.note("sound", number, ms=(now - pressed) * 1000)
+            hearing.push(block)
+            if now - told >= LEVEL_EVERY_S:
+                told = now
+                self.loop.call_soon_threadsafe(self._loud, hearing, loudness(block))
+        return take
 
     def _loud(self, hearing: Any, level: float) -> None:
         turn = self.turn
         if turn is not None and turn.live and turn.transcriber is hearing and turn.time.released is None:
             self.hub.send(turn.number, "state", value="listening", level=level)
 
-    def _begin(self, transcriber: Any) -> None:
+    def _begin(self, transcriber: Any, pressed: float) -> None:
         old, self.number = self.turn, self.number + 1
-        flight.note("press", self.number, loop_ms=(time.monotonic() - self.pressed_at) * 1000)
+        flight.note("press", self.number, loop_ms=(time.monotonic() - pressed) * 1000)
         cut = old is not None and old.live
         if cut:
             old.cancel()
         flight.live(self.number)
         self.hub.begin(self.number, cancelled=cut)
-        self.turn = Turn(self, self.number, transcriber)
+        self.turn = Turn(self, self.number, transcriber, pressed)
         self.turn.listen()
 
     def release(self) -> None:
@@ -164,6 +162,12 @@ class Core:
         self._cleanup.add(task)
         task.add_done_callback(self._cleanup.discard)
 
+    async def warm(self) -> None:
+        """Have the connections of the next press open."""
+        await self.brain.warm()
+        if hasattr(self.make_transcriber, "warm"):
+            await self.make_transcriber.warm()
+
     async def settle(self) -> None:
         """Wait for the live turn and for every clean-up (tests and shutdown)."""
         if self.turn is not None and self.turn.task is not None:
@@ -175,15 +179,17 @@ class Core:
     async def aclose(self) -> None:
         if self.turn is not None and self.turn.live:
             self.turn.cancel()
-        self.mic.reset()
+        self.mic.close()
         await self.settle()
         await self.toolbox.aclose()
+        if hasattr(self.make_transcriber, "aclose"):
+            await self.make_transcriber.aclose()
         await self.brain.aclose()
         self.eyes.close()
 
 
 class Turn:
-    def __init__(self, core: Core, number: int, transcriber: Any) -> None:
+    def __init__(self, core: Core, number: int, transcriber: Any, pressed: float) -> None:
         self.core, self.number, self.transcriber = core, number, transcriber
         self.live = True
         self.time = Timeline(number, core.clock)
@@ -208,7 +214,7 @@ class Turn:
         self._asked = False              # the question was sent
         self._answered = False           # he got words, a mark or a scene since the last tool
         self._line = ""                  # the fixed line of this turn; it never reaches the memory
-        self._began = core.clock()
+        self._began = pressed            # the time of the key: a loop that was busy must not turn a question into a tap
 
     # ── while F9 is held ──
 
@@ -221,6 +227,8 @@ class Turn:
 
     async def _look_first(self) -> None:
         frame = await self.core.eyes.look()
+        if self.live:
+            self.core.toolbox.sandbox.key_down(editor=frame is not None and is_editor(frame.snapshot.window))
         if frame is not None and self.live and self.frame is None:
             self._use(frame)
 
@@ -606,18 +614,23 @@ class Turn:
 
     def cancel(self) -> None:
         """F9 was pressed again. Runs in one step on the loop, so nothing of this turn comes after it."""
+        self.voice.hush()                                               # first: silence
         self._remember(cut=True)
         self.time.cut = True
         self.time.mark("end")
-        self._bill()
         self.live = False
-        self.core.later(self._silence(self.core.pressed_at))           # first: silence
+        self.core.later(self._silence(self.core.pressed_at))
         for task in [self.task, *self._listening, *self._drawing]:
             if task is not None:
                 task.cancel()
         self.core.later(self._tidy())
-        logger.info("%s", self.time.line())
         self._log_end()
+        self.core.later(self._books())
+
+    async def _books(self) -> None:
+        """What nobody waits for: the ledger on the disk and the line in the console."""
+        self._bill()
+        logger.info("%s", self.time.line())
         self.core.on_done(self)
 
     async def _silence(self, pressed: float) -> None:
@@ -626,7 +639,7 @@ class Turn:
 
     async def _tidy(self) -> None:
         await asyncio.gather(self.thought.close(), self.transcriber.abort(), self.voice.abort(), return_exceptions=True)
-        await self.core.brain.warm()
+        await self.core.warm()
 
 
 _NAMES = {value: name for name, value in list(globals().items()) if name.endswith("_LINE")}

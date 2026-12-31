@@ -2,9 +2,11 @@
 
     python scripts/v6_alone.py python scripts/v6_measure.py key --times 30       the callback of the key and the first block of sound
     python scripts/v6_alone.py python scripts/v6_measure.py mic --times 6        every way of Windows to open the microphone
+    python scripts/v6_alone.py python scripts/v6_measure.py kept --times 8       a microphone that is open and does not record
     python scripts/v6_alone.py python scripts/v6_measure.py tree                 what F9 does to a browser page in front
     python scripts/v6_alone.py python scripts/v6_measure.py moving               a long hold while the screen moves
     python scripts/v6_alone.py python scripts/v6_measure.py docker               create, start and remove; what a waiting one saves
+    python scripts/v6_alone.py python scripts/v6_measure.py cold --seconds 6     the first program after ten idle minutes
     python scripts/v6_alone.py python scripts/v6_measure.py start --times 3      from the start of the program to a key that works
     python scripts/v6_alone.py python scripts/v6_measure.py recorder             the price of the recorder
 
@@ -77,11 +79,13 @@ async def key(args: argparse.Namespace) -> dict:
     brain = Nothing()
     brain.begin = lambda *_, **__: Nothing()
     core = app.build(loop, screen=(1920, 1080), brain=brain, toolbox=app.make_toolbox(), make_transcriber=make_ears, make_voice=Nothing, eyes=Nothing(), budget=None)
-    press = app.key_down(core) if hasattr(app, "key_down") else None
+    if hasattr(core.mic, "warm"):                                           # as at the start of the app
+        core.mic.warm()
+        await asyncio.sleep(1.5)
     from muthis.earcons import EarconPlayer
     earcons = EarconPlayer()
 
-    def old_press() -> None:
+    def press() -> None:
         core.press()
         earcons.play("listening")
     for n in range(args.times):
@@ -89,7 +93,7 @@ async def key(args: argparse.Namespace) -> dict:
         hooked: list[float] = []
 
         def callback() -> None:
-            (press or old_press)()
+            press()
             hooked.append(time.monotonic() - began)                          # noqa: B023
         await asyncio.to_thread(callback)
         await asyncio.sleep(0.7)
@@ -149,6 +153,43 @@ def mic(args: argparse.Namespace) -> dict:
             mine = [r for r in rows if r["api"] == api["name"] and r["latency"] == latency]
             if mine:
                 print(f"{api['name']:22} {latency:5}" + "".join(f" {k} {median(r[k] for r in mine):.0f}/{max(r[k] for r in mine):.0f}" for k in ("open", "start", "first", "deaf", "block", "stop", "close", "recorded")), "ms (median/worst)", flush=True)
+    return {"rows": rows}
+
+
+def kept(args: argparse.Namespace) -> dict:
+    """A microphone that is opened once and only started for a press: how soon it hears, and that no sound reaches us while it waits."""
+    import sounddevice as sd
+    rows = []
+    for name, latency in (("MME", "low"), ("Windows WASAPI", "low"), ("Windows WASAPI", "high")):
+        device = next(a for a in sd.query_hostapis() if a["name"] == name)["default_input_device"]
+        came: list[tuple[float, int]] = []
+
+        def on_block(data: Any, frames: int, *_: Any) -> None:
+            came.append((time.perf_counter(), frames))                       # noqa: B023
+        extra = {"extra_settings": sd.WasapiSettings(auto_convert=True)} if "WASAPI" in name else {}
+        stream = sd.RawInputStream(samplerate=16000, channels=1, dtype="int16", device=device, latency=latency, callback=on_block, **extra)
+        time.sleep(1.0)
+        waiting = 0
+        for _ in range(args.times):
+            waiting += len(came)                                            # blocks that came although nobody had started it
+            came.clear()
+            a = time.perf_counter()
+            stream.start()
+            b = time.perf_counter()
+            time.sleep(0.4)
+            c = time.perf_counter()
+            stream.stop()
+            d = time.perf_counter()
+            rows.append({"api": name, "latency": latency, "start": (b - a) * 1000, "first": (came[0][0] - a) * 1000 if came else None, "deaf": (came[0][0] - a) * 1000 - came[0][1] / 16 if came else None,
+                         "stop": (d - c) * 1000, "recorded": sum(n for _, n in came) / 16, "until": (c - a) * 1000})
+            time.sleep(0.05)
+            came.clear()                                                    # the last blocks of this press
+            time.sleep(0.5)
+        waiting += len(came)
+        mine = [r for r in rows if (r["api"], r["latency"]) == (name, latency)]
+        print(f"{name:16} {latency:5}" + "".join(f" {k} {median(r[k] for r in mine):.0f}/{max(r[k] for r in mine):.0f}" for k in ("start", "first", "deaf", "stop", "recorded", "until") if all(r[k] is not None for r in mine)),
+              f"ms (median/worst); blocks of sound while it waited: {waiting}", flush=True)
+        stream.close()
     return {"rows": rows}
 
 
@@ -269,6 +310,29 @@ def docker(args: argparse.Namespace) -> dict:
     return {"rows": rows}
 
 
+async def cold(args: argparse.Namespace) -> dict:
+    """The first program after a pause: F9 with an editor in front, so many seconds until the model asks for `run_code`, then the run. The
+    second one shows a container that was waiting. Start it when Docker did nothing for ten minutes; `--seconds 0` is without the key."""
+    from muthis.v6.sandbox import Sandbox
+    box, rows = Sandbox(), []
+    pressed, woke = time.perf_counter(), None
+    if args.seconds:
+        box.key_down(editor=True)
+        waking = next(iter(box._work))
+        waking.add_done_callback(lambda _: times.append(time.perf_counter() - pressed))
+        times: list[float] = []
+        await asyncio.sleep(args.seconds)
+        woke = times[0] if times else None
+    for _ in range(args.times):
+        began = time.perf_counter()
+        outcome = await box.run({"language": "python", "code": "print(6 * 7)"})
+        rows.append({"ms": (time.perf_counter() - began) * 1000, "out": outcome.stdout_tail.strip(), "exit": outcome.exit_code})
+        await asyncio.sleep(1.5)
+    await box.aclose()
+    print(f"{args.seconds:.1f} s after the key (Docker answered after {woke if woke is None else round(woke, 1)} s): first {rows[0]['ms']:.0f} ms, then {spread([r['ms'] for r in rows[1:]])}; answers {sorted({r['out'] for r in rows})}")
+    return {"seconds": args.seconds, "woke_s": woke, "rows": rows}
+
+
 # ── the program itself ──
 
 def start(args: argparse.Namespace) -> dict:
@@ -329,7 +393,7 @@ async def recorder(args: argparse.Namespace) -> dict:
     return {"event_us": each, "share": quiet, "without": without}
 
 
-JOBS: dict[str, Callable[[argparse.Namespace], Any]] = {"key": key, "mic": mic, "tree": tree, "moving": moving, "docker": docker, "start": start, "recorder": recorder}
+JOBS: dict[str, Callable[[argparse.Namespace], Any]] = {"key": key, "mic": mic, "kept": kept, "tree": tree, "moving": moving, "docker": docker, "cold": cold, "start": start, "recorder": recorder}
 
 
 def main() -> int:

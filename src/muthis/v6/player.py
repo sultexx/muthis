@@ -21,8 +21,8 @@ BLOCK_S = 0.01
 _END = object()
 
 
-def _preferred_name() -> str:
-    """The output device Windows prefers at this moment (its first 31 characters), "" when unknown."""
+def preferred_name(way: str = "Out") -> str:
+    """The device Windows prefers at this moment for `Out` or `In` (its first 31 characters), "" when unknown."""
     import ctypes
     from ctypes import wintypes
 
@@ -34,9 +34,9 @@ def _preferred_name() -> str:
     winmm = ctypes.windll.winmm
     number, flags, caps = wintypes.DWORD(), wintypes.DWORD(), Caps()
     mapper, preferred_get = ctypes.c_void_p(0xFFFFFFFF), 0x2015
-    if winmm.waveOutMessage(mapper, preferred_get, ctypes.byref(number), ctypes.byref(flags)):
+    if getattr(winmm, f"wave{way}Message")(mapper, preferred_get, ctypes.byref(number), ctypes.byref(flags)):
         return ""
-    if winmm.waveOutGetDevCapsW(ctypes.c_size_t(number.value), ctypes.byref(caps), ctypes.sizeof(caps)):
+    if getattr(winmm, f"wave{way}GetDevCapsW")(ctypes.c_size_t(number.value), ctypes.byref(caps), ctypes.sizeof(caps)):
         return ""
     return caps.name
 
@@ -47,7 +47,7 @@ def open_stream(rate: int) -> Any:
     import sounddevice as sd
     try:
         api = next(a for a in sd.query_hostapis() if "WASAPI" in a["name"])
-        device, now = api["default_output_device"], _preferred_name()
+        device, now = api["default_output_device"], preferred_name()
         if device >= 0 and now and sd.query_devices(device)["name"].startswith(now):
             return sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16", device=device, latency="low",
                                       extra_settings=sd.WasapiSettings(auto_convert=True))
@@ -128,13 +128,17 @@ class Player:
         if self._error is not None:
             raise self._error
 
-    async def abort(self) -> None:
-        """Silence now. Returns when the device was stopped; its closing goes on in the background."""
+    def hush(self) -> None:
+        """Silence now, in one step. The thread of the player does the rest."""
         self._stopped_at = self._stopped_at or time.monotonic()
         self._cut.set()
         self._queue.put(_END)
+
+    async def abort(self) -> None:
+        """Silence now. Returns when the device was stopped; its closing goes on in the background."""
+        self.hush()
         if self._thread is not None and not self._silent.is_set():
             await asyncio.to_thread(self._silent.wait, 2.0)
 
 
-__all__ = ["Player", "open_stream"]
+__all__ = ["Player", "open_stream", "preferred_name"]

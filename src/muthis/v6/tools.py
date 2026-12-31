@@ -24,9 +24,10 @@ from ..broker.net import address_guard, transport
 from ..broker.net import extract as net_extract
 from ..broker.net import fetcher as net_fetcher
 from ..broker.search.protocol import NO_RESULTS_AR
-from ..file_reader import MAX_FILE_BYTES, FileReader, _blocked_name, stage_file_gate
+from ..file_reader import MAX_FILE_BYTES, FileReader, _blocked_name
 from . import flight, front_file
 from .prompt import says
+from .sandbox import Outcome, Sandbox
 from .vendors.base import ToolCall, ToolResult
 
 logger = logging.getLogger("muthis.v6.tools")
@@ -85,12 +86,13 @@ def site(url: str) -> str:
 
 class Toolbox:
     def __init__(self, *, search: Any = None, fetcher: Any = None, reader: Any = None, documents: Any = None,
-                 make_runner: Optional[Callable[..., Any]] = None, kill: Optional[Callable[[str], Awaitable[None]]] = None,
+                 make_runner: Optional[Callable[..., Any]] = None, kill: Optional[Callable[[str], Awaitable[None]]] = None, sandbox: Optional[Sandbox] = None,
                  find_file: Callable[..., Optional[Path]] = front_file.front_file,
                  find_name: Callable[..., Optional[Path]] = front_file.find) -> None:
         self._search, self._fetcher, self._documents = search, fetcher, documents
         self._reader = reader or FileReader()
-        self._make_runner, self._kill = make_runner or _runner, kill or _docker_kill
+        self.sandbox = sandbox or Sandbox()
+        self._make_runner, self._kill = make_runner or (lambda *, on_active: _Run(self.sandbox, on_active)), kill or _docker_kill
         self._find_file, self._find_name = find_file, find_name
         self.session = Session()
         self.containers: set[str] = set()          # of ours, alive now
@@ -362,13 +364,15 @@ class Toolbox:
         """When the turn is cut the container is killed, even if Docker is still creating it."""
         live: dict[str, Any] = {"name": None, "stop": False}
 
-        def active(name: Optional[str]) -> None:
+        def active(name: Optional[str]) -> bool:
+            """True when the turn was cut meanwhile, and the container must not start."""
             self.containers.discard(live["name"])
             live["name"] = name
             if name:
                 self.containers.add(name)
             if name and live["stop"]:
                 self._later(self._kill(name))
+            return live["stop"]
 
         task = asyncio.ensure_future(self._make_runner(on_active=active).run(args))
         try:
@@ -389,6 +393,7 @@ class Toolbox:
         """Wait until every cut container is gone."""
         while self._cleanup:
             await asyncio.gather(*self._cleanup, return_exceptions=True)
+        await self.sandbox.settle()
 
     # ── the screen ──
 
@@ -414,6 +419,7 @@ class Toolbox:
 
     async def aclose(self) -> None:
         await self.settle()
+        await self.sandbox.aclose()
         for part in (self._search, self._fetcher):
             if part is not None and hasattr(part, "aclose"):
                 await part.aclose()
@@ -426,9 +432,14 @@ async def _quiet(task: asyncio.Task) -> None:
     await asyncio.gather(task, return_exceptions=True)
 
 
-def _runner(*, on_active: Callable[[Optional[str]], None]) -> Any:
-    from muthis_plugins.sandbox_exec.runner import SandboxRunner
-    return SandboxRunner(stage_gate=stage_file_gate, on_active=on_active)
+class _Run:
+    """One run in the sandbox that this turn may stop."""
+
+    def __init__(self, sandbox: Sandbox, on_active: Callable[[Optional[str]], bool]) -> None:
+        self._sandbox, self._on_active = sandbox, on_active
+
+    async def run(self, args: dict) -> Outcome:
+        return await self._sandbox.run(args, self._on_active)
 
 
 async def _docker_kill(name: str) -> None:

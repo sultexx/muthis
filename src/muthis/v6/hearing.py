@@ -38,7 +38,8 @@ def address(model: str) -> str:
 
 def _connect(url: str, headers: dict) -> Any:
     import websockets
-    return websockets.connect(url, additional_headers=headers, open_timeout=5, max_size=None)
+    from .net import tls
+    return websockets.connect(url, additional_headers=headers, open_timeout=5, max_size=None, ssl=tls())
 
 
 class Refused(RuntimeError):
@@ -96,6 +97,10 @@ class Transcriber:
         self._warming: Optional[asyncio.Task] = None
         self.model = ""
         self.partial = ""
+
+    @property
+    def waiting(self) -> int:
+        return self._queue.qsize()
 
     def push(self, pcm: bytes) -> None:
         self._loop.call_soon_threadsafe(self._take, bytes(pcm))

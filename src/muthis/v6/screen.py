@@ -9,7 +9,7 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import PureWindowsPath
 from typing import Any, Callable, Optional
 
@@ -27,6 +27,7 @@ SENT_WIDTH = 1280
 JPEG_QUALITY = 90
 BIG_TEXT = 0.15               # of the screen
 WATCH_EVERY_S = 0.4
+RESTS_S = 0.6                  # the text of a new picture is read when no newer one came for so long
 CHANGED_SHARE = 0.02          # of a 96 x 54 thumbnail
 
 
@@ -145,13 +146,13 @@ class Eyes:
 
     async def look(self, grab: Optional[Grab] = None) -> Optional[Frame]:
         """Never raises: with no picture the turn goes on without one."""
-        started = time.perf_counter()
+        started, moving = time.perf_counter(), grab is not None
         try:
             if grab is None and self._settle:
                 await asyncio.sleep(self._settle)
             snapshot, grab = await asyncio.gather(self._elements.read(), self._ready(grab))
             seen = time.perf_counter()
-            page = Page.read(grab.picture) if self._read_text else None
+            page = Page.read(grab.picture, RESTS_S if moving else 0.0) if self._read_text else None
             image = await asyncio.to_thread(encode, grab.picture, self._width)
         except Exception as error:  # noqa: BLE001
             logger.warning("[screen] capture failed (%s)", type(error).__name__)
@@ -182,12 +183,15 @@ class Eyes:
             fresh = await self.look(grab)
             if fresh is None:
                 continue
-            better = frame is None or changed(frame.thumbnail, fresh.thumbnail) \
-                or len(fresh.snapshot.elements) > len(frame.snapshot.elements)
+            same = frame is not None and not changed(frame.thumbnail, fresh.thumbnail)
+            better = not same or len(fresh.snapshot.elements) > len(frame.snapshot.elements)
             thin = False
+            old = fresh if same else frame
+            if old is not None and old.page is not None:
+                old.page.cancel()                             # a film must not pile up pages that nobody will read
             if better:
-                frame = fresh
-                on_change(fresh)
+                frame = replace(fresh, page=frame.page) if same else fresh
+                on_change(frame)
 
     def close(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)

@@ -58,7 +58,7 @@ async def test_row_8_f9_stops_everything_except_the_scene_and_the_next_question_
     await rig.press()
     rig.core.release()
     old = rig.core.turn
-    await rig.until({"speech": lambda: rig.sessions[0].played_seconds() > 0.15, "scene": lambda: "scene.open" in stage.names(1),
+    await rig.until({"run": lambda: rig.core.toolbox.containers, "speech": lambda: rig.sessions[0].played_seconds() > 0.15, "scene": lambda: "scene.open" in stage.names(1),
                      }.get(during, lambda: any(c["state"] == "started" for c in stage.of("tool"))))
     await asyncio.sleep(0.02 * round_)
 

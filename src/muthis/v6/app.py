@@ -5,20 +5,24 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import queue
+import threading
 import time
+from logging.handlers import QueueHandler, QueueListener
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 from ..earcons import EarconPlayer
 from ..hotkey import DEFAULT_HOTKEY, HotkeyListener
 from ..logging_policy import configure_logging
-from ..mic import Mic, _default_stream_factory
 from ..tts_elevenlabs import DEFAULT_MODEL_ID, DEFAULT_VOICE_ID, DEFAULT_VOICE_SETTINGS
 from ..vision.screen_capture import primary_monitor_size
 from .elements import ElementReader
 from . import flight, health, machine, stage_process, vendors, windows_voice
 from .hearing import OpenAIEars, Transcriber
 from .hub import Hub
+from .live_hearing import Line
+from .microphone import Microphone
 from .overlay_stage import OverlayStage
 from .screen import Eyes
 from .stage_process import ENV_DIR, StageProcess
@@ -61,10 +65,30 @@ def make_voice(hub: Hub, credits: Optional[health.Credits] = None) -> Callable[.
     return build
 
 
-def make_ears(loop: asyncio.AbstractEventLoop) -> Callable[[], Transcriber]:
-    key = os.getenv("OPENAI_API_KEY", "")
-    reserve = OpenAIEars(key) if key else None
-    return lambda: Transcriber(loop, os.getenv("ELEVENLABS_API_KEY", ""), reserve=reserve)
+class Ears:
+    """Who listens at the next press: ElevenLabs while it has credit, otherwise the open connection to OpenAI. The upload of the whole
+    recording is behind both. A service that is known to be empty is not asked."""
+
+    def __init__(self, loop: asyncio.AbstractEventLoop, credits: Optional[health.Credits] = None) -> None:
+        self._loop, self._credits, self._eleven, key = loop, credits, os.getenv("ELEVENLABS_API_KEY", ""), os.getenv("OPENAI_API_KEY", "")
+        self._upload = OpenAIEars(key) if key else None
+        self._line = Line(key, reserve=self._upload) if key else None
+
+    @property
+    def _reserve(self) -> bool:
+        return self._line is not None and (not self._eleven or (self._credits is not None and self._credits.gone))
+
+    def __call__(self) -> Any:
+        return self._line.hold(self._loop) if self._reserve else Transcriber(self._loop, self._eleven, reserve=self._upload)
+
+    async def warm(self) -> None:
+        """Have the connection of the next press open. It does not wait for it."""
+        if self._reserve:
+            self._line.soon()
+
+    async def aclose(self) -> None:
+        if self._line is not None:
+            await self._line.aclose()
 
 
 def make_health(core: Core, credits: health.Credits) -> health.Health:
@@ -112,7 +136,7 @@ def make_toolbox() -> Toolbox:
     return Toolbox(search=build_search_provider(), fetcher=HardenedFetcher(), documents=Documents())
 
 
-def build(loop: asyncio.AbstractEventLoop, *, model: str = "", open_microphone: Callable[..., Any] = _default_stream_factory,
+def build(loop: asyncio.AbstractEventLoop, *, model: str = "", open_microphone: Optional[Callable[..., Any]] = None,
           overlay: Any = None, screen: Optional[tuple[int, int]] = None, on_done: Callable[[Turn], None] = lambda t: None,
           credits: Optional[health.Credits] = None, **replace: Any) -> Core:
     """The real core. `replace` swaps single parts for the probe and the tests."""
@@ -126,14 +150,12 @@ def build(loop: asyncio.AbstractEventLoop, *, model: str = "", open_microphone: 
         "eyes": lambda: Eyes(ElementReader(screen=screen), settle_s=OVERLAY_WIPE_S if overlay is not None else 0.0),
         "brain": lambda: vendors.brain(model or os.getenv(MODEL_ENV) or vendors.DEFAULT, keys),
         "toolbox": make_toolbox,
-        "make_transcriber": lambda: make_ears(loop),
+        "make_transcriber": lambda: Ears(loop, credits),
         "make_voice": lambda: make_voice(hub, credits),
         "budget": Budget,
     }
     chosen = {name: replace[name] if name in replace else make() for name, make in parts.items()}
-    mic = Mic(stream_factory=lambda on_block: core.tee(open_microphone)(on_block))
-    core = Core(loop=loop, hub=hub, mic=mic, on_done=on_done, **chosen)
-    return core
+    return Core(loop=loop, hub=hub, mic=Microphone(open_microphone), on_done=on_done, **chosen)
 
 
 def record(core: Core, server: Optional[StageServer] = None) -> None:
@@ -142,13 +164,24 @@ def record(core: Core, server: Optional[StageServer] = None) -> None:
         return core.turn.voice._session._player._queue.qsize() if core.turn is not None else 0
 
     def ears() -> int:
-        return core.turn.transcriber._queue.qsize() if core.turn is not None else 0
+        return core.turn.transcriber.waiting if core.turn is not None else 0
     flight.gauge("player", player)
     flight.gauge("ears", ears)
     flight.gauge("containers", lambda: len(core.toolbox.containers))
     if server is not None:
         flight.gauge("hub", lambda: server.waiting)
         flight.gauge("stage_mb", lambda: machine.private_mb(stage_process.pids()), slow=True)
+
+
+def load_the_rest() -> None:
+    """Libraries that the first question would load while he talks."""
+    import importlib
+    for name in ("numpy", "PIL.Image", "PIL.JpegImagePlugin", "mss", "websockets.asyncio.client", "winrt.windows.media.ocr", "winrt.windows.graphics.imaging",
+                 "winrt.windows.globalization", "winrt.windows.storage.streams", "winrt.windows.foundation.collections"):
+        try:
+            importlib.import_module(name)
+        except Exception as error:  # noqa: BLE001 - whoever needs it says so
+            logger.info("[start] %s is not there (%s)", name, type(error).__name__)
 
 
 def _only_one() -> bool:
@@ -160,16 +193,18 @@ def _only_one() -> bool:
 
 
 async def _run() -> int:
-    from ..overlay.sidekick_window import SidekickOverlay
+    from .net import prepare
     loop = asyncio.get_running_loop()
+    certificates = asyncio.ensure_future(asyncio.to_thread(prepare))     # over a second on this laptop: not on the loop
+    from ..overlay.sidekick_window import SidekickOverlay
     flight.start(model=(os.getenv(MODEL_ENV) or vendors.DEFAULT).split("/")[0])
     overlay = SidekickOverlay()
     overlay.set_state("idle")                # the window takes a second to appear, so make it now
     credits = health.Credits()
 
     def done(turn: Turn) -> None:
-        print(turn.time.line(), flush=True)
         learn(checks, turn)
+    await certificates
     core = build(loop, overlay=overlay, on_done=done, credits=credits)
     checks = make_health(core, credits)
     server = StageServer(core.hub)
@@ -189,11 +224,15 @@ async def _run() -> int:
         flight.note("hook", core.presses, ms=(time.monotonic() - began) * 1000)
 
     key = os.getenv("MUTHIS_HOTKEY") or DEFAULT_HOTKEY
+    core.mic.warm()
+    threading.Thread(target=load_the_rest, name="muthis-load", daemon=True).start()
     keyboard = HotkeyListener(loop=loop, on_press=press, on_release=core.release, hotkey=key)
     core.eyes._elements.warm()
     await core.brain.warm()
-    checks.soon()
+    known = asyncio.ensure_future(checks.check())
+    known.add_done_callback(lambda _: core.later(core.warm()))        # now it is known who listens
     warming = asyncio.ensure_future(windows_voice.warm())
+    core.later(core.toolbox.sandbox.sweep())            # what a program that ended badly left behind
     keyboard.start()
     flight.note("ready", what="key", ms=machine.age_ms())
     print(f"Mut'his v6 ({core.brain.setting.model}, {core.brain.setting.thinking}). Hold {key.upper()} and talk. "
@@ -213,6 +252,15 @@ async def _run() -> int:
     return 0
 
 
+def log_in_the_background() -> QueueListener:
+    """A console stands still while he selects text in it, and a disk can be slow. Neither may hold the loop or the thread of the key."""
+    root, lines = logging.getLogger(), queue.SimpleQueue()
+    listener = QueueListener(lines, *root.handlers, respect_handler_level=True)
+    root.handlers[:] = [QueueHandler(lines)]
+    listener.start()
+    return listener
+
+
 def main() -> int:
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
@@ -226,10 +274,13 @@ def main() -> int:
     configure_logging(logging.INFO)
     for name in QUIET:
         logging.getLogger(name).setLevel(logging.WARNING)
+    lines = log_in_the_background()
     try:
         return asyncio.run(_run())
     except KeyboardInterrupt:
         return 0
+    finally:
+        lines.stop()
 
 
 __all__ = ["build", "main", "make_toolbox", "make_voice"]

@@ -78,7 +78,8 @@ class Credits:
 
 async def get_json(url: str, headers: dict) -> tuple[int, Any]:
     import httpx
-    async with httpx.AsyncClient(timeout=LIMIT_S) as client:
+    from .net import tls
+    async with httpx.AsyncClient(timeout=LIMIT_S, verify=tls()) as client:
         answer = await client.get(url, headers=headers)
         return answer.status_code, answer.json() if answer.status_code == 200 else None
 

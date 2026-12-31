@@ -20,6 +20,7 @@ import sys
 import time
 from dataclasses import replace
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -73,14 +74,16 @@ class Joint(Talk):
             raise RuntimeError("another window is in front, so nothing is captured")
         self.microphone._pcm = read_clip(spoken_clip(words, "joint"))
         self.pressed_at, self.silent_at = time.monotonic(), 0.0
+        before = self.microphone.last
         await asyncio.to_thread(self.core.press)
+        await until(lambda: self.microphone.last is not before, 5)
         await asyncio.to_thread(self.microphone.last.delivered.wait)
         self.core.release()
         return self.core.turn
 
 
 def verdict(step: str, turn: dict, box: list[float]) -> tuple[bool, str]:
-    used = [t["name"] for t in turn["tools"] if t["status"] == "ok"]
+    used = [t["name"] for t in turn["tools"] if t["status"] in ("ok", "error")]            # a program that stops with an error did run
     said, state = numbers(turn["reply"]), (turn["scene"] or {}).get("state", {})
     facts = [n for f in (turn["scene"] or {}).get("facts", ()) for n in numbers(f)]
     if step in TARGETS and step != "his":
@@ -136,6 +139,7 @@ async def run(model: str, budget: float, steps: list[str]) -> list[dict]:
                 row["right"], row["why"] = verdict(step, row, boxes.get(TARGETS.get(step, ""), [0] * 4))
                 rows.append(row)
                 save(model, rows)                         # a run that is stopped keeps what it has
+            loaded = set(sys.modules)
             for step, page, words in plan:
                 if page != talk.page:
                     boxes, talk.page = await window.show(page), page
@@ -151,12 +155,16 @@ async def run(model: str, budget: float, steps: list[str]) -> list[dict]:
                 await talk.core.settle()
                 await asyncio.sleep(1.0)
                 keep(step, turn)
+                if late := sorted({m.split(".")[0] for m in set(sys.modules) - loaded}):
+                    print(f"   loaded only in this turn: {' '.join(late[:20])}")
+                    loaded |= set(sys.modules)
         return rows
     finally:
         await window.close()
         flight.stop()
 
 
+@lru_cache(maxsize=1)
 def commit() -> str:
     return subprocess.run(["git", "describe", "--always", "--dirty"], cwd=REPO, capture_output=True, text=True).stdout.strip()
 

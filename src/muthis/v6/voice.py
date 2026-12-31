@@ -27,6 +27,7 @@ CHARS_PER_S = 10.87             # measured in October; used only until the provi
 POLL_S = 0.02
 OPEN_LIMIT_S = 4.0
 SOUND_LIMIT_S = 4.0            # from the first words sent to the first sound
+FEED_LIMIT_S = 4.0             # for one sentence to be taken; a voice that hangs must not keep all the others waiting
 
 
 @dataclass
@@ -75,6 +76,10 @@ class TimedSession(SpeechSession):
                 self._player.feed(pcm)
             if data.get("isFinal"):
                 return
+
+    def hush(self) -> None:
+        if self._player is not None:
+            self._player.hush()
 
     async def abort(self) -> None:
         """The sound stops first. Saying goodbye to the provider takes up to two seconds and comes after it."""
@@ -180,7 +185,7 @@ class Voice:
                     sentence = self.sentences[self._fed]
                     self._fed_at = self._fed_at or time.monotonic()
                     spoken = speak_numbers(sentence.text)
-                    await session.feed(spoken, flush=sentence.flush)
+                    await asyncio.wait_for(session.feed(spoken, flush=sentence.flush), FEED_LIMIT_S)
                     self._fed += 1
                     self.characters += len(spoken)
             except Exception as error:  # noqa: BLE001
@@ -301,6 +306,12 @@ class Voice:
         return self.first_audio_at + position_ms / 1000 if self.first_audio_at is not None else None
 
     # ── endings ──
+
+    def hush(self) -> None:
+        """Silence before anything else is done about the end; `abort` follows."""
+        stop = getattr(self._session, "hush", None)
+        if stop is not None:
+            stop()
 
     async def finish(self) -> None:
         """Say the end and wait until everything was heard."""

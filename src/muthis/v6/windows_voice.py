@@ -29,12 +29,8 @@ _made: Optional[Any] = None
 async def synthesise(text: str, pace: float) -> bytes:
     """Mono 16-bit sound at `RATE`. Raises when Windows has no Arabic voice."""
     global _made
-    from winrt.windows.media.speechsynthesis import SpeechSynthesizer
+    _made = _made or await asyncio.to_thread(_make)                # half a second and more, the first time
     from winrt.windows.storage.streams import DataReader
-    if _made is None:
-        made = SpeechSynthesizer()
-        made.voice = next((v for v in SpeechSynthesizer.all_voices if v.language.startswith("ar")), None) or _no_voice()
-        _made = made
     _made.options.speaking_rate = pace
     stream = await _made.synthesize_text_to_stream_async(text)
     reader = DataReader(stream.get_input_stream_at(0))
@@ -45,6 +41,14 @@ async def synthesise(text: str, pace: float) -> bytes:
         if (sound.getframerate(), sound.getnchannels(), sound.getsampwidth()) != (RATE, 1, 2):
             raise RuntimeError("another sound format")
         return sound.readframes(sound.getnframes())
+
+
+def _make() -> Any:
+    from winrt.windows.media.speechsynthesis import SpeechSynthesizer
+    from winrt.windows.storage.streams import DataReader  # noqa: F401 - loaded here, not on the loop
+    made = SpeechSynthesizer()
+    made.voice = next((v for v in SpeechSynthesizer.all_voices if v.language.startswith("ar")), None) or _no_voice()
+    return made
 
 
 def _no_voice() -> Any:
@@ -99,6 +103,11 @@ class WindowsSession:
 
     async def close(self) -> None:
         await self._player.finish()
+
+    def hush(self) -> None:
+        self._dead = True
+        if self._player is not None:
+            self._player.hush()
 
     async def abort(self) -> None:
         self._dead = True

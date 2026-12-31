@@ -7,10 +7,11 @@ import time
 
 from PIL import Image
 
-from muthis.mic import BYTES_PER_SECOND, Mic
+from muthis.mic import BYTES_PER_SECOND
 from muthis.v6 import contract
 from muthis.v6.elements import Element, ElementReader, RawTree
 from muthis.v6.hub import Hub
+from muthis.v6.microphone import Microphone
 from muthis.v6.screen import Eyes, thumb
 from muthis.v6.tools import Toolbox
 from muthis.v6.turn import Core
@@ -267,7 +268,7 @@ class Rig:
             self.transcribers.append(FakeTranscriber(**self.transcriber_args))
             return self.transcribers[-1]
 
-        mic = Mic(stream_factory=lambda cb: self.core.tee(lambda both: FakeStream(both, hold))(cb))
+        mic = Microphone(lambda on_block: FakeStream(on_block, hold))
         self.core = Core(loop=asyncio.get_running_loop(), hub=self.hub, mic=mic, eyes=eyes or fake_eyes(),
                          brain=self.brain, toolbox=toolbox or SlowToolbox(), make_transcriber=make_transcriber,
                          make_voice=make_voice, budget=budget, on_done=self.done.append, mouse=lambda: (140, 65))
