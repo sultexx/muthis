@@ -155,5 +155,12 @@ class ModelFailed(RuntimeError):
     """The provider refused or broke. The message is a short reason without private data."""
 
 
-__all__ = ["Brain", "BrainTurn", "Context", "Event", "Finished", "Meter", "ModelFailed", "Price", "Progress", "Setting",
+class NoMoney(ModelFailed):
+    """The account is empty. Asking again changes nothing until it is filled."""
+
+
+NO_MONEY = ("credit_balance_exhausted", "insufficient_quota", "billing_hard_limit_reached")          # the first one was seen on 31 December 2026
+
+
+__all__ = ["Brain", "BrainTurn", "Context", "Event", "Finished", "Meter", "ModelFailed", "NO_MONEY", "NoMoney", "Price", "Progress", "Setting",
            "TextDelta", "ToolCall", "ToolResult", "tokens"]

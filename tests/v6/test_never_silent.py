@@ -10,8 +10,8 @@ from fakes import Rig, SlowToolbox, ToolCall
 from muthis.v6 import turn as turn_module
 from muthis.v6 import voice as voice_module
 from muthis.v6.hearing import NoCredit
-from muthis.v6.turn import (CREDIT_LINE, EMPTY_LINE, HEARING_LINE, MAX_CALLS, MODEL_LINE, STOPPED_LINE, UNHEARD_LINE)
-from muthis.v6.vendors.base import Meter, ModelFailed, Price, Progress
+from muthis.v6.turn import (CREDIT_LINE, EMPTY_LINE, HEARING_LINE, MAX_CALLS, MODEL_LINE, MONEY_LINE, STOPPED_LINE, UNHEARD_LINE)
+from muthis.v6.vendors.base import Meter, ModelFailed, NoMoney, Price, Progress
 
 
 def spoken(rig, turn=1):
@@ -78,6 +78,14 @@ async def test_an_empty_account_is_not_called_bad_hearing():
     rig = Rig(["لا"], transcriber={"words": NoCredit()})
     await rig.turn()
     assert spoken(rig) == [CREDIT_LINE] and rig.brain.turns[0].asked is None
+
+
+@pytest.mark.parametrize("model, ears", [([NoMoney("credit_balance_exhausted")], {}), (["لا"], {"words": NoCredit("credit_balance_exhausted", "OpenAI")})])
+async def test_an_empty_openai_account_is_not_called_a_bad_connection(model, ears):
+    """On 31 December the account ran out, and he was told to try again in a moment."""
+    rig = Rig(model, transcriber=ears)
+    await rig.turn()
+    assert spoken(rig) == [MONEY_LINE]
 
 
 @pytest.mark.parametrize("fail", ["open", "silent"])

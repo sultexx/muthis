@@ -18,7 +18,7 @@ from .. import flight
 from ..moves import plain
 from ..net import SOON, tls
 from ..prompt import SYSTEM, TOOLS
-from .base import Context, Event, Finished, Meter, ModelFailed, Price, Progress, Setting, TextDelta, ToolCall, ToolResult
+from .base import NO_MONEY, Context, Event, Finished, Meter, ModelFailed, NoMoney, Price, Progress, Setting, TextDelta, ToolCall, ToolResult
 
 logger = logging.getLogger("muthis.v6.openai")
 
@@ -210,6 +210,8 @@ class OpenAITurn:
                 return
             except asyncio.CancelledError:
                 raise
+            except NoMoney:
+                raise
             except Exception as error:  # noqa: BLE001
                 self._live, self._last_id = False, ""
                 if said_something:
@@ -228,6 +230,8 @@ class OpenAITurn:
         except Exception as error:  # noqa: BLE001
             if getattr(error, "status_code", None):
                 self._meter.reported()               # refused, so nothing was charged
+            if getattr(error, "code", None) in NO_MONEY:
+                raise NoMoney(error.code) from None
             raise ModelFailed(f"{type(error).__name__} {getattr(error, 'status_code', '')}".strip()) from None
 
     @staticmethod
@@ -283,7 +287,7 @@ class OpenAITurn:
                 return
             elif kind in ("error", "response.failed"):
                 self._meter.reported()
-                raise ModelFailed(f"{kind} {_reason(event)}".strip())
+                raise (NoMoney if _reason(event) in NO_MONEY else ModelFailed)(f"{kind} {_reason(event)}".strip())
 
     def _usage(self, response: Any) -> Finished:
         usage = getattr(response, "usage", None)

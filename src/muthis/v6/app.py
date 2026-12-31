@@ -28,7 +28,7 @@ from .screen import Eyes
 from .stage_process import ENV_DIR, StageProcess
 from .stage_server import StageServer
 from .tools import Toolbox
-from .turn import MIC_LINE, MODEL_LINE, Core, Turn
+from .turn import MIC_LINE, MODEL_LINE, MONEY_LINE, Core, Turn
 from .voice import TimedSession, Voice
 from .windows_voice import WindowsSession
 
@@ -106,6 +106,8 @@ def learn(checks: health.Health, turn: Turn) -> None:
         checks.note("mic", False, health.NO_MIC)
     if turn._line == MODEL_LINE:
         checks.soon("model")
+    if turn._line == MONEY_LINE:
+        checks.note("model", False, health.NO_MONEY)
     checks.soon("voice", *(["docker"] if "run_code" in used else []), *(["search"] if "search" in used else []))
 
 

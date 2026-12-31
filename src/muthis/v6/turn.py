@@ -36,7 +36,7 @@ from .results import Results
 from .screen import Eyes, Frame
 from .timing import Timeline, useful_word_index
 from .tools import Toolbox, TurnView
-from .vendors.base import Brain, Context, Finished, ModelFailed, TextDelta, ToolCall, ToolResult
+from .vendors.base import Brain, Context, Finished, ModelFailed, NoMoney, TextDelta, ToolCall, ToolResult
 from .voice import Sentence, Voice
 
 logger = logging.getLogger("muthis.v6.turn")
@@ -62,6 +62,7 @@ BUDGET_LINE = "وصلنا حد الصرف حق اليوم."
 UNHEARD_LINE = "ما سمعتك زين، عيدها."
 HEARING_LINE = "ما وصلني كلامك، الخدمة بطيئة. عيدها."
 CREDIT_LINE = "رصيد ElevenLabs خلص، فما أقدر أسمعك ولا أتكلم."
+MONEY_LINE = "رصيد OpenAI خلص. اشحنه وأرجع لك."
 EMPTY_LINE = "ما طلع عندي جواب، اسألني بطريقة ثانية."
 BROKEN_LINE = "صار عندي خطأ، عيد سؤالك."
 SOURCE_WORDS = "حسب {}"                      # where the model cites a result of a search
@@ -303,7 +304,7 @@ class Turn:
                 logger.warning("[turn %d] the model failed: %s", self.number, problem)
                 for clause in self._cutter.finish():         # what already arrived is still his
                     await self._speak(clause)
-                line = STOPPED_LINE if self._answered else MODEL_LINE
+                line = MONEY_LINE if isinstance(problem, NoMoney) else STOPPED_LINE if self._answered else MODEL_LINE
             except Exception:  # noqa: BLE001 - one bad turn must not stop the app, and must not be silent
                 logger.exception("[turn %d] broke", self.number)
                 line = BROKEN_LINE
@@ -334,8 +335,8 @@ class Turn:
             finally:
                 flight.note("heard", self.number, by=getattr(self.transcriber, "way", "") or getattr(self.transcriber, "model", ""), sound_ms=len(wav) / BYTES_PER_SECOND * 1000,
                             ms=(self.core.clock() - self.time.released) * 1000, ok=bool(self.words))
-        except NoCredit:
-            raise NoAnswer(CREDIT_LINE) from None
+        except NoCredit as problem:
+            raise NoAnswer(MONEY_LINE if problem.who == "OpenAI" else CREDIT_LINE) from None
         except Exception as error:  # noqa: BLE001 - every way of transcribing failed
             logger.warning("[turn %d] no transcript (%s)", self.number, type(error).__name__)
             raise NoAnswer(HEARING_LINE) from None

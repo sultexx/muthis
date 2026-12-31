@@ -5,8 +5,9 @@ from types import SimpleNamespace as Bag
 
 import pytest
 
+from muthis.v6.hearing import NoCredit, OpenAIEars
 from muthis.v6.prompt import context_text
-from muthis.v6.vendors.base import TextDelta
+from muthis.v6.vendors.base import NoMoney, TextDelta
 from muthis.v6.vendors.openai_models import SETTINGS, OpenAIBrain
 
 
@@ -64,3 +65,47 @@ async def test_a_mark_that_only_the_second_message_has_is_kept_without_its_words
 def test_the_model_knows_what_day_it_is():
     """Without it the model took new search results for impossible ones and named an old version."""
     assert context_text("SCREEN ELEMENTS", "").endswith(f"TODAY {date.today():%Y-%m-%d, %A}")
+
+
+@pytest.mark.parametrize("where", ["socket", "plain"])
+async def test_an_empty_account_is_named_and_not_asked_twice(where):
+    asked = []
+
+    class Refused(Exception):
+        status_code, code = 429, "credit_balance_exhausted"
+
+    async def connect():
+        if where == "plain":
+            raise OSError
+        async def create(**_):
+            asked.append("socket")
+
+        async def recv():
+            return Bag(type="error", error=Bag(code="credit_balance_exhausted"))
+        return Bag(response=Bag(create=create), recv=recv)
+
+    async def plain(**_):
+        asked.append("plain")
+        raise Refused
+
+    async def nothing(*_):
+        return None
+    client = Bag(responses=Bag(connect=lambda **_: Bag(__aenter__=connect, __aexit__=nothing), create=plain), close=nothing)
+    turn = OpenAIBrain(next(iter(SETTINGS.values())), "k", client=client).begin([])
+    with pytest.raises(NoMoney):
+        async for _ in turn.ask("وين زر الحفظ؟"):
+            pass
+    assert asked == [where]
+    await turn.close()
+
+
+async def test_hearing_with_an_empty_account_names_it():
+    class Refused(Exception):
+        code = "insufficient_quota"
+
+    async def create(**_):
+        raise Refused
+    ears = OpenAIEars("k", client=Bag(audio=Bag(transcriptions=Bag(create=create))))
+    with pytest.raises(NoCredit) as problem:
+        await ears(b"")
+    assert problem.value.who == "OpenAI"

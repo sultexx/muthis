@@ -13,6 +13,8 @@ import wave
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import urlencode
 
+from .vendors.base import NO_MONEY
+
 logger = logging.getLogger("muthis.v6.hearing")
 
 URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
@@ -47,7 +49,11 @@ class Refused(RuntimeError):
 
 
 class NoCredit(Refused):
-    """The ElevenLabs account is empty, so its other models need not be asked."""
+    """The account of `who` is empty, so its other models need not be asked."""
+
+    def __init__(self, reason: str = "", who: str = "ElevenLabs") -> None:
+        super().__init__(reason)
+        self.who = who
 
 
 class OpenAIEars:
@@ -77,8 +83,13 @@ class OpenAIEars:
             logger.info("[hearing] the reserve is not warm (%s)", type(error).__name__)
 
     async def __call__(self, wav: bytes) -> str:
-        answer = await self._service().audio.transcriptions.create(
-            file=("speech.wav", wav, "audio/wav"), model=self.MODEL, languages=[LANGUAGE], keywords=list(KEY_TERMS))
+        try:
+            answer = await self._service().audio.transcriptions.create(
+                file=("speech.wav", wav, "audio/wav"), model=self.MODEL, languages=[LANGUAGE], keywords=list(KEY_TERMS))
+        except Exception as error:  # noqa: BLE001
+            if getattr(error, "code", None) in NO_MONEY:
+                raise NoCredit(error.code, "OpenAI") from None
+            raise
         return answer.text or ""
 
 
