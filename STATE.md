@@ -1,6 +1,6 @@
 # State
 
-Last change: 31 December 2026. `joint` holds `v6-m2`, `stage-5a` and the next messages: 290 of 293 core tests on Linux (three need Windows), 26 of 26 on the stage.
+Last change: 31 December 2026, late. `joint` holds `v6-m3` with `stage-7` and the messages for the next task of both lanes. On Linux 409 of 413 core tests pass, the others need Windows.
 
 ## Stage lane, branch `stage`
 
@@ -66,11 +66,12 @@ Last change: 31 December 2026. `joint` holds `v6-m2`, `stage-5a` and the next me
 
 ## The contract
 
-`src/muthis/v6/contract.py` is the only list of the messages. Added on 31 December, used by both lanes since `v6-m3`:
-- `result`, `result.close`: what a tool or a calculation shows, with its origin. Examples for both lanes in `examples/results/results.jsonl`.
-- `body`: he told the character to move or to calm down. `mark` can also be `correct`, `bracket` or `number`, which the stage already draws.
-- From the stage: `measure` (when a message became visible, how long nothing moved), `result.close`, and `parts` in `hello`. The core learns that results
-  are drawn from the first `measure visible` of a `result`: when none comes, it treats the stage as one without results.
+`src/muthis/v6/contract.py` is the only list of the messages. In use since `v6-m3`: `result`, `body`, `measure`, `parts` in `hello`. The core learns that results
+are drawn from the first `measure visible` of a `result`; when none comes, it treats the stage as one without results. New, used by no lane yet, every one in
+`examples/walk/walk.jsonl`:
+- `mark` with `say` is sent early and the stage times it; `step` keeps the earlier ones, pale; the kind `trace` follows `paths`.
+- `steps` in a code result and `result.step`: a program that ran, line by line. `open` and `result.more`: a sheet that is still being written.
+- `feel`, `guide`, and `build.start`, `build.line`, `build.end`, `build.state` for an object that is made while he watches.
 
 ## Dependencies
 

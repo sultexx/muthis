@@ -18,7 +18,8 @@ from typing import Any, Callable, Optional
 VERSION = 1
 STATES = ("idle", "listening", "thinking", "speaking")
 # `correct` strikes a word out and writes `note` over it by hand, `bracket` holds lines together beside `note`, `number` is step 1 to 3.
-KINDS = ("circle", "underline", "arrow", "point", "correct", "bracket", "number")
+# `trace` follows `paths`, such as every wire of one node; its `box` goes around them.
+KINDS = ("circle", "underline", "arrow", "point", "correct", "bracket", "number", "trace")
 TOOL_STATES = ("started", "finished", "failed")
 SERVICES = ("mic", "voice", "model", "search", "docker", "documents")
 # The last word of a failed tool's `detail`. `HTTP 403` and the like stand beside these.
@@ -31,6 +32,8 @@ LOOKS = ("ink", "line", "real", "xray", "off")      # what one part can wear
 ORIGINS = ("executed", "calculated", "extracted", "generated", "predicted", "failed")
 PLACES = ("left", "right", "top", "bottom", "away", "here", "home")     # away: out of his work, here: beside his pointer
 MOODS = ("quiet", "natural", "playful")
+FEELINGS = ("greet", "puzzled", "sorry", "proud")                        # only from something that happened, never from the model
+BUILD_ENDS = ("ready", "failed", "cut")
 MEASURES = ("visible", "stall", "late_frames", "memory_mb")
 MAX_PARTS = 64
 MAX_BYTES = 64 * 1024
@@ -117,6 +120,13 @@ def box(value: Any) -> list[int]:
     side = number(-32768, 32767, whole=True)
     x1, y1, x2, y2 = (side(v) for v in value)
     return [min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)]
+
+
+def point(value: Any) -> list[int]:
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise Bad("point")
+    side = number(-32768, 32767, whole=True)
+    return [side(v) for v in value]
 
 
 def list_of(check: Check, limit: int) -> Check:
@@ -209,6 +219,15 @@ def _part_line(value: Any) -> dict:
     return {"id": name(value.get("id")), "names": list_of(text(40), 12)(value.get("names", []))}
 
 
+def _trace_step(value: Any) -> dict:
+    """One moment of a program that ran: the line it is at, what its names hold, and what it has printed since the step before."""
+    if not isinstance(value, dict):
+        raise Bad("step")
+    names = [[plain_text(pair[0], 40), block(80)(pair[1])] for pair in value.get("vars", [])[:12]
+             if isinstance(pair, (list, tuple)) and len(pair) == 2]
+    return {"line": LINE(value.get("line")), "vars": names, **({"out": block(200)(value["out"])} if value.get("out") else {})}
+
+
 def _body(value: Any) -> dict:
     """The body of a result. Its rules depend on `kind`: see RESULT_BODIES."""
     raise Bad("body")
@@ -225,7 +244,8 @@ Fields = dict[str, tuple[Check, bool]]          # field -> (check, required)
 RESULT_BODIES: dict[str, Fields] = {
     # `text` starts at line `from`; `marks` are the lines that matter: the one that failed, or the ones that changed.
     "code": {"text": (block(20_000), False), "from": (LINE, False), "marks": (list_of(LINE, 40), False),
-             "out": (block(8_000), False), "err": (block(4_000), False), "exit": (number(-2 ** 31, 2 ** 31, whole=True), False)},
+             "out": (block(8_000), False), "err": (block(4_000), False), "exit": (number(-2 ** 31, 2 ** 31, whole=True), False),
+             "steps": (list_of(_trace_step, 200), False)},           # measured while it ran, `result.step` moves through them
     "table": {"head": (list_of(text(80), 12), False), "rows": (list_of(list_of(text(80), 12), 60), True)},
     "image": {"data": (picture, True), "w": (SIDE, True), "h": (SIDE, True), "box": (box, False)},   # box: what matters in it
 }
@@ -235,16 +255,27 @@ CORE_TO_STAGE: dict[str, Fields] = {
     "state": {"value": (one_of(*STATES), True), "level": (number(0, 1), False)},     # level: how loud he is
     "heard": {"text": (text(2000), True)},
     "say": {"id": (ID, True), "text": (text(1000), True), "at_ms": (MS, True), "dur_ms": (MS, True)},
+    # With `say` the core sends it as soon as it knows the place, and the stage starts early enough that the pen arrives with the sentence.
+    # `step`: its place in an explanation. The one that is spoken is strong, the ones before it stay and are pale.
     "mark": {"id": (ID, True), "kind": (one_of(*KINDS), True), "box": (box, True), "note": (text(60), False),
-             "say": (ID, False), "order": (number(1, 3, whole=True), False)},
+             "say": (ID, False), "order": (number(1, 3, whole=True), False), "step": (number(1, 30, whole=True), False),
+             "paths": (list_of(list_of(point, 64), 40), False)},
     "mark.clear": {"ids": (list_of(ID, 64), False), "all": (flag, False)},
     "tool": {"id": (ID, True), "name": (text(40), True), "state": (one_of(*TOOL_STATES), True),
              "detail": (text(80), False), "ms": (MS, False)},
     # Shown at once, or with the sentence `say`. `of` is the earlier result it is compared with; both stay visible.
     "result": {"id": (ID, True), "kind": (one_of(*RESULT_BODIES), True), "origin": (one_of(*ORIGINS), True), "title": (text(80), True),
-               "body": (_body, True), "note": (text(200), False), "of": (ID, False), "say": (ID, False), "ms": (MS, False)},
+               "body": (_body, True), "note": (text(200), False), "of": (ID, False), "say": (ID, False), "ms": (MS, False), "open": (flag, False)},
+    "result.more": {"id": (ID, True), "text": (block(4_000), False), "end": (flag, False)},    # `open`: the text still comes, in these
+    "result.step": {"id": (ID, True), "n": (number(1, 200, whole=True), True), "say": (ID, False)},
     "result.close": {"ids": (list_of(ID, 16), False), "all": (flag, False)},
     "body": {"to": (one_of(*PLACES), False), "mood": (one_of(*MOODS), False)},     # he told the character to move or to calm down
+    "feel": {"value": (one_of(*FEELINGS), True)},
+    "guide": {},                                                                   # he asked what Mut'his can do
+    # A new object, made while he watches. Each `line` is one line of a recipe (branch proof/recipe): data that the stage checks, never code.
+    "build.start": {"id": (ID, True), "title": (text(80), True), "eta_ms": (MS, False)},
+    "build.line": {"id": (ID, True), "line": (block(8_000), True)},
+    "build.end": {"id": (ID, True), "state": (one_of(*BUILD_ENDS), True)},
     "scene.open": {"scene": (name, True), "set": (_set, False)},
     "scene.set": {"scene": (name, True), "set": (_set, True)},
     "undo": {}, "redo": {}, "scene.close": {}, "sync": {},
@@ -259,6 +290,8 @@ STAGE_TO_CORE: dict[str, Fields] = {
     "scene.set": {"scene": (name, True), "set": (_set, True)},
     "scene.close": {"scene": (name, True)},                                  # he closed it, or it broke
     "result.close": {"id": (ID, True)},                                      # he closed it by hand
+    "build.state": {"id": (ID, True), "parts": (number(0, 200, whole=True), True), "state": (one_of("building", *BUILD_ENDS), True),
+                    "part": (name, False), "problem": (text(120), False)},   # `part`, once it is saved: its id in the library
     # visible: ms from the arrival of message `ref` to the first frame that shows it. stall: ms without a frame, over 100, while
     # something had to move. late_frames: frames over 33 ms in this turn. memory_mb: the whole stage, once a turn.
     "measure": {"name": (one_of(*MEASURES), True), "value": (number(0, 10 ** 9), True), "ref": (ID, False), "about": (text(80), False)},
@@ -332,5 +365,5 @@ def unpack(raw: str | bytes, table: dict[str, Fields] = STAGE_TO_CORE) -> Messag
 
 
 __all__ = ["Bad", "CORE_TO_STAGE", "KINDS", "LOOKS", "LOOK_KEYS", "MAX_BYTES", "MEASURES", "MOODS", "Message", "ORIGINS", "PLACES", "REASONS",
-           "RESULT_BODIES", "RESULT_BYTES", "SERVICES", "SHARED", "STAGE_TO_CORE", "STATES", "TOOL_STATES", "VERSION", "check", "pack",
+           "RESULT_BODIES", "RESULT_BYTES", "FEELINGS", "SERVICES", "SHARED", "STAGE_TO_CORE", "STATES", "TOOL_STATES", "VERSION", "check", "pack",
            "plain_text", "scene_values", "unpack"]
