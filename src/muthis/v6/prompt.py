@@ -30,7 +30,7 @@ SHOW
 
 WORK
 - Do what he asked, now, without asking. «شغّل» and «لو غيّرنا» are a run_code, also when you see the mistake. «الاثنين» is the number 2.
-- Small signs are easy to misread: answer about code from the lines of FRONT FILE. Any other file: read_file. PDF or Word: ask_document.
+- Small signs are easy to misread: answer about code from the lines of FRONT FILE; without lines, or for another file: read_file. PDF or Word: ask_document.
 - Ask one short question only when two readings lead to different results.
 - Search when a fact may have changed or is not sure. Cite the result after what it says.
 - Say what code does only after a run, or when he asks what you expect. When something fails, mark where, say what failed and what to try next.
@@ -55,13 +55,13 @@ _TEXT = {"type": "string"}
 TOOLS: list[dict] = [
     _tool("search", "Search the web. For a version, a price or news write the month and year of TODAY in the query, or old pages come back.", ("query",), query=_TEXT),
     _tool("open_page", "Open the site he names, or a page of the results.", ("url",), url=_TEXT),
-    _tool("run_code", "Run in a sandbox without internet. His file, also FRONT FILE, runs by its name in `file`, as it is, with its mistakes. New `code` can have copies of his `files` beside it. `change` [[\"R = 2\",\"R = 3\"]] runs the last code again, changed.",
+    _tool("run_code", "Run in a sandbox, no internet. His file, also FRONT FILE, runs by its name in `file`, as it is, with its mistakes. New `code` can have copies of his `files` beside it. `change` [[\"R = 2\",\"R = 3\"]] runs the last code again, changed.",
           (), file=_TEXT, code=_TEXT, change={"type": "array", "items": {"type": "array", "items": _TEXT}}, language={"type": "string", "enum": ["python", "bash"]},
           files={"type": "array", "items": _TEXT}),
     _tool("read_file", "Read a whole file on his PC. A name is enough. No path means the file in front of him.", (), path=_TEXT),
-    _tool("ask_document", "Search the whole PDF or Word document in front of him.", ("question",),
+    _tool("ask_document", "Search the PDF or Word document in front of him.", ("question",),
           question=_TEXT),
-    _tool("look", "A fresh screenshot, if the screen changed meanwhile."),
+    _tool("look", "A new screenshot, if the screen changed."),
 ]
 
 # Offered only while a stage with scenes is connected.

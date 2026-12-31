@@ -185,11 +185,12 @@ def stand_in(call: ToolCall, shot: dict) -> ToolResult:
     return ToolResult("empty")
 
 
-async def turn(brain, item: Item, screens: Screens, *, late: bool = False, padding: str = "", hold: float = HOLD_S) -> dict:
+async def turn(brain, item: Item, screens: Screens, *, late: bool = False, padding: str = "", hold: float = HOLD_S, text: str = "") -> dict:
+    """`text`: the file in front of him, as the program sends it."""
     frame = await screens.frame(item)
     shot = screens.shots[item.shot]
     context = Context(context_text("\n".join(p for p in (padding, frame.elements_text(), RAW_NOTE if item.way == "raw" else "") if p),
-                                   frame.pointer_text()), frame.image.sent_bytes, frame.media)
+                                   frame.pointer_text(), file=text), frame.image.sent_bytes, frame.media)
     row: dict[str, Any] = {"id": item.id, "kind": item.kind, "way": item.way, "said": item.words, "text": "", "tools": [],
                            "marks": [], "first_token": None, "clause": None, "cost": 0.0, "served": "", "error": ""}
     call = brain.begin([])
@@ -239,7 +240,7 @@ async def turn(brain, item: Item, screens: Screens, *, late: bool = False, paddi
     row["text"] = re.sub(r"\s+", " ", row["text"]).strip()
     for mark in marks[:3]:
         box = await frame.find(mark)
-        row["marks"].append({"mark": f"{mark.kind} {mark.element and f'e{mark.element}' or mark.text or mark.xy}", "box": box,
+        row["marks"].append({"mark": f"{mark.kind} {mark.element and f'e{mark.element}' or mark.text or mark.xy}", "note": mark.note, "box": box,
                              "xy": mark.xy and [round(v * s) for v, s in zip(mark.xy, (frame.image.scale_x, frame.image.scale_y) * 2)]})
     row["ok"] = not row["error"] and judge(item, row, screens)
     return row

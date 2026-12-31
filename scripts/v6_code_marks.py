@@ -4,6 +4,9 @@ Arabic comments.
     python scripts/v6_code_marks.py --rounds 3                              gpt-6-luna/none, element list and text of the screen
     python scripts/v6_code_marks.py --model gpt-6.1-terra/none --rounds 1
     python scripts/v6_code_marks.py --ways raw                              coordinates only: no list, no text
+    python scripts/v6_code_marks.py --plan read text --hard --rounds 3 --ways elements       does the text of the file belong into the first request
+
+Two plans. `read`: the model may ask for the file with `read_file`. `text`: the file is there with the picture, as in the program.
 
 Two ways are what the program really has: `elements` (the list of the window and the text of the screen) and `quoted` (only the
 text). A mark is right when its middle is on the wrong word, or when it goes around that word inside its own statement.
@@ -31,7 +34,7 @@ import race_screens as pages  # noqa: E402
 from v6_voice import RESULTS, p95, read_screens  # noqa: E402
 
 from muthis.v6 import vendors  # noqa: E402
-from muthis.v6.prompt import says  # noqa: E402
+from muthis.v6.prompt import front_text, says  # noqa: E402
 from muthis.v6.vendors.base import ToolCall, ToolResult  # noqa: E402
 
 HOME = RESULTS.parent / "code"
@@ -138,13 +141,101 @@ print("المتوسط:", sum(items) / len(items))
 ]
 
 
+WRONG = "النتيجة تطلع غلط، وين الخطأ؟ علّم لي عليه"
+# Nothing on the screen names these: the program runs, and what it does is wrong. (page, what an answer that found it says)
+HARD = [
+    (code("hard1", "together.py", '''
+scores = [88, 92, 79, 95]
+
+total = 0
+for i in range(<<bug|1>>, len(scores)):
+    total += scores[i]
+
+print("all four together:", total)
+''', "$ python together.py\nall four together: 266", WRONG), r"\b0\b|صفر|أول|اول"),
+    (code("hard2", "reader.py", '''
+import time
+
+READ_EVERY_MS = 500
+
+
+def watch(read):
+    while True:
+        print("temperature:", read())
+        time.sleep(<<bug|READ_EVERY_MS>>)
+
+
+watch(lambda: 21.4)
+''', "$ python reader.py\ntemperature: 21.4", "يقرأ مرة وحدة وبعدها يوقف، وين الخطأ؟ علّم لي عليه"), r"1000|ألف|الف|ثاني|ثوان|ميلي|ms"),
+    (code("hard3", "distance.ino", '''
+const int TRIG = 5;
+const int ECHO = 18;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+}
+
+void loop() {
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+  long time = pulseIn(<<bug|TRIG>>, HIGH);
+  Serial.println(time * 0.0343 / 2);
+  delay(200);
+}
+''', "0.00\n0.00\n0.00", "المسافة دايم صفر، وين الخطأ؟ علّم لي عليه"), r"(?i)echo"),
+    (code("hard4", "counter.py", '''
+import threading
+
+count = 0
+
+
+def work():
+    global count
+    for _ in range(200_000):
+        value = count
+        <<bug|count>> = value + 1
+
+
+threads = [threading.Thread(target=work) for _ in range(4)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print("expected 800000, got", count)
+''', "$ python counter.py\nexpected 800000, got 271845", WRONG), r"(?i)lock|لوك|قفل|race|سباق|بنفس الوقت|نفس اللحظ|تزامن|خيوط|خيط|thread"),
+    (code("hard5", "ball.py", '''
+SPEED = 20.0      # m/s, up
+G = 9.81
+
+
+def height(t):
+    return SPEED * t <<bug|+>> 0.5 * G * t ** 2
+
+
+print("after two seconds:", round(height(2), 1), "m")
+''', "$ python ball.py\nafter two seconds: 59.6 m", "المفروض تطلع عشرين متر تقريبا، وين الخطأ؟ علّم لي عليه"), r"ناقص|سالب|طرح|minus|إشار|اشار|−|-"),
+]
+FOUND = {page.id: words for page, words in HARD}
+ALSO = {"hard5": "G = 9.81"}         # a negative G repairs it as well as a minus in the formula
+
+
+def first_line(page: pages.Page) -> int:
+    """The number beside the first line that the editor shows."""
+    found = re.match(r" *(\d+)  ", html.unescape(re.sub(r"<[^>]+>", "", re.search(r"<pre>(.*?)</pre>", page.body, re.S)[1])))
+    return int(found[1]) if found else 1
+
+
 def source(page: pages.Page) -> str:
     """The code of a screen, without the numbers beside its lines."""
     body = re.search(r"<pre>(.*?)</pre>", page.body, re.S)[1]
     return "\n".join(re.sub(r"^ *\d+  ", "", html.unescape(re.sub(r"<[^>]+>", "", line))) for line in body.split("\n"))
 
 
-SOURCES = {page.title: source(page) for page in [*(p for p in pages.PAGES if p.id in OLD), *TEN]}
+SHOWN = {page.title: page for page in [*(p for p in pages.PAGES if p.id in OLD), *TEN, *(page for page, _ in HARD)]}
+SOURCES = {title: source(page) for title, page in SHOWN.items()}
 
 
 def stand_in(call: ToolCall, shot: dict) -> ToolResult:
@@ -159,17 +250,25 @@ def stand_in(call: ToolCall, shot: dict) -> ToolResult:
 race.stand_in = stand_in
 
 
+def front(shot: dict) -> str:
+    """The file in front of him in the words of the program."""
+    name = shot["title"].split(" - ")[0].strip()
+    rows, first = SOURCES[name].split("\n"), first_line(SHOWN[name])
+    return front_text(name, first, first + len(rows) - 1, first + len(rows) - 1, "\n".join(f"{n} {row}" for n, row in enumerate(rows, first)))
+
+
 class Screens(race.Screens):
     """The fifteen screens. The box of a mark may be the word or its whole statement."""
 
-    def __init__(self) -> None:
+    def __init__(self, hard: bool = False) -> None:
         super().__init__()
-        folder = race.HOME / "code"
-        stamp = json.dumps([p.body for p in TEN], ensure_ascii=False)
+        folder, made = race.HOME / "code", [*TEN, *(page for page, _ in HARD)]
+        stamp = json.dumps([p.body for p in made], ensure_ascii=False)
         if not (folder / "made.txt").is_file() or (folder / "made.txt").read_text(encoding="utf-8") != stamp:
-            pages.make_screens(folder, TEN)
+            pages.make_screens(folder, made)
             (folder / "made.txt").write_text(stamp, encoding="utf-8")
-        self.shots = {**{k: self.shots[k] for k in OLD}, **read_screens(folder)}
+        extra = read_screens(folder)
+        self.shots = {**{k: self.shots[k] for k in OLD}, **{k: extra[k] for k in [p.id for p in TEN]}, **({k: extra[k] for k in FOUND} if hard else {})}
 
 
 def right(row: dict, shot: dict) -> bool:
@@ -186,22 +285,26 @@ def right(row: dict, shot: dict) -> bool:
 
 
 async def run(args: argparse.Namespace, screens: Screens) -> list[dict]:
-    brain = vendors.brain(args.model, {"openai": os.environ["OPENAI_API_KEY"], "anthropic": ""})
+    keys = {"openai": os.environ["OPENAI_API_KEY"], "anthropic": ""}
+    brains = {plan: vendors.brain(args.model, keys) for plan in args.plan}
     out, gate = [], asyncio.Semaphore(args.together)
 
-    async def one(id: str, way: str, n: int) -> None:
+    async def one(id: str, way: str, n: int, plan: str) -> None:
+        brain = brains[plan]
         shot = screens.shots[id]
         item = race.Item("pointing", f"{id}.{way}", id, shot["ask"], target=shot["target"], way=way)
         async with gate:
             await brain.warm()
-            row = {"screen": id, "n": n, **await race.turn(brain, item, screens, hold=1.0)}
-        row["ok"] = not row["error"] and right(row, shot)
+            row = {"screen": id, "n": n, "plan": plan, **await race.turn(brain, item, screens, hold=1.0, text=front(shot) if plan == "text" else "")}
+        row["marked"] = right(row, shot) or id in ALSO and any(ALSO[id] in m["mark"] or m["mark"].endswith(" G") for m in row["marks"])
+        row["ok"] = not row["error"] and row["marked"] and (id not in FOUND or bool(re.search(FOUND[id], row["text"] + " ".join(m.get("note") or "" for m in row["marks"]))))
         out.append(row)
     for id in screens.shots:                                     # the text of a screen is read once, before the clock
         await screens.frame(race.Item("pointing", id, id, ""))
-    await asyncio.gather(*(one(id, way, n) for n in range(args.rounds) for id in screens.shots for way in args.ways))
-    await brain.aclose()
-    return sorted(out, key=lambda r: (r["way"], list(screens.shots).index(r["screen"]), r["n"]))
+    await asyncio.gather(*(one(id, way, n, plan) for n in range(args.rounds) for id in screens.shots for way in args.ways for plan in args.plan))
+    for brain in brains.values():
+        await brain.aclose()
+    return sorted(out, key=lambda r: (r["way"], r["plan"], list(screens.shots).index(r["screen"]), r["n"]))
 
 
 async def again(path: Path, screens: Screens) -> list[dict]:
@@ -218,10 +321,11 @@ async def again(path: Path, screens: Screens) -> list[dict]:
 
 
 def report(rows: list[dict]) -> None:
-    for way in dict.fromkeys(r["way"] for r in rows):
-        mine = [r for r in rows if r["way"] == way]
+    for way in dict.fromkeys((r["way"], r.get("plan", "read"), r["screen"] in FOUND) for r in rows):
+        mine = [r for r in rows if (r["way"], r.get("plan", "read"), r["screen"] in FOUND) == way]
         times = [r["clause"] for r in mine if r["clause"]]
-        print(f"\n{way}: {sum(r['ok'] for r in mine)} of {len(mine)} right, first clause {sorted(times)[len(times) // 2]:.2f} / {p95(times):.2f} s, "
+        firsts = sorted(r["first_token"] for r in mine if r["first_token"])
+        print(f"\n{way[0]}, plan {way[1]}{', the harder ones' if way[2] else ''}: {sum(r['ok'] for r in mine)} of {len(mine)} right, requests {sum(len(r['tools']) > 0 for r in mine) / len(mine) + 1:.1f}, first token {firsts[len(firsts) // 2]:.2f}, first clause {sorted(times)[len(times) // 2]:.2f} / {p95(times):.2f} s, "
               f"{sum(r['cost'] for r in mine):.4f} USD")
         for screen in dict.fromkeys(r["screen"] for r in mine):
             some = [r for r in mine if r["screen"] == screen]
@@ -234,6 +338,9 @@ def main() -> int:
     parser.add_argument("--model", default=vendors.DEFAULT)
     parser.add_argument("--rounds", type=int, default=1)
     parser.add_argument("--ways", nargs="+", default=["elements", "quoted"], choices=race.WAYS)
+    parser.add_argument("--plan", nargs="+", default=["read"], choices=["read", "text"])
+    parser.add_argument("--hard", action="store_true", help="five more screens whose fault no message names")
+    parser.add_argument("--only-hard", action="store_true")
     parser.add_argument("--together", type=int, default=10)
     parser.add_argument("--label", default="")
     parser.add_argument("--again", nargs="+", default=[], help="saved runs to place again, without a call")
@@ -245,10 +352,14 @@ def main() -> int:
         screens = Screens()
         report([row for name in args.again for row in asyncio.run(again(HOME / name, screens))])
         return 0
-    count = 15 * args.rounds * len(args.ways)
-    print(f"{count} questions to {args.model}, expected cost {count * (0.005 if 'terra' in args.model else 0.0005):.3f} USD", flush=True)
+    screens = Screens(args.hard or args.only_hard)
+    if args.only_hard:
+        screens.shots = {k: screens.shots[k] for k in FOUND}
+    each = len(screens.shots) * args.rounds * len(args.ways)
+    price = each * len(args.plan) * (0.005 if "terra" in args.model else 0.0004)
+    print(f"{each * len(args.plan)} questions to {args.model}, expected cost {price:.3f} USD", flush=True)
     began = time.monotonic()
-    rows = asyncio.run(run(args, Screens()))
+    rows = asyncio.run(run(args, screens))
     report(rows)
     HOME.mkdir(parents=True, exist_ok=True)
     path = HOME / f"{datetime.now():%Y-%m-%d_%H%M%S}_{args.model.replace('/', '-')}_{args.label or 'run'}.json"
