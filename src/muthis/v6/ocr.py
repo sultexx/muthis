@@ -81,7 +81,7 @@ async def _read(bitmap, tag: str, scale: float) -> list[Line]:
     try:
         result = await engine.recognize_async(bitmap)
     finally:
-        bitmap.close()                  # else Windows keeps a part of every picture: 0.5 MB for each question of a half hour
+        bitmap.close()                  # read alone, 24 pages: a page then left 65 KB behind, and 245 without this
     lines = []
     for line in result.lines:
         words = []
