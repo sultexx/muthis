@@ -55,8 +55,10 @@ async function test(){
     await until(()=>recent().state?.id===id);
     const ms=performance.now()-start;
     const run=js=>item.wc.executeJavaScript(js);
+    const snapshotOfObject=async()=>item.wc.capturePage(await run(
+      '(()=>{const {x,y,width,height}=object.getBoundingClientRect();return {x:Math.round(x),y:Math.round(y),width:Math.floor(width),height:Math.floor(height)}})()'));
     const stats=await run('import("muthis://stage/desktop/scene.mjs").then(mod=>mod.partMetrics())');
-    console.log(id,bytes,'bytes',stats.triangles,'triangles',stats.ms,'ms asset to first draw,',Math.round(ms),'ms incl. native window');
+    console.log(id,bytes,'bytes',stats.triangles,'triangles',stats.ms,'ms asset to first draw,',Math.round(ms),'ms incl. delivery');
     console.log('receive, parse, construct, draw (ms)',stats.phases);
     assert.ok(stats.triangles>0 && stats.triangles<150000);
     assert.deepEqual(stats.names.sort(),meta.parts.map(p=>p.id).sort());
@@ -98,7 +100,7 @@ async function test(){
       await until(()=>recent().state?.cut===false);
       await change({cut:true,speed:.25});
       await wait(1250);
-      fs.writeFileSync(path.join(out,id+'-cut.png'),(await item.wc.capturePage()).toPNG());
+      fs.writeFileSync(path.join(out,id+'-cut.png'),(await snapshotOfObject()).toPNG());
       assert.equal(await run('import("muthis://stage/desktop/scene.mjs").then(mod=>mod.partMetrics().visible)'),meta.parts.length-meta.section.length);
       assert.ok(await run('document.querySelector(".flow").innerText.startsWith("+")'));
       await click('choose');
@@ -134,7 +136,7 @@ async function test(){
       await click('undo','cam','auto');
       await change({sel:null,speed:1});
       await wait(950);
-      fs.writeFileSync(path.join(out,id+'-cut.png'),(await item.wc.capturePage()).toPNG());
+      fs.writeFileSync(path.join(out,id+'-cut.png'),(await snapshotOfObject()).toPNG());
       await click('explode','explode',1);
       await click('explode','explode',0);
     }
@@ -145,7 +147,7 @@ async function test(){
         // Resolve all transitions, including drawing every ink stroke.
         display.draw({t:'turn.cancel',turn:1});
         await wait(600);
-        const image=(await item.wc.capturePage()).resize({width:600});
+        const image=(await snapshotOfObject()).resize({width:600});
         pictures.push(image);
         const snapshot=await run('import("muthis://stage/desktop/scene.mjs").then(mod=>mod.partMetrics())');
         assert.equal(snapshot.visible,meta.parts.length,style+' visible groups');

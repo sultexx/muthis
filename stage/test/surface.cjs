@@ -72,6 +72,18 @@ async function test(){
   }
   send('scene.set',{scene:'engine',set:{sel:'piston',style:'real'}});
   await wait(250);
+  // A late worker result must not change a cancelled turn.
+  send('scene.set',{scene:'engine',set:{stroke:62}});
+  send('turn.cancel');turn++;send('turn.start');
+  await wait(2600);
+  assert.equal(seen.at(-1).state.stroke,68);
+  send('scene.open',{scene:'gears',set:{style:'ink',z1:20}});
+  await until(()=>seen.at(-1)?.state.z1===20);
+  send('scene.open',{scene:'gears',set:{style:'plan'}});
+  await until(()=>seen.at(-1)?.state.z1===16);
+  assert.equal(display.surface.wc,wc);
+  send('scene.open',{scene:'engine',set:{sel:'piston',style:'real'}});
+  await until(()=>seen.at(-1)?.scene==='engine');
   const start=performance.now();
   wc.forcefullyCrashRenderer();
   await until(()=>display.surface.wc!==wc&&display.scene?.opened);

@@ -179,7 +179,7 @@ export class Surface {
     if(!kind)this.pointer=m;
     const px=(x-this.x)/this.scale,py=(y-this.y)/this.scale;
     const node=document.elementFromPoint(x,y);
-    if(this.paperInput?.(m,node))return true;
+    if(!this.drag&&this.paperInput?.(m,node))return true;
     if(!this.scene)return true;
     const on=this.boxes.some(b=>inside(b,px,py));
     if(!kind){

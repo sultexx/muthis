@@ -43,15 +43,18 @@ async function test() {
   const w = Math.round(size.width * d), h = Math.round(size.height * d);
   const scale = Number(process.argv.find(s => s.startsWith('--scale='))?.split('=')[1] || d);
   console.log('physical', w, h, 'native', d, 'renderer', scale);
-  const x = Math.round(w * 0.88), y = Math.round(h * 0.82);
+  // Keep the controlled colour sample away from the notification area.
+  const x = Math.round(w * 0.65), y = Math.round(h * 0.24);
   // Under the test point only. Use a known colour to prove that GDI sees through the overlay.
   const below = new BrowserWindow({ show: false, x: Math.round(x/d)-40, y: Math.round(y/d)-40,
     width: 80, height: 80, frame: false, focusable: false, skipTaskbar: true,
     hasShadow: false, backgroundColor: '#117799' });
-  below.setAlwaysOnTop(true, 'floating');
+  below.setAlwaysOnTop(true, 'screen-saver');
   below.showInactive();
   let report;
-  const display = await overlay((_, fields) => { report = fields; });
+  // A moving desktop cursor wakes the eyes. Keep this probe stationary
+  // while react.cjs and panel.cjs test movement and the native gate.
+  const display = await overlay((_, fields) => { report = fields; },undefined,()=>({x:12,y:12}));
   const { win, pen } = display, evaluate = js => pen.wc.executeJavaScript(js);
   pen.wc.setZoomFactor(scale/d);
   let seq = 0, turn = 0;
@@ -106,6 +109,10 @@ async function test() {
   console.log('mark incl. readback ms',markMs.toFixed(1),'two frames',frameMs.toFixed(1),
     'readback',(markMs-frameMs).toFixed(1),'point centre error px',error.toFixed(2));
   assert.ok(error <= 3);
+  // Restore only the two test surfaces to the top before testing the swatch.
+  below.moveTop();
+  win.moveTop();
+  await wait(80);
   native(win, false, x, y, below);
   below.destroy();
   if (short) {

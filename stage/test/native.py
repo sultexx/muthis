@@ -13,6 +13,7 @@ assert ok and affinity.value == 0x11, (ok, affinity.value, user.GetWindowLongW(h
 style = user.GetWindowLongW(hwnd, -20)
 assert bool(style & 0x20) != bool(panel), "unexpected WS_EX_TRANSPARENT"
 hit = user.WindowFromPoint(w.POINT(x, y))
+print("Windows returned a hit target", bool(hit), "foreground present", bool(user.GetForegroundWindow()))
 assert (user.GetAncestor(hit, 2) == hwnd) == bool(panel), "wrong native hit target"
 print("WDA_EXCLUDEFROMCAPTURE, mouse", "on panel" if panel else "passes through")
 if panel:
@@ -31,7 +32,10 @@ if panel:
         count += 1
     print(count, "outside points passed, including all four edges")
 if below:
-    assert user.GetAncestor(hit, 2) == below
+    swatch = w.RECT()
+    assert user.GetWindowRect(below, c.byref(swatch))
+    assert user.GetAncestor(hit, 2) == below, ("swatch covered or off point", x, y,
+        swatch.left, swatch.top, swatch.right, swatch.bottom, bool(user.IsWindowVisible(below)))
     rect = w.RECT()
     assert user.GetWindowRect(hwnd, c.byref(rect))
     assert (rect.left, rect.top, rect.right, rect.bottom) == (0, 0, user.GetSystemMetrics(0), user.GetSystemMetrics(1))

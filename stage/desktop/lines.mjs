@@ -12,6 +12,7 @@ export function installLines(parts,bytes) {
   };
   for(const [key,{len,meshes}] of Object.entries(table)){
     const group=parts[key];let index=0;
+    delete group.extent;
     group.strokeLength=len;
     group.traverse(o=>{
       if(!o.isMesh||o.userData.skip)return;

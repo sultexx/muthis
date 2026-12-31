@@ -47,7 +47,7 @@ export class Awake{
       this.blinkEnd=now+95;
       this.nextBlink=now+2200+Math.random()*3800;
     }
-    const blink=!calm&&now<this.blinkEnd?.08:1;
+    const blink=!calm&&now<this.blinkEnd ? .08 : 1;
     if(calm||mode==='quiet')return {gaze,blink};
     const pulse=(end,duration)=>Math.sin(Math.PI*bound((end-now)/duration,0,1));
     const wave=mode==='playful'?Math.sin((this.waveEnd-now)*.041)*pulse(this.waveEnd,390):0;

@@ -12,6 +12,7 @@ app.on('web-contents-created',(_,wc)=>wc.on('console-message',e=>{
 }));
 async function test(){
   await app.whenReady();localOnly();
+  fs.mkdirSync(path.join(__dirname,'out'),{recursive:true});
   const sent=[],times=[],immediate=[],deferred=new Set();
   const d=await overlay(()=>{},(key,m)=>{
     if(key==='visible'&&m.about==='result'){times.push(m.value);if(!deferred.has(m.ref))immediate.push(m.value);}
@@ -62,6 +63,27 @@ async function test(){
   await wait(250);assert.equal(await run('papers.querySelectorAll("table").length'),1);
   next(samples[5]);next({t:'say',id:2,at_ms:260,text:'test',dur_ms:500});
   await wait(250);assert.equal(await run('papers.childElementCount'),2);
+  // A pin protects the oldest sheet when the fourth result arrives.
+  next({t:'result.close',all:true});
+  const sample=id=>next({...samples[0],id});
+  sample(31);await wait(260);
+  const button=async (id,cls)=>{
+    const point=await run('(()=>{const b=papers.querySelector(\'[data-id="'+id+'"] .'+cls+'\').getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+b.height/2}})()');
+    d.draw({t:'cursor',...point});
+    for(const kind of ['pointerdown','pointerup'])d.draw({t:'input',kind,...point});
+    await wait(120);
+  };
+  await button(31,'pin');
+  const pinned="papers.querySelector('[data-id=\\\"31\\\"]')";
+  const pose="["+pinned+".offsetLeft,"+pinned+".offsetTop]";
+  const at=await run(pose);
+  sample(32);sample(33);sample(34);
+  await wait(280);
+  assert.deepEqual(await run('[...papers.children].map(p=>+p.dataset.id)'),[31,33,34]);
+  assert.deepEqual(await run(pose),at);
+  assert.ok(sent.includes(32));
+  await button(34,'remove');
+  assert.ok(sent.includes(34));
   assert.deepEqual(errors,[]);
   console.log('paper visible ms',require('./stats.cjs').stats(times),'immediate',require('./stats.cjs').stats(immediate),'closed',sent);
 }

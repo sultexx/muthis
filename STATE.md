@@ -4,15 +4,16 @@ Last change: 31 December 2026. `joint` holds `v6-m2`, `stage-5a` and the next me
 
 ## Stage lane, branch `stage`
 
-- **Implemented** stage-7a. Measure from receipt on both pages, parts in hello, shared renderer, compileAsync and offline lines.
-- **Tested** 28 Node tests. Windows 125%, 144 Hz, RTX 4060. Fake core. Baseline test/out/before.json, 8 cold opens median 881 ms,
-  worst 5821, gap 5606 (pen 301), 20.25 MB in one frame. Engine separation 11 new programs before, 0 after in test/warm.cjs.
-- **Measured** memory vs persistent partition preparation 5069 vs 5116 ms, engine 394 vs 475 ms. Keep memory partition.
-- **Open** first paint and resident memory exceed targets. Drawing every model upfront raised rest from 595 to 946 MB, reduced to engine only.
-- **Implemented** One persistent surface, paper results. PrismJS 1.30.0 (MIT) tokenizes local code for text-only highlighting.
-- **Tested** Windows native pass-through, four-turn joint replay, crash recovery 636 ms, synthetic dark and white backgrounds.
-  Shared results and malicious fields. 10 result frames median 9.8 ms, worst 236 incl. waiting for a speech cue.
-- **Next** local character and endurance. No contract request.
+- **Implemented** stage-7a and stage-7. One protected surface, prepared looks, offline strokes, paper, local moods, parts in hello and frame timings.
+- PrismJS 1.30.0 (MIT) tokenizes local code for text-only highlighting. In-memory preparation beat persistent caching 5069 to 5116 ms.
+- **Tested** 33 Node and 4 Python tests, restart/exit, joint replay, 12 parts, malicious fields, 29 shared rows, native hits, capture exclusion and the desktop demo.
+- **Measured** RTX 4060, 144 Hz, 125%, fake core. First open p50/max (8) 881/5821 to 76.5/194.9 ms. Repeat 9.9/43.1. Prepared in 2.69 s. No new programs in 122 actions, peak upload 3.17 MB.
+- Immediate paper p50/max 12.5/52.7 ms (12), two cues separately. Cancel 18.4 ms. Simulated eyes/drag max 48.9/27.1 ms (16 each). Sleeping with engine and three sheets 0 frames, 0.36% CPU.
+- **Endure** test/out/endure.json. 30 active minutes, 90.69 s lease wait excluded. All 60 opens, 200 changes, 40 results, 20 cancels confirmed. Five reconnects. Renderer back in 767 ms.
+- Minutes 5/30 918.6/993.6 MiB (+8.16%, five processes). Prior run +11.56% missed five receipts when the clock ran through handoff. Forced delay regression passed.
+- **Blockers** rest 594.7 to 706.2 MiB (target 394.7). Views alone 490.1 during startup. Cold gaps 117.4 ms on circuit, pen 69.3. Endure 239 late, 32 over 100 ms, worst model/pen 1101/1079 ms during part plan.
+- **Next** trace the shared stall and memory before expanding the library. No contract request.
+- **Needs Sultan** try a real browser button beside the engine and F9 by hand. From the repository root run `npm.cmd --prefix stage run desktop`.
 
 ## Core lane, branch `v6`
 

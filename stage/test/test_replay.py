@@ -71,11 +71,22 @@ class Replay(unittest.IsolatedAsyncioTestCase):
             await fake.replay(hub, (1280, 720), lambda _: asyncio.sleep(0))
             rows = list(fake.messages(1280, 720))
             self.assertEqual({r.turn for r in rows}, set(range(1, 6)))
-            self.assertEqual({r.fields["kind"] for r in rows if r.t == "mark"}, set(c.KINDS))
+            kinds = {r.fields["kind"] for r in rows if r.t == "mark"}
+            self.assertEqual(kinds, {"circle", "underline", "arrow", "point"})
             self.assertEqual(sum(r.t == "turn.cancel" for r in rows), 1)
             for n, row in enumerate(rows, 3):
                 got = await read()
                 self.assertEqual((got.turn, got.seq, got.t, got.fields), (row.turn, n, row.t, row.fields))
+
+            # The joint contract extends the four shapes in the five original recordings.
+            for i, (kind, extra) in enumerate([("correct", {"note": "r"}), ("bracket", {"note": "sum"}),
+                                               ("number", {"order": 2})], 1):
+                fields = dict(id=i, kind=kind, box=[40, 40, 120, 80], **extra)
+                self.assertTrue(hub.send(hub.live, "mark", **fields))
+                got = await read()
+                self.assertEqual((got.t, got.fields), ("mark", fields))
+                kinds.add(got.fields["kind"])
+            self.assertEqual(kinds, set(c.KINDS))
 
 
 if __name__ == "__main__":

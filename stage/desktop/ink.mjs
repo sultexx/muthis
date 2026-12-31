@@ -280,7 +280,7 @@ function paint() {
   }
   protection(boxes);
   if (ink.dirty) redraw();
-  me.scale=settings.size*(asleep?.59:anchor?.to==='away'?.72:1);
+  me.scale=settings.size*(asleep ? .59 : anchor?.to==='away' ? .72 : 1);
   me.set(mark ? 'pointing' : tool?.shape ?? (marks.size?'pointing':loading?'build':mood));
   me.g.setAttribute('opacity',motion.alpha);
   const mode=mood!=='idle'&&settings.mood==='playful'?'natural':settings.mood;
@@ -406,7 +406,7 @@ function receive(m) {
   }
   if (m.t==='preferences') {
     Object.assign(settings,m.values);
-    anchor=settings.anchor;paint();return;
+    anchor=m.values.anchor;paint();return;
   }
   activeUntil = clock.now()+650;
   asleep = false;

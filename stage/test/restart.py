@@ -38,7 +38,7 @@ async def run():
         await asyncio.wait_for(launcher.publish(second.url), 4)
         await ready()
         hub.begin(16, cancelled=False)
-        assert not hub.change_scene(16, "open", "gears", {"style": "real"})
+        assert hub.send(16, "scene.open", scene="gears", set={"style": "real"})
         assert await asyncio.wait_for(window.wait(), 15) == 0
         print("Same Electron process sent hello again and opened a scene after the restart")
     finally:

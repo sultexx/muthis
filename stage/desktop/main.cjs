@@ -75,7 +75,7 @@ async function run() {
     socket?.close();
   });
   connect(url);
-  await windows.first();
+  if(!process.argv[1]?.endsWith('endure.cjs'))await windows.first();
 }
 run().catch(()=>{
   console.error('Stage could not start. Check the local launcher.');

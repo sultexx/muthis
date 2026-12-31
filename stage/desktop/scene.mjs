@@ -1,4 +1,4 @@
-import { activityFor, frame, visible, watchGPU } from './pulse.mjs';
+import { activityFor, loadingFrames, frame, visible, watchGPU } from './pulse.mjs';
 import { Space } from '../kit.js';
 import {Papers} from './results.mjs';
 import {Surface} from './surface.mjs';
@@ -167,17 +167,21 @@ function shapeChanged(target,set){
 
 export function partMetrics() { return scene.metrics(); }
 async function receive(m) {
+  if(m.t==='scene.open'||m.t==='scene.close'){
+    generation++;serial=m.serial;restore=m.restore;
+    clear();
+    surface?.close(m.t==='scene.close');
+    loading=false;backlog=[];
+  }
   if(activityFor(m)||papers?.receive(m)||surface?.handle(m))return;
   if(['offline','say','body'].includes(m.t))return;
   if(m.t==='state'){if(prep)prep.busy=m.value!=='idle';return;}
   if(prep&&m.t==='turn.cancel')prep.busy=false;
-  if(m.t==='scene.open'||m.t==='scene.close'){
-    generation++;
-    serial=m.serial;restore=m.restore;
-    surface?.close(m.t==='scene.close');
-    clear();
-    loading=false;backlog=[];
-    if(m.t==='scene.close'){visible(m);return;}
+  if(m.t==='scene.close'){visible(m);return;}
+  if(m.t==='turn.cancel'&&!scene&&!loading){frame(false);return;}
+  if(m.t==='turn.cancel'&&loading&&loading!=='scene.open'){
+    // A shape worker may finish after F9. Keep the last displayed shape.
+    ++generation;loading=false;backlog=[];
   }
   const ticket=generation;
   if (loading) {
@@ -185,12 +189,13 @@ async function receive(m) {
     backlog.push(m);return;
   }
   if(m.t==='scene.open'){
-    loading=true;
+    loading=m.t;
+    loadingFrames(()=>loading&&ticket===generation);
     let next;
     try{
       if(m.scene==='part'){
         const start=performance.now();
-        if(previousPart?.meta.id===m.set?.id && previousPart){
+        if(previousPart&&previousPart.meta.id===m.set?.id){
           next=previousPart;previousPart=null;
           next.store.reset();
           next.p={e:0,angle:0};next.turned=false;
@@ -198,16 +203,16 @@ async function receive(m) {
           for(const p of Object.values(next.L.parts))p.glow(0);
           space.box([0,0,0],7.1);
         }else{
-        const asset=await (preview?parent.stage:window.stage).asset(m.set?.id);
-        if(ticket!==generation)return;
-        next=await Part.create(app,asset,start);
-        if(prep){
-          await prep.library;
-          await prep.looks(next);
-          await prep.prepare(next.root);
-        }
-        if(ticket!==generation){disposePart(next);return;}
-        m={...m,set:{...m.set,id:asset.meta.id}};
+          const asset=await (preview?parent.stage:window.stage).asset(m.set?.id);
+          if(ticket!==generation)return;
+          next=await Part.create(app,asset,start);
+          if(prep){
+            await prep.library;
+            await prep.looks(next);
+            await prep.prepare(next.root);
+          }
+          if(ticket!==generation){disposePart(next);return;}
+          m={...m,set:{...m.set,id:asset.meta.id}};
         }
         next.control=(t,set)=>receive({t,set,scene:'part',turn});
         $('name').textContent=next.meta.ar;
@@ -217,6 +222,7 @@ async function receive(m) {
         $('name').textContent=({search:'حساب النبضات · مثال تجريبي',engine:'المحرك',gears:'الترسان',cpu:'المعالج',rc:'المكثّف',circuit:'الدائرة'})[m.scene];
       }
       scene=app.scene=next;
+      if(next.defaultDrawing)next.reline=()=>installLines(next.parts,next.defaultDrawing);
       next.enter();
       next.resize?.(app.W,app.H);
     }catch(e){
@@ -229,18 +235,19 @@ async function receive(m) {
   turn=m.turn;
   if (m.t==='turn.cancel') { finish();return; }
   if (m.t==='turn.start') { if(!openingFrame)report();return; }
-  if(m.t==='scene.open'||m.t==='scene.set')changes.push(m);
   const opening = m.t === 'scene.open';
   const store = scene.store;
   const { ok, dropped } = store.clean(m.set || {});
   const target=m.t==='undo'?store.past.at(-1):m.t==='redo'?store.future.at(-1):ok;
   if(prep&&target&&shapeChanged(scene,target)){
-    loading=true;
+    loading=m.t;
     const bytes=await stage.drawing(scene.name,{...scene.s,...target});
     if(ticket!==generation)return;
     loading=false;
-    scene.reline=()=>installLines(scene.parts,bytes);
+    const parts=scene.parts;
+    scene.reline=()=>installLines(parts,bytes);
   }
+  if(opening||m.t==='scene.set')changes.push(m);
   if (opening) {
     // The three step-based lessons otherwise start on an empty page.
     if (store.schema.step) ok.step ??= store.schema.step.num[1];

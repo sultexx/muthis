@@ -25,7 +25,7 @@ const allowed = [
 ];
 const webPreferences = {
   partition: 'muthis', backgroundThrottling:false,
-  additionalArguments: [process.argv.includes('--first')?'--first':'',/[\\/]test[\\/]/.test(process.argv[1])?'--checks':''].filter(Boolean),
+  additionalArguments: [process.argv[1]?.endsWith('endure.cjs')?'--endurance':'',process.argv.includes('--first')?'--first':'',/[\\/]test[\\/]/.test(process.argv[1])?'--checks':''].filter(Boolean),
   preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true,
   nodeIntegration: false, webSecurity: true, devTools: false, spellcheck: false
 };
@@ -95,10 +95,12 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
   };
   let scene=null,surface,lastFailure=-Infinity,watchdog,timer,previous,drag=false,hits=[],ignoring=true;
   const pen=makeLayer('ink',0);
+  let bounds=win.getBounds();
   const changes=['display-metrics-changed','display-added','display-removed'];
   function resize(){
     const b=display();
     win.setBounds(b);
+    bounds=win.getBounds();
     for(const v of win.contentView.children)v.setBounds({...b,x:0,y:0});
     previous=null;
   }
@@ -109,15 +111,17 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
     if(ignoring!==pass){ignoring=pass;win.setIgnoreMouseEvents(pass);}
   }
   function cursor(){
-    const p=pointer(),b=win.getBounds();
-    const x=p.x-b.x,y=p.y-b.y;
+    const started=performance.now();
+    const p=pointer();
+    const x=p.x-bounds.x,y=p.y-bounds.y;
     const moved=x!==previous?.x||y!==previous?.y;
     if(moved){
       previous={x,y};gate();
       const m={t:'cursor',x,y};
       pen.send(m);surface.send(m);
     }
-    timer=setTimeout(cursor,moved?16:40);
+    const elapsed=performance.now()-started;
+    timer=setTimeout(cursor,Math.max(1,(moved?16:40)-elapsed));
   }
   let serial=0,turn=0;
   const papers=new Map();let copyUntil=0;
