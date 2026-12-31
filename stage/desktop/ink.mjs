@@ -4,7 +4,7 @@ import { clamp } from '../core.js';
 import { Drop, el } from '../study/drop.js';
 import { Motion, home, beside, contact, SPEED } from './motion.mjs';
 import { Tools } from './tools.mjs';
-import { stage } from './preview.mjs';
+import { stage, preview } from './preview.mjs';
 
 const ink = new Ink(document.querySelector('#marks'));
 const pen = document.querySelector('#pen'), caption = document.querySelector('#caption');
@@ -20,7 +20,7 @@ const layer = el('g', {mask:'url(#clear)'}, pen);
 const motion = new Motion(...home(innerWidth,innerHeight,settings.corner,settings.size));
 const me = new Drop(layer, { ...motion, scale:settings.size });
 const timers = new Set();
-let mood, frame, speech, waiting, dpr, clearCaption, expire, cursor, asleep, textRight=0;
+let loading=false,avoidKey, mood, frame, speech, waiting, dpr, clearCaption, expire, cursor, asleep, textRight=0;
 let last = clock.now(), activeUntil = last + 600, calm = reduce.matches;
 const toBox = m => m.box.map(v=>v/dpr);
 function later(ms, f) {
@@ -260,6 +260,10 @@ function paint() {
     const r = caption.getBoundingClientRect();
     boxes.push([r.left,r.top,r.right,r.bottom]);
   }
+  if(!preview){
+    const key=JSON.stringify(boxes);
+    if(key!==avoidKey){avoidKey=key;stage.action('obstacles',{boxes});}
+  }
   let mark, part, writing = false, settled = true, gaze;
   for (const item of marks.values()) {
     if (calm) {
@@ -278,11 +282,11 @@ function paint() {
   protection(boxes);
   if (ink.dirty) redraw();
   me.scale = settings.size;
-  me.set(mark ? 'pointing' : tool?.shape ?? (marks.size?'pointing':mood));
+  me.set(mark ? 'pointing' : tool?.shape ?? (marks.size?'pointing':loading?'build':mood));
   me.g.setAttribute('opacity',motion.alpha);
   me.step(dt,{ ...motion, pen:writing, gaze, calm });
   if (!settled) activeUntil = Math.max(activeUntil,now+160);
-  const active=fading || slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood));
+  const active=fading || loading || slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood));
   pulse(active);
   if(active) frame = clock.raf(paint);
 }
@@ -374,6 +378,10 @@ function say(m) {
 
 function receive(m) {
   if(activityFor(m)) return;
+  if(m.t==='loading'){
+    loading=m.on;
+    activeUntil=clock.now()+420;paint();return;
+  }
   if (['tool','turn.cancel'].includes(m.t)) visible(m);
   if (m.t==='layout') { textRight=m.textRight; return; }
   if (m.t==='locate') { stage.action('origin',{x:motion.x,y:motion.y,calm}); return; }
@@ -433,3 +441,14 @@ reduce.addEventListener('change',e=>{ calm=e.matches; paint(); });
 addEventListener('resize', size);
 document.fonts.load('700 23px "Playpen Sans Arabic"', 'عربي ABC').then(size);
 stage.receive(receive);
+if(!preview){
+  for(const kind of ['pointerdown','pointermove','pointerup','pointercancel','wheel','dblclick']){
+    addEventListener(kind,e=>{
+      if(kind==='pointermove'&&!e.buttons)return;
+      if(kind==='pointerdown'&&e.isTrusted)e.target.setPointerCapture(e.pointerId);
+      if(e.cancelable)e.preventDefault();
+      stage.action('input',{kind,x:e.clientX,y:e.clientY,button:e.button,delta:e.deltaY,pointer:e.pointerId,trusted:e.isTrusted});
+    },{passive:false});
+  }
+  addEventListener('contextmenu',e=>e.preventDefault());
+}

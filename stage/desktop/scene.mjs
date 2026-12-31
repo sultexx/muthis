@@ -1,5 +1,6 @@
 import { activityFor, frame, visible, watchGPU } from './pulse.mjs';
 import { Space } from '../kit.js';
+import {Surface} from './surface.mjs';
 import {Preparation} from './warm.mjs';
 import {installLines} from './lines.mjs';
 import { Part } from './part.mjs';
@@ -31,7 +32,7 @@ addEventListener('unhandledrejection',fail);
 $('gl').addEventListener('webglcontextlost',fail);
 const space = new Space($('gl'), preview || stage.debug), ink = new Ink($('ink'));
 const app = {
-  ink, space, sheet: new Sheets($('sheet')), card: $('card'), four: $('four'),
+  floating:!preview,ink, space, sheet: new Sheets($('sheet')), card: $('card'), four: $('four'),
   wake() { ink.dirty=true; wake(); },
   far(on, solid = on) { this.solid = solid; },
   room(style) { document.body.dataset.style = style; },
@@ -39,12 +40,22 @@ const app = {
   panel() { this.room(this.scene.s.style); }
 };
 const { tagLayer,clearTags } = attachTags(app, $('tags'));
-let scene, last = 0, turn = 0;
+let scene, last = 0, turn = 0,serial,restore;
+const surface=preview?null:new Surface(app,
+  (t,set)=>receive({t,set,scene:scene.name,turn}),
+  (type,a,b)=>{
+    if(type==='hover'){mouse=a;hover();}
+    if(type==='rotate')orbit(a,b);
+    if(type==='pick')pickAt(a,b);
+    if(type==='zoom')zoom(a);
+    if(type==='reset')$('reset').click();
+  });
 function fit() {
-  const W = app.W = innerWidth, H = app.H = innerHeight;
+  const [W,H]=surface?surface.size():[innerWidth,innerHeight];
+  Object.assign(app,{W,H});
   if (W<300 || H<250) return;
-  const h = H-70, w = Math.min(W-20,h*1.55);
-  const R = app.R = { x: (W - w) / 2, y: 54, w, h };
+  const h = H-(preview?70:48), w = Math.min(W-20,h*1.55);
+  const R = app.R = { x: (W - w) / 2, y: preview?54:24, w, h };
   app.win = { right: R.x - 22 };
   app.wide = true;
   document.body.classList.add('wide');
@@ -95,16 +106,20 @@ function render(now) {
   } else space.rig.step(dt);
   if (space.rig.far()>.0001) ink.dirty=true;
   scene.frame(dt);
+  if(surface&&scene.floor)scene.floor.visible=false;
   space.draw();
+  if(openingFrame&&surface)surface.el.hidden=false;
   tagLayer();
   ink.frame();
   const active=jobs.length || moving() || space.rig.far()>.0001;
   frame(active);
   if(openingFrame){
     openingFrame=false;
+    surface?.open(scene,restore);
     if(scene.name==='part')scene.ready();
     report(openDropped);
   }
+  surface?.project(!active);
   for(const m of changes.splice(0))visible(m);
   if(active) wake();
 }
@@ -150,11 +165,14 @@ function shapeChanged(target,set){
 
 export function partMetrics() { return scene.metrics(); }
 async function receive(m) {
-  if(activityFor(m))return;
+  if(activityFor(m)||surface?.handle(m))return;
+  if(['offline','say','body'].includes(m.t))return;
   if(m.t==='state'){if(prep)prep.busy=m.value!=='idle';return;}
   if(prep&&m.t==='turn.cancel')prep.busy=false;
   if(m.t==='scene.open'||m.t==='scene.close'){
     generation++;
+    serial=m.serial;restore=m.restore;
+    surface?.close(m.t==='scene.close');
     clear();
     loading=false;backlog=[];
     if(m.t==='scene.close'){visible(m);return;}
@@ -245,7 +263,7 @@ async function receive(m) {
     openingFrame=true;
     openDropped=dropped;
     cancelAnimationFrame(pending);render(performance.now());
-  }else report(dropped);
+  }else {surface?.update();report(dropped);}
   for (const row of backlog.splice(0)) receive(row);
 }
 let pointing=null, hoverTimer, lastHover=-Infinity, mouse;
@@ -255,10 +273,10 @@ function report(dropped=[],picked) {
     scene: scene.name, state, keys: Object.keys(store.schema),
     facts: factsFor(scene), selected: picked ?? state.sel ?? null,
     pointing, dropped:dropped.slice(0,40).map(x=>x.slice(0,80))
-  });
+  },serial);
 }
-function hit(x,y) {
-  if (y<45) return null;
+export function hit(x,y) {
+  if (!scene||(preview&&y<45)) return null;
   return (scene instanceof Rc && !PAPER[scene.s.style] ? space.hit(x,y,scene.scope.root)?.part.name : scene.hit(x,y)) ?? null;
 }
 function hover() {
@@ -293,7 +311,7 @@ export function pickAt(x,y) {
 }
 export function view() { return {...space.rig.g}; }
 export function orbit(dx,dy) {
-  if (PAPER[scene.s.style] && scene.name!=='part') return;
+  if (preview && PAPER[scene.s.style] && scene.name!=='part') return;
   wake();
   const rig=space.rig;
   rig.time=.14;

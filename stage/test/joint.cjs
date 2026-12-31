@@ -33,9 +33,9 @@ async function run() {
   send(0);send(1);
   const panel=view.scene;
   await panel.ready;
-  await until(()=>panel.win.isVisible());
+  await until(()=>panel.opened);
   await wait(600);
-  await check('A9 no focus',()=>assert.equal(panel.win.isFocusable(),false));
+  await check('A9 no focus',()=>assert.equal(view.win.isFocusable(),false));
   await check('A6 values then readable names',()=>{
     const facts=state()?.facts||[];
     assert.match(facts[0]||'',/VA=8 V.*VB=4 V/);
@@ -44,11 +44,15 @@ async function run() {
   });
   await check('A4 pointer changes and leaves',async()=>{
     const move=async (x,y)=>read('window.dispatchEvent(new PointerEvent("pointermove",{clientX:'+x+',clientY:'+y+'}))');
-    await move(462,225);
+    const point=await read(`import('muthis://stage/desktop/scene.mjs').then(m=>{
+      for(let y=70;y<gl.clientHeight;y+=12)for(let x=40;x<gl.clientWidth;x+=15)if(m.hit(x,y))return [x,y];
+    })`);
+    assert.ok(point);
+    await move(...point);
     await wait(300);
     assert.ok(state()?.pointing && !state().selected,'no part under mouse');
     const n=messages.length;
-    for(let i=0;i<18;i++) await move(i%2?462:10,225);
+    for(let i=0;i<18;i++) await move(...(i%2?point:[10,10]));
     await wait(250);
     assert.ok(messages.length-n<=2);
     await read('window.dispatchEvent(new PointerEvent("pointerleave"))');
@@ -79,13 +83,11 @@ async function run() {
   async function open(name,set={}) {
     draw('scene.open',{scene:name,set});
     const item=view.scene;
-    await item.ready;await until(()=>item.win.isDestroyed()||item.win.isVisible());
-    assert.equal(item.win.isDestroyed(),false,name+' closed before first frame');await wait(400);
+    await item.ready;await until(()=>item.opened);await wait(400);
   }
   async function close(js) {
-    const end=once(view.scene.win,'closed',{signal:AbortSignal.timeout(5000)});
     await read('requestAnimationFrame(()=>{'+js+'});true');
-    await end;
+    await until(()=>view.scene===null);
   }
   await check('A2 close, break and replace',async()=>{
     if(!view.scene) await open('circuit');
@@ -98,6 +100,9 @@ async function run() {
       fs.writeFileSync(path.join(dir,'circuit.jsonl'),messages.map(m=>JSON.stringify(m)).join('\n')+'\n');
     }
     await open('gears');
+    const previous=view.surface.wc;
+    await read('requestAnimationFrame(()=>gl.dispatchEvent(new Event("webglcontextlost")));true');
+    await until(()=>view.surface.wc!==previous&&view.scene?.opened);
     await close('document.getElementById("gl").dispatchEvent(new Event("webglcontextlost"))');
     assert.equal(messages.at(-1).t,'scene.close');
     assert.equal(messages.at(-1).scene,'gears');

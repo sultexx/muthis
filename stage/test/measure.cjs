@@ -84,8 +84,8 @@ async function test() {
   const run = js => scene.wc.executeJavaScript(js);
   for (let i=0; i<100 && !report; i++) await wait(100);
   await wait(1100);
-  assert.ok(scene.win.isVisible());
-  console.log('open panel',scene.win.getBounds(), 'focusable',scene.win.isFocusable());
+  assert.ok(scene.opened && win.isVisible());
+  console.log('surface',win.getBounds(), 'focusable',win.isFocusable());
   let start = performance.now();
   send('mark', point);
   await twoFrames();

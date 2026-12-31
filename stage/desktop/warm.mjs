@@ -1,10 +1,7 @@
 import {T,looks} from '../kit.js';
 import {installLines} from './lines.mjs';
 import {stage} from './preview.mjs';
-const tick=()=>new Promise(done=>{
-  const id=requestAnimationFrame(()=>{clearTimeout(timeout);done();});
-  const timeout=setTimeout(()=>{cancelAnimationFrame(id);done();},17);
-});
+const tick=()=>new Promise(requestAnimationFrame);
 const sleep=ms=>new Promise(done=>setTimeout(done,ms));
 const materialList=o=>Array.isArray(o.material)?o.material:[o.material];
 const budget=3900000;
