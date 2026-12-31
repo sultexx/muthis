@@ -1,0 +1,300 @@
+{
+  "id": "dc_motor",
+  "ar": "محرك تيار مستمر بعلبة تروس",
+  "aliases": [
+    "محرك كهربائي",
+    "موتور",
+    "محرك التروس",
+    "DC motor",
+    "gearmotor",
+    "N20"
+  ],
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original instructional section. The envelope, terminal pitch, output profile and gearing follow the drawing. The shell split, internal clearances, module, magnet arcs, screw details, winding paths and commutator geometry are illustrative. No manufacturer CAD.",
+  "dimensions": {
+    "width": 10,
+    "height": 12,
+    "length": 25.6,
+    "gearbox": 9,
+    "shaft": 3,
+    "extension": 9,
+    "flat": 2.5,
+    "mountPitch": 9,
+    "terminalPitch": 6.9
+  },
+  "drive": {
+    "volts": 6,
+    "milliamps": 120,
+    "outputRPM": 6100,
+    "stages": [
+      [10, 27],
+      [20, 37]
+    ],
+    "centres": 3.23,
+    "axis": [0, 0, 1],
+    "timeScale": 1200
+  },
+  "joints": [
+    {
+      "from": "shaft",
+      "to": "pinion",
+      "ratio": 1
+    },
+    {
+      "from": "pinion",
+      "to": "idler",
+      "ratio": -0.37037037037037035
+    },
+    {
+      "from": "idler",
+      "to": "wheel",
+      "ratio": -0.5405405405405406
+    },
+    {
+      "from": "wheel",
+      "to": "output",
+      "ratio": 1
+    }
+  ],
+  "views": {
+    "auto": [0.79, 0.34],
+    "side": [0, 0],
+    "apart": [0.34, 0.83],
+    "front": [1.570796327, 0],
+    "gears": [1.18, 0.27]
+  },
+  "labels": [
+    {"id":"armature", "text":"العضو الدوّار", "anchor":[-3, 1, -6.8], "place":"left", "tone":"#0f9c92"},
+    {"id":"idler", "text":"الترس المركّب", "anchor":[-4.1, 2.3, 2.36], "place":"right", "tone":"#f2380a"}
+  ],
+  "section": [
+    "cover"
+  ],
+  "facts": [
+    {
+      "page": 8,
+      "url": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors_rev-5-1.pdf#page=8",
+      "fact": "HP housing up to 25.6 mm, gearbox 9 mm, 10 × 12 mm face, shaft Ø3 × 9 mm with a 2.5 mm flat profile. Two M1.6 mounts 9 mm apart."
+    },
+    {
+      "page": 3,
+      "url": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors_rev-5-1.pdf#page=3",
+      "fact": "Two reductions (27 / 10) × (37 / 20) = 4.995. Brass plates."
+    },
+    {
+      "page": 4,
+      "url": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors_rev-5-1.pdf#page=4",
+      "fact": "HP #1000, 6 V, typical no-load output 6100 rpm, 120 mA. Implied motor speed 6100 × 4.995 = 30469.5 rpm."
+    },
+    {
+      "page": 1,
+      "url": "https://www.pololu.com/file/0J1487/pololu-micro-metal-gearmotors_rev-5-1.pdf#page=1",
+      "fact": "Brushed permanent magnet drive, precious metal brushes and hardened stainless gearing."
+    },
+    {
+      "page": "Brushed DC motors",
+      "url": "https://www.orientalmotor.com/brushless-dc-motors-gear-motors/technology/AC-brushless-brushed-motors.html",
+      "fact": "The rotor carries the windings and the stator contains permanent magnets."
+    }
+  ],
+  "parts": [
+    {
+      "id": "brushes",
+      "ar": "الفرشتان وطرفا التغذية",
+      "note": "تنقلان التيار من طرفي التغذية إلى المبدّل الدوّار.",
+      "material": "Phenolic resin, precious metal contacts, plated terminals",
+      "offset": [0, 0, -20],
+      "order": 1,
+      "fill": "#adddd1",
+      "tint": "#6defcc",
+      "density": 0.35,
+      "ratio": 0,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "commutator",
+      "ar": "المبدّل",
+      "note": "يعكس اتجاه التيار في ملفات العضو الدوّار خلال كل دورة.",
+      "material": "Copper segments on insulating resin",
+      "offset": [0, 0, -15.8],
+      "order": 2,
+      "fill": "#ffb792",
+      "tint": "#ff9274",
+      "density": 0.24,
+      "ratio": 1,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "armature",
+      "ar": "العضو الدوّار والملفات",
+      "note": "يدور القلب الحديدي عندما يمر التيار في ملفات النحاس داخل المجال المغناطيسي.",
+      "material": "Laminated electrical steel and enamelled copper",
+      "offset": [0, 0, -14],
+      "order": 3,
+      "fill": "#ffc19c",
+      "tint": "#ff8251",
+      "density": 0.145,
+      "ratio": 1,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "shaft",
+      "ar": "محور المحرك",
+      "note": "ينقل دوران العضو الدوّار إلى ترس الدخل.",
+      "material": "Polished steel",
+      "offset": [0, 0, 0],
+      "order": 0,
+      "fill": "#d2e2e4",
+      "tint": "#eaf8fc",
+      "density": 0.23,
+      "ratio": 1,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "case",
+      "ar": "الغلاف الخلفي",
+      "note": "يحمل المغناطيسين ويكمل مسار الفيض المغناطيسي.",
+      "material": "Plated steel",
+      "offset": [7, 0, 0],
+      "order": 1,
+      "fill": "#daebef",
+      "tint": "#2aa7cf",
+      "density": 0.09,
+      "ratio": 0,
+      "interval": [0, 0.28]
+    },
+    {
+      "id": "cover",
+      "ar": "نصف الغلاف الأمامي",
+      "note": "يحمي الأجزاء الداخلية ويظهر مقطعه عند الفتح.",
+      "material": "Plated steel",
+      "offset": [-7, 0, 0],
+      "order": 1,
+      "fill": "#daebef",
+      "tint": "#40b4e9",
+      "density": 0.07,
+      "ratio": 0,
+      "interval": [0, 0.28]
+    },
+    {
+      "id": "north",
+      "ar": "المغناطيس العلوي",
+      "note": "ينشئ مع القطب المقابل مجالًا ثابتًا حول الملفات.",
+      "material": "Ferrite",
+      "offset": [0, 4.5, 0],
+      "order": 2,
+      "fill": "#f7b8a2",
+      "tint": "#ff6759",
+      "density": 0.21,
+      "ratio": 0,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "south",
+      "ar": "المغناطيس السفلي",
+      "note": "يستقبل الفيض عبر الفجوة الهوائية والعضو الدوار.",
+      "material": "Ferrite",
+      "offset": [0, -4.5, 0],
+      "order": 2,
+      "fill": "#99d6ef",
+      "tint": "#519af4",
+      "density": 0.22,
+      "ratio": 0,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "rear",
+      "ar": "لوح التروس الداخلي",
+      "note": "يحاذي المحور ويدعم جلبة المحرك.",
+      "material": "Brass plate, bronze bush",
+      "offset": [0, 0, 5.25],
+      "order": 4,
+      "fill": "#ffe6a8",
+      "tint": "#70cce9",
+      "density": 0.16,
+      "ratio": 0,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "pinion",
+      "ar": "ترس الدخل",
+      "note": "يدير الترس الوسيط بعشرة أسنان.",
+      "material": "Hardened stainless steel",
+      "offset": [0, 0, 7],
+      "order": 3,
+      "fill": "#ffc292",
+      "tint": "#ff8c63",
+      "density": 0.24,
+      "ratio": 1,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "idler",
+      "ar": "الترس المركّب",
+      "note": "يستقبل الحركة على ٢٧ سنًا وينقلها من ٢٠ سنًا على المحور نفسه.",
+      "material": "Hardened stainless steel",
+      "offset": [0, 0, 10.4],
+      "order": 3,
+      "fill": "#abe1cb",
+      "tint": "#59edcb",
+      "density": 0.24,
+      "ratio": -0.37037037037037035,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "wheel",
+      "ar": "ترس الخرج",
+      "note": "تدير أسنانه السبعة والثلاثون محور الخرج بسرعة أقل.",
+      "material": "Hardened stainless steel",
+      "offset": [0, 0, 15.2],
+      "order": 2,
+      "fill": "#ffd9a0",
+      "tint": "#ffa06d",
+      "density": 0.24,
+      "ratio": 0.2002002002002002,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "front",
+      "ar": "اللوح الأمامي والبراغي",
+      "note": "يثبّت محاور علبة التروس ويحمل جلبة الخرج.",
+      "material": "Brass, plated steel screws",
+      "offset": [0, 0, 22.42],
+      "order": 1,
+      "fill": "#ffe6a8",
+      "tint": "#66bbde",
+      "density": 0.12,
+      "ratio": 0,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "bush",
+      "ar": "جلبة الخرج",
+      "note": "تسند محور الخرج وتقلّل الاحتكاك.",
+      "material": "Sintered bronze",
+      "offset": [0, 0, 26],
+      "order": 1,
+      "fill": "#ffce9e",
+      "tint": "#ffc585",
+      "density": 0.38,
+      "ratio": 0,
+      "interval": [0.28, 1]
+    },
+    {
+      "id": "output",
+      "ar": "محور الخرج",
+      "note": "ينقل الدوران المخفّض، ويمنع سطحه المسطّح انزلاق الوصلة.",
+      "material": "Ground stainless steel",
+      "offset": [0, 0, 34],
+      "order": 1,
+      "fill": "#cfe2ea",
+      "tint": "#ddf4ff",
+      "density": 0.24,
+      "ratio": 0.2002002002002002,
+      "interval": [0.28, 1]
+    }
+  ]
+}

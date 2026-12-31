@@ -1,0 +1,348 @@
+{
+  "id": "engine",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Portable edition of the original stage/engine.js teaching section, using its specified 80 mm bore and 68 mm stroke. Separate front barrel and crank web. Gaps widened at the section for axial withdrawal. No manufacturer CAD.",
+  "views": {
+    "auto": [0.21, 0.14],
+    "front": [0, 0],
+    "side": [1.5707963267948966, 0],
+    "apart": [0.62, 0.41]
+  },
+  "section": [
+    "cover",
+    "web"
+  ],
+  "joints": [
+    {
+      "from": "crank",
+      "to": "web",
+      "ratio": 1
+    },
+    {
+      "from": "crank",
+      "to": "flywheel",
+      "ratio": 1
+    },
+    {
+      "from": "crank",
+      "to": "camIn",
+      "ratio": 0.5
+    },
+    {
+      "from": "camIn",
+      "to": "camOut",
+      "ratio": -1
+    }
+  ],
+  "ar": "محرك رباعي الأشواط",
+  "aliases": [
+    "محرك احتراق",
+    "مكبس",
+    "محرك بنزين",
+    "Otto",
+    "engine",
+    "four stroke"
+  ],
+  "projection": [-40, 92.4, 40, 160.39999999999998],
+  "headline": "Ø 80 mm    ·    68 mm    ·    342 cm³",
+  "detail": "دورة واحدة لأربعة أشواط مقابل دورتين لعمود المرفق",
+  "demo": {
+    "period": 3.9,
+    "text": "سحب ثم ضغط ثم احتراق وتمدد ثم عادم",
+    "cycle": [
+      "سحب",
+      "ضغط",
+      "احتراق وتمدد",
+      "عادم"
+    ]
+  },
+  "labels": [
+    {
+      "id": "valveIn",
+      "text": "صمام الدخول",
+      "anchor": [-18.4, 227, 0],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "plug",
+      "text": "شمعة الاحتراق",
+      "anchor": [0, 245, 4],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "facts": [
+    {
+      "url": "https://github.com/sultexx/muthis/blob/stage-3/stage/engine.js#L5",
+      "page": "CRANK, ROD, MM",
+      "fact": "Original 40 mm radius, 34 mm crank throw, 126.4 mm rod. Displacement = pi × 40² × 68 / 1000 cm³."
+    },
+    {
+      "url": "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/internal-combustion-engine-otto-cycle/",
+      "page": "Mechanical operation",
+      "fact": "Intake, compression, power and exhaust over two revolutions."
+    }
+  ],
+  "parts": [
+    {
+      "id": "stand",
+      "ar": "القاعدة",
+      "note": "تثبّت المحرك.",
+      "material": "Stone and brass",
+      "offset": [0, -56, 0],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "case",
+      "ar": "علبة المرفق",
+      "note": "البيت اللي يدور داخله عمود الكرنك، وتحته الزيت.",
+      "material": "Painted aluminium and brass",
+      "offset": [0, 0, -108],
+      "order": 2,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.12,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "crank",
+      "ar": "عمود الكرنك",
+      "note": "يحوّل الطلوع والنزول إلى دوران.",
+      "material": "Forged steel",
+      "offset": [0, 0, 0],
+      "order": 3,
+      "ratio": -1,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "web",
+      "ar": "خدّ المرفق الأمامي",
+      "note": "يوازن دوران عمود المرفق ويحمل عنق التوصيل.",
+      "material": "Forged steel",
+      "offset": [0, 0, 204],
+      "order": 4,
+      "ratio": -1,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "flywheel",
+      "ar": "الحدّافة",
+      "note": "تخزّن طاقة دورانية بين أشواط القدرة.",
+      "material": "Steel",
+      "offset": [0, 0, -226],
+      "order": 5,
+      "ratio": -1,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "rod",
+      "ar": "ذراع التوصيل",
+      "note": "يربط المكبس بالكرنك وينقل القوة.",
+      "material": "Forged steel, bronze",
+      "offset": [0, 0, 103.2],
+      "order": 6,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24,
+      "interval": [0.7, 1],
+      "pivot": [0, 34, 0],
+      "link": {
+        "direction": -1,
+        "lengths": [34, 126.4],
+        "end": "pin"
+      }
+    },
+    {
+      "id": "piston",
+      "ar": "المكبس",
+      "note": "الاحتراق يدفعه لتحت، وهو يدفع الذراع.",
+      "material": "Aluminium and steel rings",
+      "offset": [0, 152, 0],
+      "order": 7,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "interval": [0.38, 0.7],
+      "link": {
+        "direction": -1,
+        "lengths": [34, 126.4],
+        "end": "slider"
+      }
+    },
+    {
+      "id": "cylinder",
+      "ar": "الأسطوانة",
+      "note": "المكبس يتحرك داخلها، والزعانف تبرّدها.",
+      "material": "Cast aluminium, honed steel",
+      "offset": [0, 0, -131.2],
+      "order": 8,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.12,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "cover",
+      "ar": "نصف الأسطوانة الأمامي",
+      "note": "يكشف رفعه المكبس ومجرى حركته.",
+      "material": "Cast aluminium, honed steel",
+      "offset": [0, 0, 204],
+      "order": 9,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.1,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "head",
+      "ar": "رأس المحرك",
+      "note": "يقفل الأسطوانة، وفيه مدخل الهواء ومخرج العادم.",
+      "material": "Cast aluminium",
+      "offset": [0, 0, -134],
+      "order": 10,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "intake",
+      "ar": "مدخل الهواء",
+      "note": "منه يدخل الهواء والوقود.",
+      "material": "Painted aluminium",
+      "offset": [-68, 0, 0],
+      "order": 11,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "exhaust",
+      "ar": "ماسورة العادم",
+      "note": "منها يطلع الدخان بعد الاحتراق.",
+      "material": "Copper alloy",
+      "offset": [68, 0, 0],
+      "order": 12,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24,
+      "interval": [0, 0.38]
+    },
+    {
+      "id": "valveIn",
+      "ar": "صمام الدخول",
+      "note": "يفتح في السحب ويدخّل الخليط.",
+      "material": "Steel valve, bronze spring",
+      "offset": [0, 0, 95.19999999999999],
+      "order": 13,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "interval": [0, 0.38],
+      "lift": [0.7853981633974483, 10.4]
+    },
+    {
+      "id": "valveOut",
+      "ar": "صمام العادم",
+      "note": "يفتح في الأخير ويطلّع الدخان.",
+      "material": "Steel valve, bronze spring",
+      "offset": [0, 0, 95.19999999999999],
+      "order": 14,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24,
+      "interval": [0, 0.38],
+      "lift": [5.497787143782138, 10.4]
+    },
+    {
+      "id": "camIn",
+      "ar": "كامة الدخول",
+      "note": "تلف بنص سرعة الكرنك وتفتح الصمام في وقته.",
+      "material": "Steel and brass",
+      "offset": [-49.6, 64, 0],
+      "order": 15,
+      "ratio": -0.5,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24,
+      "interval": [0.38, 0.7],
+      "pivot": [-18.400000000000002, 281.4, 0]
+    },
+    {
+      "id": "camOut",
+      "ar": "كامة العادم",
+      "note": "تلف بنص سرعة الكرنك وتفتح الصمام في وقته.",
+      "material": "Steel and brass",
+      "offset": [49.6, 64, 0],
+      "order": 16,
+      "ratio": 0.5,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24,
+      "interval": [0.38, 0.7],
+      "pivot": [18.400000000000002, 281.4, 0]
+    },
+    {
+      "id": "plug",
+      "ar": "شمعة الاحتراق",
+      "note": "تطلّع شرارة تولّع الخليط.",
+      "material": "Ceramic and plated steel",
+      "offset": [0, 0, 147.20000000000002],
+      "order": 17,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "interval": [0, 0.38],
+      "pulse": [0, 0.05]
+    },
+    {
+      "id": "belt",
+      "ar": "سير التوقيت",
+      "note": "يربط الكرنك بالكامات عشان كل شي يفتح في وقته.",
+      "material": "Reinforced rubber",
+      "offset": [0, 0, -330.4],
+      "order": 18,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24,
+      "interval": [0, 0.38]
+    }
+  ],
+  "unit": 54.0476,
+  "dimensions": {
+    "width": 246,
+    "height": 428.529,
+    "length": 219
+  }
+}

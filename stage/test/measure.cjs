@@ -89,6 +89,7 @@ async function test() {
   let start = performance.now();
   send('mark', point);
   await twoFrames();
+  const frameMs=performance.now()-start;
   assert.ok(await swatch(), 'no coral stroke in the composited frame');
   const markMs = performance.now() - start;
   assert.ok(await painted());
@@ -102,11 +103,15 @@ async function test() {
     yy += (Math.floor(i/160) - 19.5) * k;
   }
   const error = Math.hypot(xx, yy) / weight;
-  console.log('mark incl. readback ms', markMs.toFixed(1), 'point centre error px', error.toFixed(2));
+  console.log('mark incl. readback ms',markMs.toFixed(1),'two frames',frameMs.toFixed(1),
+    'readback',(markMs-frameMs).toFixed(1),'point centre error px',error.toFixed(2));
   assert.ok(error <= 3);
   native(win, false, x, y, below);
   below.destroy();
-  if (short) return;
+  if (short) {
+    assert.ok(markMs<100,'mark exceeded 100 ms at scale '+scale);
+    return;
+  }
   send('state', { value: 'speaking' });
   send('say', { id: 1, text: 'التشغيل من هنا', at_ms: 0, dur_ms: 4000 });
   send('say', { id: 2, text: 'late', at_ms: 2000, dur_ms: 4000 });

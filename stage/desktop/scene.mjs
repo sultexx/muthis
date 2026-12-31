@@ -1,4 +1,5 @@
 import { Space } from '../kit.js';
+import { Part, prepareMaterials } from './part.mjs';
 import { Ink } from '../ink.js';
 import { Sheets, PAPER } from '../styles.js';
 import { Engine } from '../scene-engine.js';
@@ -73,7 +74,7 @@ function finish() {
 }
 function moving() {
   const s=scene.s;
-  return s.speed>0 || s.run || scene.p?.v>0 ||
+  return (s.speed>0 && !(scene.name==='part' && s.explode)) || s.run || scene.p?.v>0 ||
     (scene instanceof Circuit && !PAPER[s.style] && s.flow);
 }
 function render(now) {
@@ -95,12 +96,25 @@ function render(now) {
   if (jobs.length || moving() || space.rig.far()>.0001) wake();
 }
 
-function receive(m) {
+let loading=false, backlog=[];
+export function partMetrics() { return scene.metrics(); }
+async function receive(m) {
+  if (loading) { backlog.push(m);return; }
+  if (m.t==='scene.open' && m.scene==='part') {
+    loading=true;
+    const start=performance.now();
+    const asset=await (preview?parent.stage:window.stage).asset(m.set?.id);
+    scene=app.scene=await Part.create(app,asset,start);
+    m={...m,set:{...m.set,id:asset.meta.id}};
+    scene.control=(t,set)=>receive({t,set,scene:'part',turn});
+    $('name').textContent=asset.meta.ar;
+    loading=false;
+  }
   turn=m.turn;
   if (m.t==='turn.cancel') { finish();return; }
   if (m.t==='turn.start') { report();return; }
   const opening = m.t === 'scene.open';
-  if (opening) {
+  if (opening && m.scene!=='part') {
     $('name').textContent=({search:'حساب النبضات · مثال تجريبي',engine:'المحرك',gears:'الترسان',cpu:'المعالج',rc:'المكثّف',circuit:'الدائرة'})[m.scene];
     scene = app.scene = new models[m.scene](app);
     scene.enter();
@@ -110,9 +124,10 @@ function receive(m) {
   if (opening) {
     // The three step-based lessons otherwise start on an empty page.
     if (store.schema.step) ok.step ??= store.schema.step.num[1];
-    if (scene instanceof Engine || scene instanceof Gears) {
+    if (scene instanceof Engine || scene instanceof Gears || scene.name==='part') {
       store.s.style = ok.style ?? store.s.style;
       scene.tidy();
+      if (scene.name==='part' && ok.style==='ink') scene.drawInk();
     }
   }
   if (m.t === 'undo') store.undo();
@@ -124,7 +139,18 @@ function receive(m) {
   }
   wake();
   if (opening || m.t==='scene.set' || m.t==='undo' || m.t==='redo') $('part').textContent='';
+  if (scene.name==='part') {
+    scene.updatePanel();
+    if (opening) {
+      scene.aim(0,true);
+      cancelAnimationFrame(pending);
+      render(performance.now());
+      scene.ready();
+    }
+  }
+  if(opening) releaseMaterials?.();
   report(dropped);
+  for (const row of backlog.splice(0)) receive(row);
 }
 let pointing=null, hoverTimer, lastHover=-Infinity, mouse;
 function report(dropped=[],picked) {
@@ -161,6 +187,7 @@ export function pickAt(x,y) {
   const id=hit(x,y);
   wake();
   const field=scene.store.schema.sel;
+  if (scene.name==='part') { scene.control('scene.set',{sel:id}); return id; }
   if (field) scene.store.set({sel:field.ids.includes(id)?id:null},{quiet:true,by:'out'});
   const ar=scene.parts?.[id]?.info.ar;
   $('part').textContent=!id?'':ar || (scene instanceof Rc ? rc[id]?.[0] || id :
@@ -170,7 +197,7 @@ export function pickAt(x,y) {
 }
 export function view() { return {...space.rig.g}; }
 export function orbit(dx,dy) {
-  if (PAPER[scene.s.style]) return;
+  if (PAPER[scene.s.style] && scene.name!=='part') return;
   wake();
   const rig=space.rig;
   rig.time=.14;
@@ -182,11 +209,11 @@ export function zoom(dy) {
   wake();
   const rig=space.rig;
   rig.time=.16;
-  rig.g.zoom=clamp(rig.g.zoom-dy*.0012,Math.log(9),Math.log(360));
+  rig.g.zoom=clamp(rig.g.zoom-dy*.0012,Math.log(1.5),Math.log(360));
 }
 let drag;
 addEventListener('pointerdown',e=>{
-  if (!scene || e.button!==0 || e.target.closest('button')) return;
+  if (!scene || e.button!==0 || e.target.closest('button,select,#machine')) return;
   const mode=e.target.closest('header')?'move':e.target===$('grip')?'resize':'rotate';
   const r=window.frameElement;
   drag={mode,id:e.pointerId,x:e.screenX,y:e.screenY,left:r?.offsetLeft??screenX,top:r?.offsetTop??screenY,
@@ -194,7 +221,7 @@ addEventListener('pointerdown',e=>{
   e.target.setPointerCapture(e.pointerId);
 });
 addEventListener('pointermove',e=>{
-  if (!drag) { mouse=e.target.closest?.('header')?null:[e.clientX,e.clientY];hover();return; }
+  if (!drag) { mouse=e.target.closest?.('header,#machine')?null:[e.clientX,e.clientY];hover();return; }
   if (drag.id!==e.pointerId) return;
   const dx=e.screenX-drag.x, dy=e.screenY-drag.y;
   drag.moved+=Math.abs(dx)+Math.abs(dy);
@@ -218,5 +245,6 @@ $('reset').onclick=()=>{scene.turned=false; scene.aim(.4);wake();};
 $('close').onclick=()=>stage.action('close');
 
 fit();
+const releaseMaterials=preview?null:prepareMaterials(space);
 addEventListener('resize', fit);
 stage.receive(receive);

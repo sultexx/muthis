@@ -1,0 +1,269 @@
+{
+  "id": "servo",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.72, 0.72],
+    "side": [1.5707963267948966, 0],
+    "front": [0, 0],
+    "apart": [0.97, 0.42]
+  },
+  "section": [
+    "cover",
+    "case",
+    "shell"
+  ],
+  "joints": [
+    {
+      "from": "pinion",
+      "to": "compound",
+      "ratio": -0.25
+    },
+    {
+      "from": "compound",
+      "to": "reducer",
+      "ratio": -0.25
+    },
+    {
+      "from": "reducer",
+      "to": "intermediate",
+      "ratio": -0.25
+    },
+    {
+      "from": "intermediate",
+      "to": "output",
+      "ratio": -0.25
+    }
+  ],
+  "ar": "محرك سيرفو صغير",
+  "short": "سيرفو",
+  "aliases": [
+    "سيرفو",
+    "SG90",
+    "servo",
+    "محرك مؤازر"
+  ],
+  "projection": [-11.5, -6.1, 11.5, 6.1],
+  "headline": "23 × 12.2 × 29 mm    ·    4.8 V",
+  "detail": "تضبط الدارة موضع الذراع من قراءة حساس الزاوية",
+  "demo": {
+    "period": 14,
+    "oscillate": 1.0471975511965976,
+    "text": "حركة بطيئة بين ±٦٠° · مراحل التروس الداخلية توضيحية"
+  },
+  "labels": [
+    {
+      "id": "winding",
+      "text": "المحرّك",
+      "anchor": [-6, 3, -4],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "output",
+      "text": "ترس الخرج",
+      "anchor": [7, 2, 9],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "facts": [
+    {
+      "url": "https://towerpro.com.tw/product/sg90-7/",
+      "page": "Specifications",
+      "fact": "SG90 digital case 23 by 12.2 by 29 mm, 4.8 V and published no-load travel 0.1 second per 60 degrees. Horn excluded."
+    },
+    {
+      "url": "https://www.sigmaelectronica.net/manuals/SG90.pdf#page=1",
+      "page": 1,
+      "fact": "Positional servo with interchangeable arms. Example commanded travel is narrower than full travel."
+    }
+  ],
+  "parts": [
+    {
+      "id": "base",
+      "ar": "الغطاء السفلي",
+      "note": "يحمي لوحة التحكم من الأسفل.",
+      "material": "Blue resin",
+      "offset": [0, 0, -34],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24
+    },
+    {
+      "id": "case",
+      "ar": "جسم السيرفو",
+      "note": "يضم المحرّك والحساس وتتصل به أذنا التثبيت.",
+      "material": "Blue polymer",
+      "offset": [0, 0, -19],
+      "order": 2,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.075
+    },
+    {
+      "id": "board",
+      "ar": "دارة التحكم",
+      "note": "تقارن الموضع المطلوب بقراءة الحساس لتصحيح الفرق.",
+      "material": "PCB and wire",
+      "offset": [0, 0, -23],
+      "order": 3,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24
+    },
+    {
+      "id": "shell",
+      "ar": "غلاف المحرك",
+      "note": "يثبّت مغناطيسَي المجال حول العضو الدوّار.",
+      "material": "Steel and ferrite",
+      "offset": [0, 0, -4.55],
+      "order": 4,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24
+    },
+    {
+      "id": "winding",
+      "ar": "العضو الدوّار",
+      "note": "تمر الكهرباء في الملفات فتدير ترس الدخل.",
+      "material": "Enamelled copper and steel",
+      "offset": [0, 0, 11],
+      "order": 5,
+      "ratio": 256,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.105,
+      "pivot": [-5.7, 0, 0]
+    },
+    {
+      "id": "feedback",
+      "ar": "مقاومة الموضع",
+      "note": "تحوّل زاوية الخرج إلى جهد تستشعره الدارة.",
+      "material": "Carbon film, glass epoxy",
+      "offset": [0, 0, -5],
+      "order": 6,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24
+    },
+    {
+      "id": "wiper",
+      "ar": "ملامس الحساس",
+      "note": "يدور مع محور الخرج فوق مسار الكربون.",
+      "material": "Copper and nylon",
+      "offset": [0, 0, 3],
+      "order": 7,
+      "ratio": 1,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "pivot": [5.5, 0, 0]
+    },
+    {
+      "id": "pinion",
+      "ar": "ترس الدخل",
+      "note": "ينقل الحركة إلى المرحلة التالية من مجموعة التخفيض.",
+      "material": "Engineering nylon",
+      "offset": [0, 0, 19],
+      "order": 8,
+      "ratio": 256,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24,
+      "pivot": [-5.7, 0, 0]
+    },
+    {
+      "id": "compound",
+      "ar": "الترس المركّب",
+      "note": "ينقل الحركة إلى المرحلة التالية من مجموعة التخفيض.",
+      "material": "Engineering nylon",
+      "offset": [0, 0, 24],
+      "order": 9,
+      "ratio": -64,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24,
+      "pivot": [-0.1, 0, 0]
+    },
+    {
+      "id": "reducer",
+      "ar": "ترس التخفيض",
+      "note": "ينقل الحركة إلى المرحلة التالية من مجموعة التخفيض.",
+      "material": "Engineering nylon",
+      "offset": [0, 0, 29],
+      "order": 10,
+      "ratio": 16,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24,
+      "pivot": [-5.7, 0, 0]
+    },
+    {
+      "id": "intermediate",
+      "ar": "الترس الوسيط",
+      "note": "ينقل الحركة إلى المرحلة التالية من مجموعة التخفيض.",
+      "material": "Engineering nylon",
+      "offset": [0, 0, 34],
+      "order": 11,
+      "ratio": -4,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "pivot": [-0.1, 0, 0]
+    },
+    {
+      "id": "output",
+      "ar": "ترس الخرج",
+      "note": "ينقل الدوران البطيء إلى الذراع.",
+      "material": "Engineering nylon",
+      "offset": [0, 0, 39],
+      "order": 12,
+      "ratio": 1,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24,
+      "pivot": [5.5, 0, 0]
+    },
+    {
+      "id": "cover",
+      "ar": "غطاء التروس",
+      "note": "يسند المحاور ويغطي مجموعة التروس.",
+      "material": "Blue polymer",
+      "offset": [0, 0, 52],
+      "order": 13,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.09
+    },
+    {
+      "id": "horn",
+      "ar": "ذراع السيرفو",
+      "note": "تحوّل زاوية الخرج إلى حركة في الوصلة المتصلة بها.",
+      "material": "Nylon and steel",
+      "offset": [0, 0, 58],
+      "order": 14,
+      "ratio": 1,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24,
+      "pivot": [5.5, 0, 0]
+    }
+  ],
+  "unit": 5.2437,
+  "dimensions": {
+    "width": 35.65,
+    "height": 12.2,
+    "length": 33.56
+  }
+}

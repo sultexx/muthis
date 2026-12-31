@@ -4,15 +4,16 @@ Last change: 30 December 2026. `v6` holds `v6-m1`, `stage-3a` and milestone 2, t
 
 ## Stage lane, branch `stage`
 
-- **Implemented `stage-3a`.** One panel across turns, instant transition finish on a cut, local close reports,
-  pointing, values and part facts, visible corrections, three marks through idle + 6 s, voice setting and exit timer.
-- **Tested** 20 Node cases including all 62 core rows, 4 Python cases. `npm run joint` kept the same real panel
-  across four turns and a cut. See `examples/joint` and `examples/stage_messages`. Fake voice and pointer events.
-  Native no-activation style and 706 outside points passed. Reconnected with feed, exited after 5.45 s without.
-- **Measured** one Windows 125% display, RTX 4060 Laptop, 1920×1080 at 144 Hz. Panel open, ink 29.5 ms, cancel 29.9 ms.
-  717/717 intervals ≤20 ms, p95 8.7 ms. Still panel 0 frames, app 0.078% CPU. System CPU 11.4% idle, 26.6% moving.
-  Renderer 100/125/150% errors 1.02/1.39/1.42 px. At 39% initial system CPU one earlier scale run took 121.3 ms to show ink.
-- **Next** pilot motor. Live core integration belongs to the core lane. No new dependencies.
+- **Implemented** `stage-5a` after `stage-3`. `npm run library` opens 12 local GLBs including the DC motor and portable engine.
+  One part scene, 132 groups, Arabic and English aliases, cutaways, undo and common offline authoring tools. No new dependency.
+- **Tested** 26 Node cases incl. 62 core rows, 4 Python replay cases, Windows sessions, studio and web. Simulated voice, core and pointer. 706 outside probes.
+  725 swept pairs. Four styles, together, apart and beside the engine. See `stage/test/out/library.png` locally.
+  Up to 2,702,676 bytes and 72,968 triangles. First request 318-836 ms and after circuit 353-840 ms. CPU 10% at start. Before fixing rapid reopen, up to 5,129 ms under load.
+- **Measured** Windows 125%, RTX 4060 Laptop, 1920×1080 at 144 Hz with panel open. Ink 98.4 ms, cancel 58.6, mid-change 22.7.
+  706/706 within 20 ms, p95 10.4 ms. Still 0 GL calls/frames, app 0.328% CPU. System 11.3/23.6% still/moving.
+  Position errors 0.98/1.35/1.67 px at renderer 100/125/150% (100/150 simulated). Earlier ink incl. readback 117.5 ms before preparing the spare at startup.
+- **Next** Sultan reviews 5a before the 5b bench. Internal clearances and demos are illustrative. No stage blocker.
+- **Needed from the other lane** Resolve saved aliases before a new design, e.g. `{"t":"scene.open","scene":"part","set":{"id":"servo"}}`.
 
 ## Core lane, branch `v6`
 

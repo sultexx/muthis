@@ -18,7 +18,7 @@ export function attachTags(app, host) {
     for (const [id, d] of T) if (!seen.has(id)) { d.el.classList.remove('on'); T.delete(id); setTimeout(() => d.el.remove(), 260); }
     const C = scene.columns?.() || { l: R.x + R.w / 2 - 330, r: R.x + R.w / 2 + 330 }, lid = R.y + (scene.store.s.style === 'plan' ? 28 : 8);
     for (const side of ['left', 'right']) { // notes stand in a column at the side, each with a line to its part
-      const c = columns.filter(k => k.t.place === side); for (const k of c) { k.d.top ??= k.p[1]; k.d.top += (k.p[1] - k.d.top) * (Math.abs(k.p[1] - k.d.top) > 70 ? 0.1 : 0.008); } c.sort((a, b) => a.d.top - b.d.top); let floor = lid + 6;
+      const c = columns.filter(k => k.t.place === side); for (const k of c) { const target=k.t.labelY ?? k.p[1]; k.d.top ??= target; k.d.top += (target - k.d.top) * (Math.abs(target - k.d.top) > 70 ? 0.1 : 0.008); } c.sort((a, b) => a.d.top - b.d.top); let floor = lid + 6;
       for (const k of c) { const y = clamp(Math.max(floor, k.d.top - k.d.h / 2), lid, R.y + R.h - k.d.h - 8); floor = y + k.d.h + 7; const x = side === 'left' ? Math.max(R.x + 10, C.l - k.d.w) : Math.min(R.x + R.w - k.d.w - 10, C.r); k.x = x; k.y = y; k.d.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
     }
   }

@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto');
 const { monitor } = require('./display.cjs');
 
 const root = path.join(__dirname, '..');
+const shelf=require('./library.cjs').library(path.join(root,'parts'));
 const origin = 'muthis://stage';
 const map = '{"imports":{"three":"/node_modules/three/build/three.module.min.js"}}';
 const hash = createHash('sha256').update(map).digest('base64');
@@ -14,8 +15,9 @@ const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'tex
 const allowed = [
   /^\/tags\.css$/,
   /^\/desktop\/(ink|scene|studio|quiet)\.(html|mjs|css)$/,
-  /^\/desktop\/((motion|playback|preview|tools|calculation|facts)\.mjs|fonts\.css)$/,
+  /^\/desktop\/((joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
+  /^\/node_modules\/three\/examples\/jsm\/(loaders\/GLTFLoader|utils\/BufferGeometryUtils)\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,
   /^\/node_modules\/three\/build\/three\.(core|module)\.min\.js$/,
   /^\/node_modules\/@fontsource\/(playpen-sans-arabic|readex-pro)\/((arabic|latin)-(500|700)\.css|files\/[\w-]+\.woff2)$/
@@ -28,6 +30,10 @@ const webPreferences = {
 protocol.registerSchemesAsPrivileged([{ scheme: 'muthis', privileges: { standard: true, secure: true } }]);
 
 function localOnly() {
+  ipcMain.handle('part-asset', async (event,id)=>{
+    if (!event.senderFrame?.url.startsWith(origin+'/desktop/')) throw Error('part origin');
+    return shelf.asset(id);
+  });
   const local = session.fromPartition(webPreferences.partition);
   local.setPermissionRequestHandler((_wc, _name, respond) => respond(false));
   local.setPermissionCheckHandler(() => false);
@@ -80,12 +86,18 @@ async function overlay(report) {
     }
     return { view, wc, ready, send };
   };
-  let scene = null;
+  let scene=null, browsing=false, retire;
+  const standby=[];
   const pen = makeLayer('ink', 0);
   const resize = () => {
     const b=display();
     win.setBounds(b);
     for (const v of win.contentView.children) v.setBounds({ ...b, x: 0, y: 0 });
+    for(const panel of standby) {
+      const width=Math.round(Math.min(b.width*.8,b.height*1.07)),height=Math.round(b.height*.74);
+      panel.bounds={width,height,x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round(b.height*.055)};
+      panel.win.setBounds(panel.bounds);
+    }
     if (scene) {
       const r=scene.win.getBounds(), width=Math.min(r.width,b.width), height=Math.min(r.height,b.height);
       scene.win.setBounds({width,height,x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round((b.height-height)/2)});
@@ -94,24 +106,47 @@ async function overlay(report) {
   screen.on('display-metrics-changed', resize);
   screen.on('display-added', resize);
   screen.on('display-removed', resize);
-  function openPanel(name) {
+  function makePanel() {
     const b=display(), width=Math.round(Math.min(b.width*.8,b.height*1.07)), height=Math.round(b.height*.74);
     const bounds={x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round(b.height*.055),width,height};
     const panel=new BrowserWindow({ ...frameless, ...bounds, webPreferences, movable:true, focusable:false, title:'مطحس' });
     protect(panel);
     const wc=panel.webContents, ready=load(wc,'scene');
-    const item={name,win:panel,wc,ready,bounds,
+    const item={win:panel,wc,ready,bounds,
       send(m) { ready.then(()=>{if (scene===item) wc.send('message',m);},()=>{if(scene===item) closeScene(true);}); }};
-    const broken=()=>{if (scene===item) closeScene(true);};
+    const broken=()=>{
+      if (scene===item) closeScene(true);
+      const i=standby.indexOf(item);
+      if(i>=0) { standby.splice(i,1); if(!panel.isDestroyed())panel.destroy(); }
+    };
+    ready.catch(broken);
     wc.once('render-process-gone',broken);
-    item.timeout=setTimeout(broken,15000);
+    panel.once('closed',broken);
+    return item;
+  }
+  // Creating a renderer contends with a model's first draw. Replenish the
+  // empty documents in sequence only after reveal. While browsing the library
+  // keep a second one for close/reopen bursts. Neither requests any mesh.
+  async function replenish() {
+    while(!win.isDestroyed() && standby.length<(browsing?2:1)){
+      const panel=makePanel();
+      standby.push(panel);
+      try {await panel.ready;} catch {return;}
+    }
+  }
+  function openPanel(name) {
+    clearTimeout(retire);
+    if(name==='part')browsing=true;
+    const item=standby.shift()||makePanel();
+    item.name=name;
+    item.timeout=setTimeout(()=>{if(scene===item) closeScene(true);},15000);
     pen.send({t:'locate'});
-    panel.once('closed',()=>{ if (scene===item) closeScene(true); });
     return item;
   }
   function reveal(item) {
     const p=item.origin, to=item.bounds, b=display(), start=performance.now();
     item.opened=true;
+    item.refill=setTimeout(replenish,300);
     clearTimeout(item.timeout);
     const step=()=>{
       if (scene!==item) return;
@@ -151,6 +186,14 @@ async function overlay(report) {
     scene = null;
     clearInterval(old.grow);
     clearTimeout(old.timeout);
+    clearTimeout(old.refill);
+    if(!win.isDestroyed()){
+      retire=setTimeout(()=>{
+        browsing=false;
+        while(standby.length>1)standby.pop().win.destroy();
+        if(!scene)replenish();
+      },3000);
+    }
     if (!old.win.isDestroyed()) old.win.destroy();
     report(null,null,local?old.name:null);
   }
@@ -159,9 +202,15 @@ async function overlay(report) {
     ipcMain.off('scene-state', state);
     ipcMain.off('panel-action', action);
     closeScene();
+    clearTimeout(retire);
+    for(const item of standby.splice(0))item.win.destroy();
     pen.wc.close();
   });
-  await pen.ready;
+  // Prepare the first view and one replacement alongside the pen. Creating
+  // a WebGL context during the first explanation competes with ink readback.
+  // No mesh is requested here. A GPU failure still leaves the pen up.
+  standby.push(makePanel(),makePanel());
+  await Promise.all([pen.ready,...standby.map(item=>item.ready.catch(()=>{}))]);
   // The surface is click-through. Read the cursor in monitor-local DIPs without hooking input.
   let previous;
   const cursor = setInterval(() => {
@@ -205,7 +254,7 @@ async function ordinary(page) {
   await load(win.webContents,page);
   return win;
 }
-async function studio() {
+async function studio(compare=process.argv.includes('--motor')) {
   const win = new BrowserWindow({ width: 1260, height: 780, minWidth: 820, minHeight: 570,
     show: false, backgroundColor: '#0d2226', webPreferences });
   win.setMenu(null);
@@ -217,7 +266,10 @@ async function studio() {
   }));
   await load(win.webContents, 'studio');
   const checks=require('../dev/status.json').map(row=>({...row,checked_ms:Date.now()}));
-  win.webContents.send('message', { t:'recordings', turns, checks, values:require('./preferences.cjs').settings() });
+  // Read the small name index only. A mesh travels on explicit request.
+  const catalog=await shelf.list();
+  const library=process.argv.includes('--library');
+  win.webContents.send('message', { t:'recordings', compare, library, catalog, turns, checks, values:require('./preferences.cjs').settings() });
   win.show();
   return win;
 }

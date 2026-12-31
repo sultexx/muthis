@@ -1,0 +1,202 @@
+{
+  "id": "esp32_s3",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.42, 0.36],
+    "side": [1.5707963267948966, 0],
+    "front": [0, 0],
+    "apart": [0.78, 0.44]
+  },
+  "section": [
+    "shield"
+  ],
+  "joints": [],
+  "ar": "لوحة ESP32-S3",
+  "aliases": [
+    "إي إس بي",
+    "ESP32",
+    "S3",
+    "DevKitC-1",
+    "لوحة المتحكم"
+  ],
+  "projection": [-12.7, -31.37, 12.7, 31.37],
+  "headline": "25.40 × 62.74 mm    ·    2 × 22    ·    2.54 mm",
+  "detail": "صفّان للتوصيل ومنفذان للبرمجة والاتصال",
+  "demo": {
+    "period": 2,
+    "text": "نبض تجريبي لمؤشر اللوحة"
+  },
+  "labels": [
+    {
+      "id": "processor",
+      "text": "المتحكّم",
+      "anchor": [-2, 14, 4],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "antenna",
+      "text": "الهوائي",
+      "anchor": [5, 27, 2],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "facts": [
+    {
+      "url": "https://dl.espressif.com/dl/DXF_ESP32-S3-DevKitC-1_V1_20210312CB.pdf#page=1",
+      "page": 1,
+      "fact": "DevKitC-1 V1 drawing, 25.40 by 62.74 mm, two rows of 22 pins at 2.54 mm pitch, Boot, Reset, USB and UART."
+    },
+    {
+      "url": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide.html",
+      "page": "Key Component Description",
+      "fact": "USB to UART bridge, native USB interface and addressable RGB LED."
+    }
+  ],
+  "parts": [
+    {
+      "id": "board",
+      "ar": "لوحة الدارات",
+      "note": "تربط المكوّنات بمسارات نحاسية مطبوعة.",
+      "material": "FR-4 and copper",
+      "offset": [0, 0, 0],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.08
+    },
+    {
+      "id": "headers",
+      "ar": "صفّا الأرجل",
+      "note": "يوصّلان التغذية وإشارات المتحكّم بالدائرة الخارجية.",
+      "material": "Plated brass, polymer",
+      "offset": [0, 0, -12],
+      "order": 2,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24
+    },
+    {
+      "id": "module",
+      "ar": "لوحة الوحدة",
+      "note": "تحمل المتحكّم وذاكرته ودائرة الراديو.",
+      "material": "FR-4, copper",
+      "offset": [0, 0, 6],
+      "order": 3,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24
+    },
+    {
+      "id": "antenna",
+      "ar": "الهوائي المطبوع",
+      "note": "يرسل موجات الراديو ويستقبلها.",
+      "material": "Copper on laminate",
+      "offset": [0, 0, 12],
+      "order": 4,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24
+    },
+    {
+      "id": "processor",
+      "ar": "المتحكّم والذاكرة",
+      "note": "ينفّذ البرنامج ويتبادل البيانات مع الملحقات.",
+      "material": "Silicon and epoxy",
+      "offset": [0, 0, 12],
+      "order": 5,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24
+    },
+    {
+      "id": "shield",
+      "ar": "درع الراديو",
+      "note": "يحد من التداخل الكهرومغناطيسي حول الدائرة.",
+      "material": "Nickel silver",
+      "offset": [0, 0, 20],
+      "order": 6,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.08
+    },
+    {
+      "id": "uart",
+      "ar": "منفذ الاتصال التسلسلي",
+      "note": "يربط الحاسب بمحوّل الاتصال التسلسلي.",
+      "material": "Stainless steel, gold contacts",
+      "offset": [-6.824999999999999, -5, 9],
+      "order": 7,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24
+    },
+    {
+      "id": "usb",
+      "ar": "منفذ USB",
+      "note": "يتصل بوحدة USB داخل المتحكّم.",
+      "material": "Stainless steel, gold contacts",
+      "offset": [6.824999999999999, -5, 9],
+      "order": 8,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24
+    },
+    {
+      "id": "buttons",
+      "ar": "زرّا الإقلاع والضبط",
+      "note": "يحددان وضع الإقلاع ويعيدان تشغيل اللوحة.",
+      "material": "Steel, polymer",
+      "offset": [0, 0, 11],
+      "order": 9,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24
+    },
+    {
+      "id": "bridge",
+      "ar": "محوّل الاتصال",
+      "note": "يحوّل بيانات USB إلى إشارات تسلسلية.",
+      "material": "Silicon, tinned copper",
+      "offset": [0, 0, 7],
+      "order": 10,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24
+    },
+    {
+      "id": "led",
+      "ar": "مؤشر ضوئي",
+      "note": "يعرض إشارة ضوئية يتحكم بها البرنامج.",
+      "material": "LED and diffuser",
+      "offset": [0, 0, 10],
+      "order": 11,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "pulse": [0, 0.42]
+    }
+  ],
+  "unit": 6.9621,
+  "dimensions": {
+    "width": 25.4,
+    "height": 63.57,
+    "length": 12.68
+  }
+}

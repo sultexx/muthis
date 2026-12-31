@@ -5,7 +5,10 @@
   "scripts": {
     "start": "node desktop/start.cjs",
     "studio": "electron . --studio",
+    "library": "electron . --studio --library",
+    "motor": "electron . --studio --motor",
     "review": "electron test/studio.cjs",
+    "parts": "node test/geometry.mjs && electron test/parts.cjs && electron test/compare.cjs",
     "joint": "electron test/joint.cjs",
     "panel": "electron test/panel.cjs",
     "body": "electron test/body.cjs",

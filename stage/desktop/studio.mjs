@@ -6,7 +6,7 @@ const catalog = {
   tools: ['الأدوات','أمثلة محاكية',{search:'يبحث',open_page:'يفتح صفحة',run_code:'يشغّل كود',read_file:'يقرأ ملف',ask_document:'يسأل مستند',look:'يشوف الشاشة',build:'يبني مجسم',pair:'أداتان معًا',failed:'تعذّر التشغيل',unknown:'أداة جديدة'}],
   marks: ['العلامات','رسم بالريشة',{circle:'دائرة',underline:'خط تحت الكلمة',arrow:'سهم',point:'نقطة',
     box:'إطار',bracket:'قوس وملاحظة',correct:'تصحيح',number:'ترتيب الخطوات'}],
-  scenes: ['المشاهد','المجسّمات',{engine:'محرك',gears:'ترسان',circuit:'دائرة كهربائية',rc:'شحن المكثّف',cpu:'معالج',search:'بحث وحساب تجريبي'}],
+  scenes: ['المشاهد','المجسّمات',{engine:'محرك رباعي الأشواط',part:'محرك تيار مستمر',compare:'المحركان جنبًا لجنب',gears:'ترسان',circuit:'دائرة كهربائية',rc:'شحن المكثّف',cpu:'معالج',search:'بحث وحساب تجريبي'}],
   turns: ['الأدوار','تسجيلات تجريبية',{course:'موعد التسليم',editor:'المحرر',route:'خريطة المعرض',interrupt:'مقاطعة الشرح',engine:'شرح المحرك'}],
   windows: ['النوافذ','معاينة محلية',{welcome:'دليل F9',settings:'الإعدادات',status:'قبل الفحص',demo:'فحص تجريبي'}]
 };
@@ -20,7 +20,9 @@ const tools = {
 const icons = {cut:'listening',search:'search',open_page:'open',run_code:'run',read_file:'read',ask_document:'read',
   look:'look',build:'build',failed:'trouble',pair:'search',unknown:'idle'};
 let group='states', pick='pointing', style='ink', recordings, scene, queue, last;
-let preferences, checks, sceneTime=0, frameId;
+let reference, preferences, checks, sceneTime=0, frameId;
+let libraryIndex=[], alongside=false;
+const searchable=text=>text.normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\s_-]/g,'');
 const surface = $('surface'), desk = $('desk');
 function icon(node, name) {
   const svg = node.id==='logo' ? node : el('svg',{viewBox:'-62 -62 124 124'},node);
@@ -54,13 +56,20 @@ function menu() {
     group=key; pick=Object.keys(catalog[group][2])[0]; menu(); start();
   });
   $('section').textContent=catalog[group][1];
+  $('libraryBar').hidden=group!=='library';
+  $('filter').value='';
+  $('empty').hidden=true;
+  $('items').scrollTop=0;
   buttons('items',catalog[group][2],pick,key=>{pick=key; select(); start();});
-  $('styles').hidden=group!=='scenes';
+  $('styles').hidden=!['scenes','library'].includes(group);
+  $('items').classList.toggle('library',group==='library');
+  $('items').parentElement.scrollTop=0;
   buttons('styles',styles,style,key=>{
     style=key; select();
     if (scene) {
       player.playing=true;
-      send({t:'scene.set',scene:pick,set:{style}});
+      send({t:'scene.set',scene:group==='library'||pick==='compare'?'part':pick,set:{style}});
+      reference?.contentWindow.previewMessage?.({t:'scene.set',scene:'engine',set:{style}});
       status();
     } else start();
   });
@@ -69,7 +78,37 @@ function select() {
   for (const id of ['items','styles']) for (const b of $(id).children)
     b.setAttribute('aria-pressed',b.dataset.key===(id==='items'?pick:style));
 }
-function close() { scene?.remove(); scene=null; queue=[]; sceneTime=0; }
+function closeReference() {
+  reference?.remove(); reference=null; desk.classList.remove('compare');
+}
+function close() { closeReference(); scene?.remove(); scene=null; queue=[]; sceneTime=0; }
+function compare() {
+  if (!scene || reference) return;
+  desk.classList.add('compare');
+  const engine=reference=document.createElement('iframe');
+  engine.id='reference';
+  engine.title=catalog.scenes[2].engine;
+  engine.onload=()=>{
+    if(reference!==engine) return;
+    engine.contentWindow.previewMessage({t:'scene.open',scene:'engine',set:{style,speed:.48}});
+    renderScene();
+  };
+  engine.src='scene.html';
+  desk.insertBefore(engine,surface);
+}
+$('filter').oninput=()=>{
+  const query=searchable($('filter').value);
+  const matches=new Set(libraryIndex.filter(r=>[r.id,r.name,...r.aliases].some(s=>searchable(s).includes(query))).map(r=>r.id));
+  for(const button of $('items').children) button.hidden=!matches.has(button.dataset.key);
+  $('empty').hidden=matches.size!==0;
+};
+$('versus').onclick=()=>{
+  alongside=!alongside;
+  $('versus').setAttribute('aria-pressed',alongside);
+  if(!alongside) closeReference();
+  else if (scene) compare();
+  else start();
+};
 const ink = m => surface.contentWindow.previewMessage(m);
 function reserveEditor() {
   // The preview knows its own sample text. Never inspect another application's contents.
@@ -80,10 +119,25 @@ function reserveEditor() {
   });
   ink({t:'layout',textRight:$('editor').hidden?0:Math.max(0,...edges)});
 }
-window.previewReport = (_turn, fields) => {
-  if (scene) { scene.dataset.name=fields.scene; scene.dataset.style=fields.state.style; }
+window.previewReport = (_turn, fields, frame) => {
+  if (!frame) return;
+  frame.dataset.name=fields.scene;
+  frame.dataset.style=fields.state.style;
+  frame.dataset.id=fields.state.id||'';
+  if (group==='library' && frame===scene && fields.state.style!==style) {
+    style=fields.state.style; select();
+    reference?.contentWindow.previewMessage?.({t:'scene.set',scene:'engine',set:{style}});
+  }
 };
-window.previewAction = (type,b) => {
+window.previewAction = (type,b,frame) => {
+  if (reference && frame===reference) {
+    if (type==='close'||type==='broken') {
+      closeReference();
+      alongside=false;
+      $('versus').setAttribute('aria-pressed','false');
+    }
+    return;
+  }
   if ($('quiet')) {
     if (type==='setting') { preferences[b.key]=b.value; ink({t:'preferences',values:preferences}); }
     if (type==='close' || type==='done') $('quiet').remove();
@@ -92,12 +146,12 @@ window.previewAction = (type,b) => {
   if (!scene) return;
   if (type==='close' || type==='broken') close();
   if (type==='broken') ink({t:'say',id:0,text:'تعذّر عرض المجسّم. جرّب فتحه من جديد.',dur_ms:3000});
-  if (type==='bounds') {
+  if (type==='bounds' && !reference) {
     const w=Math.min(desk.clientWidth,Math.max(380,b.width)), h=Math.min(desk.clientHeight,Math.max(300,b.height));
     Object.assign(scene.style,{left:Math.max(0,Math.min(desk.clientWidth-w,b.x))+'px',
       top:Math.max(0,Math.min(desk.clientHeight-h,b.y))+'px',width:w+'px',height:h+'px'});
   }
-  if (type==='origin' && !b.calm) {
+  if (type==='origin' && !b.calm && !reference) {
     const x=b.x-scene.offsetLeft-scene.offsetWidth/2,y=b.y-scene.offsetTop-scene.offsetHeight/2;
     scene.animate([{transform:'translate('+x+'px,'+y+'px) scale(.06)',opacity:.1},{transform:'none',opacity:1}],
       {duration:330,easing:'ease-out'});
@@ -106,6 +160,7 @@ window.previewAction = (type,b) => {
 function send(m) {
   if (m.t==='scene.close' || m.t==='offline') close();
   if (scene && ['turn.start','turn.cancel'].includes(m.t)) {
+    reference?.contentWindow.previewMessage?.(m);
     if (m.t==='turn.cancel') scene.getAnimations().forEach(a=>a.finish());
     if (scene.contentWindow.previewMessage) scene.contentWindow.previewMessage(m);
     else queue.push(m);
@@ -114,7 +169,7 @@ function send(m) {
     close();
     const frame = scene = document.createElement('iframe');
     frame.id='model';
-    frame.title=catalog.scenes[2][m.scene];
+    frame.title=group==='library'?catalog.library[2][pick]:catalog.scenes[2][m.scene];
     frame.onload=()=>{
       if (scene!==frame) return;
       for (const op of queue.splice(0)) frame.contentWindow.previewMessage(op);
@@ -123,6 +178,7 @@ function send(m) {
     };
     frame.src='scene.html';
     desk.insertBefore(frame,surface);
+    if (pick==='compare' || (group==='library' && alongside)) compare();
   }
   if (/^scene\.|^undo$|^redo$/.test(m.t)) {
     if (scene?.contentWindow?.previewMessage) scene.contentWindow.previewMessage(m);
@@ -142,6 +198,7 @@ function tick(dt) {
 // A manual step can span several seconds of ink. Submit only one GPU frame.
 function renderScene() {
   scene?.contentWindow?.previewClock?.tick(sceneTime);
+  reference?.contentWindow?.previewClock?.tick(sceneTime);
   sceneTime=0;
 }
 const player = new Player(send,tick);
@@ -167,7 +224,7 @@ function start() {
   close();
   $('quiet')?.remove();
   const turn=group==='turns';
-  $('editor').hidden=turn || group==='scenes' || group==='windows' || (group==='tools' && pick==='pair');
+  $('editor').hidden=turn || group==='scenes' || group==='library' || group==='windows' || (group==='tools' && pick==='pair');
   $('sample').hidden=!turn || pick==='engine';
   ink({t:'turn.start'});
   reserveEditor();
@@ -186,11 +243,14 @@ function start() {
       desk.append(frame);
     }
     const mark=(kind,at=0)=>add(at,'mark',{id:1,kind,box:box('typo')});
+    if (group==='library') add(0,'scene.open',{scene:'part',set:{id:pick,style}});
     if (group==='scenes') {
       const set={style};
       if (pick==='engine' || pick==='gears') set.speed=.55;
       if (pick==='rc') set.run=true;
-      add(0,'scene.open',{scene:pick,set});
+      const motor=pick==='compare'||pick==='part';
+      if (motor) Object.assign(set,{id:'dc_motor',speed:1,cut:true});
+      add(0,'scene.open',{scene:motor?'part':pick,set});
       if (pick==='search') {
         add(0,'tool',{id:1,name:'search',state:'started',detail:'Tavily'});
         add(900,'tool',{id:1,name:'search',state:'finished',detail:'espressif.com',ms:900});
@@ -279,6 +339,11 @@ addEventListener('keydown',e=>{
 window.stage.receive(async m=>{
   if (m.t!=='recordings') return;
   recordings=m.turns;
+  libraryIndex=m.catalog;
+  const items=Object.fromEntries(m.catalog.map(p=>[p.id,p.name]));
+  catalog.library=['المكتبة','المجسّمات · '+m.catalog.length,items];
+  if(m.library) {group='library';pick=items.drone?'drone':Object.keys(items)[0];style='real';}
+  if (m.compare) {group='scenes';pick='compare';style='real';}
   preferences=m.values;
   checks=Object.fromEntries(m.checks.map(item=>[item.service,item]));
   menu();
@@ -286,7 +351,7 @@ window.stage.receive(async m=>{
   // Hold the first completed example for inspection until the next interaction.
   surface.onload=()=>{
     start();
-    player.end=1600;
+    if (!m.compare && !m.library) player.end=1600;
     new ResizeObserver(reserveEditor).observe(desk);
   };
   surface.src='ink.html';

@@ -1,0 +1,168 @@
+{
+  "id": "motor_driver",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.42, 0.36],
+    "side": [1.5707963267948966, 0],
+    "front": [0, 0],
+    "apart": [0.78, 0.44]
+  },
+  "section": [
+    "package"
+  ],
+  "joints": [],
+  "ar": "مشغّل محركين",
+  "aliases": [
+    "DRV8833",
+    "محركين",
+    "motor driver",
+    "درايفر",
+    "H bridge",
+    "جسر مزدوج"
+  ],
+  "projection": [-6.35, -10.16, 6.35, 10.16],
+  "headline": "DRV8833    ·    2.7 – 10.8 V    ·    12.7 × 20.32 mm",
+  "detail": "جسران لتغيير اتجاه التيار في محركين",
+  "demo": {
+    "period": 2.4,
+    "text": "توضيح مبسّط لتبديل قطري الجسر لتغيير الاتجاه"
+  },
+  "facts": [
+    {
+      "url": "https://www.pololu.com/product/2130/specs",
+      "page": "Dimensions and general specifications",
+      "fact": "0.5 by 0.8 inches, two channels, 2.7 to 10.8 V supply."
+    },
+    {
+      "url": "https://www.ti.com/lit/ds/symlink/drv8833.pdf#page=1",
+      "page": 1,
+      "fact": "Dual H-bridge motor driver."
+    }
+  ],
+  "labels": [
+    {
+      "id": "bridgeA",
+      "text": "الجسر الأول",
+      "anchor": [-1.2, 0, 1.6],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "bridgeB",
+      "text": "الجسر الثاني",
+      "anchor": [1.2, 0, 1.6],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "parts": [
+    {
+      "id": "board",
+      "ar": "اللوحة",
+      "note": "توصل التغذية والتحكم بطرفي كل محرك.",
+      "material": "FR-4 and copper",
+      "offset": [0, 0, 0],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24
+    },
+    {
+      "id": "pins",
+      "ar": "الأرجل",
+      "note": "تحمل إشارات الدخل والخرج وخطوط القدرة.",
+      "material": "Gold plated brass",
+      "offset": [0, 0, -10],
+      "order": 2,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24
+    },
+    {
+      "id": "frame",
+      "ar": "الإطار والأطراف",
+      "note": "يربط الشريحة بمسارات اللوحة ويبدد حرارتها.",
+      "material": "Tinned copper",
+      "offset": [0, 0, 3],
+      "order": 3,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24
+    },
+    {
+      "id": "package",
+      "ar": "غلاف الشريحة",
+      "note": "يعزل الدارات الدقيقة ويحميها.",
+      "material": "Moulding epoxy",
+      "offset": [0, 0, 11],
+      "order": 4,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.08
+    },
+    {
+      "id": "bridgeA",
+      "ar": "الجسر الأول",
+      "note": "يبدّل اتجاه التيار بين طرفي المحرك.",
+      "material": "Silicon, aluminium",
+      "offset": [-3, 0, 7],
+      "order": 5,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "pulse": [0, 0.45]
+    },
+    {
+      "id": "bridgeB",
+      "ar": "الجسر الثاني",
+      "note": "يبدّل اتجاه التيار بين طرفي المحرك.",
+      "material": "Silicon, aluminium",
+      "offset": [3, 0, 7],
+      "order": 6,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24,
+      "pulse": [0.5, 0.95]
+    },
+    {
+      "id": "capacitors",
+      "ar": "المكثّفات",
+      "note": "تخفف تغير الجهد عند تبديل التيار.",
+      "material": "Ceramic, plated contacts",
+      "offset": [0, 4, 5],
+      "order": 7,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24
+    },
+    {
+      "id": "protection",
+      "ar": "حماية التغذية",
+      "note": "تحد من أثر عكس قطبية التغذية.",
+      "material": "MOSFET and passives",
+      "offset": [0, -4, 5],
+      "order": 8,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24
+    }
+  ],
+  "unit": 2.6362,
+  "dimensions": {
+    "width": 12.7,
+    "height": 20.32,
+    "length": 10.99
+  }
+}

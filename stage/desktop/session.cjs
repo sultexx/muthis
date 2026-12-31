@@ -1,6 +1,7 @@
 // Only the main process sees the address. The renderer never creates a socket.
 const { health,setting } = require('./preferences.cjs');
 const scenes = [
+  ['part','Named model by id • select, isolate, cut, explode, speed, cam'],
   ['engine', 'Four-stroke cutaway engine • stroke, speed, explode, cam, pv'],
   ['gears', 'Pair of gears • tooth counts z1 and z2, speed, explode'],
   ['circuit', 'DC voltage and currents • R1 through R4, step, height, flow'],

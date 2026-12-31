@@ -1,0 +1,230 @@
+{
+  "id": "drone",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.21, -0.81],
+    "side": [1.5707963267948966, 0.15],
+    "front": [0, 0],
+    "apart": [0.64, -0.98]
+  },
+  "section": [
+    "battery",
+    "cans"
+  ],
+  "joints": [
+    {
+      "from": "prop1",
+      "to": "prop2",
+      "ratio": -1
+    },
+    {
+      "from": "prop2",
+      "to": "prop3",
+      "ratio": -1
+    },
+    {
+      "from": "prop3",
+      "to": "prop4",
+      "ratio": -1
+    }
+  ],
+  "ar": "طائرة رباعية المراوح",
+  "aliases": [
+    "درون",
+    "درون رباعي",
+    "كوادكوبتر",
+    "drone",
+    "Crazyflie 2.1",
+    "quadcopter"
+  ],
+  "projection": [-32.5269, -32.5269, 32.5269, 32.5269],
+  "dimensionLine": [-32.5269, -32.5269, 32.5269, 32.5269],
+  "table": true,
+  "headline": "92 mm    ·    4 × Ø 45 mm    ·    Ø 7 mm",
+  "detail": "المسافة بين محورين متقابلين · قطر المروحة · قطر المحرّك",
+  "demo": {
+    "period": 0.69,
+    "text": "عرض بطيء · المروحتان المتقابلتان تدوران في الاتجاه نفسه"
+  },
+  "facts": [
+    {
+      "url": "https://www.bitcraze.io/products/old-products/crazyflie-2-1/",
+      "page": "Specifications",
+      "fact": "Crazyflie 2.1 reference. Opposite motor spacing 92 mm and 29 mm height including feet."
+    },
+    {
+      "url": "https://www.bitcraze.io/documentation/hardware/motor_7mm/motor_7mm-datasheet.pdf#page=1",
+      "page": 1,
+      "fact": "7 mm brushed motor, shaft 0.8 mm."
+    },
+    {
+      "url": "https://store.bitcraze.io/products/propeller-pack",
+      "page": "Specifications",
+      "fact": "Counter-rotating 45 mm propellers."
+    }
+  ],
+  "labels": [
+    {
+      "id": "flight",
+      "text": "متحكّم الطيران",
+      "anchor": [-5, 5, 2],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "prop1",
+      "text": "المروحة",
+      "anchor": [32.5, 32.5, 11],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "parts": [
+    {
+      "id": "frame",
+      "ar": "الهيكل والأذرع",
+      "note": "تصل الأذرع حوامل المحركات بلوحة الطيران.",
+      "material": "FR-4 and composite",
+      "offset": [0, 0, -24],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.1
+    },
+    {
+      "id": "motors",
+      "ar": "ملفات المحركات",
+      "note": "تولّد عزمًا لتدوير المراوح الأربع.",
+      "material": "Copper and steel",
+      "offset": [0, 0, 0],
+      "order": 2,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24
+    },
+    {
+      "id": "cans",
+      "ar": "أغلفة المحرّكات",
+      "note": "تحمل المغناطيسات المحيطة بالملفات.",
+      "material": "Steel and ferrite",
+      "offset": [0, 0, -64],
+      "order": 3,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.1
+    },
+    {
+      "id": "mounts",
+      "ar": "حوامل المحرّكات",
+      "note": "تحمي أطراف المحركات وتثبتها في مواضعها.",
+      "material": "Glass filled polymer",
+      "offset": [0, 0, -38],
+      "order": 4,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24
+    },
+    {
+      "id": "flight",
+      "ar": "متحكّم الطيران",
+      "note": "يضبط سرعات المحركات للاستقرار وتغيير الاتجاه.",
+      "material": "Silicon and copper",
+      "offset": [0, 0, 15],
+      "order": 5,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24
+    },
+    {
+      "id": "imu",
+      "ar": "حسّاس الحركة",
+      "note": "يقيس التسارع والسرعة الزاوية لتقدير ميل الطائرة.",
+      "material": "MEMS package",
+      "offset": [0, 0, 22],
+      "order": 6,
+      "ratio": 0,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24
+    },
+    {
+      "id": "battery",
+      "ar": "حزمة التغذية",
+      "note": "تغذّي لوحة الطيران والمحركات.",
+      "material": "Pouch laminate, polymer and leads",
+      "offset": [0, 0, 32],
+      "order": 7,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.1
+    },
+    {
+      "id": "prop1",
+      "ar": "المروحة 1",
+      "note": "تدفع الهواء إلى أسفل عند الدوران.",
+      "material": "Moulded polymer",
+      "offset": [0, 0, 45],
+      "order": 8,
+      "ratio": -1,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24,
+      "pivot": [32.526911934581186, 32.526911934581186, 0]
+    },
+    {
+      "id": "prop2",
+      "ar": "المروحة 2",
+      "note": "تدفع الهواء إلى أسفل عند الدوران.",
+      "material": "Moulded polymer",
+      "offset": [0, 0, 45],
+      "order": 9,
+      "ratio": 1,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24,
+      "pivot": [-32.526911934581186, 32.526911934581186, 0]
+    },
+    {
+      "id": "prop3",
+      "ar": "المروحة 3",
+      "note": "تدفع الهواء إلى أسفل عند الدوران.",
+      "material": "Moulded polymer",
+      "offset": [0, 0, 45],
+      "order": 10,
+      "ratio": -1,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24,
+      "pivot": [-32.52691193458119, -32.526911934581186, 0]
+    },
+    {
+      "id": "prop4",
+      "ar": "المروحة 4",
+      "note": "تدفع الهواء إلى أسفل عند الدوران.",
+      "material": "Moulded polymer",
+      "offset": [0, 0, 45],
+      "order": 11,
+      "ratio": 1,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.24,
+      "pivot": [32.52691193458118, -32.52691193458119, 0]
+    }
+  ],
+  "unit": 15.32,
+  "dimensions": {
+    "width": 107.587,
+    "height": 105.14,
+    "length": 29
+  }
+}

@@ -1,0 +1,230 @@
+{
+  "id": "stepper",
+  "author": "Mut'his stage",
+  "source": "make.mjs",
+  "license": "Apache-2.0",
+  "units": "mm",
+  "drawing": "Original teaching model. Reference dimensions are listed in facts. Internal clearances, circuits and section boundaries are illustrative.",
+  "views": {
+    "auto": [0.42, 0.36],
+    "side": [1.5707963267948966, 0],
+    "front": [0, 0],
+    "apart": [0.78, 0.44]
+  },
+  "section": [
+    "cover",
+    "barrel"
+  ],
+  "joints": [
+    {
+      "from": "rotor",
+      "to": "gear1",
+      "ratio": -0.28125
+    },
+    {
+      "from": "gear1",
+      "to": "gear2",
+      "ratio": -0.5
+    },
+    {
+      "from": "gear2",
+      "to": "gear3",
+      "ratio": -0.3333333333333333
+    },
+    {
+      "from": "gear3",
+      "to": "output",
+      "ratio": -0.3333333333333333
+    }
+  ],
+  "ar": "محرك خطوات",
+  "aliases": [
+    "ستبر",
+    "28BYJ-48",
+    "Stepper",
+    "خطوي",
+    "محرك خطوي"
+  ],
+  "projection": [-14, -14, 14, 14],
+  "headline": "28BYJ-48    ·    5 V    ·    4 Φ    ·    64 : 1",
+  "detail": "نسخة بنسبة تخفيض ٦٤ إلى ١ · نصف الخطوة يحرّك الدوّار ٥٫٦٢٥ درجة",
+  "demo": {
+    "period": 2.7,
+    "steps": 64,
+    "text": "حركة مبطّأة · ٤٠٩٦ نصف خطوة لدورة خرج واحدة"
+  },
+  "facts": [
+    {
+      "url": "https://www.mouser.com/datasheet/2/813/step_motor_5v_28byj48_datasheet-3412809.pdf#page=1",
+      "page": 1,
+      "fact": "5 V, four phases, nominal 1/64 reduction. Housing diameter 28 mm, depth 19 mm, mounting pitch 35 mm."
+    },
+    {
+      "url": "https://cookierobotics.com/042/",
+      "page": "Gear train and stator",
+      "fact": "Measured variant with 9:32, 11:22, 9:27, 8:24, ratio 1:64. Two windings and four claw plates."
+    }
+  ],
+  "labels": [
+    {
+      "id": "coilA",
+      "text": "الملف الأول",
+      "anchor": [-11.9, 2, -5.4],
+      "place": "left",
+      "tone": "#0f9c92"
+    },
+    {
+      "id": "gear1",
+      "text": "الترس المركّب",
+      "anchor": [6, 1, 2],
+      "place": "right",
+      "tone": "#f2380a"
+    }
+  ],
+  "parts": [
+    {
+      "id": "back",
+      "ar": "القاعدة المعدنية",
+      "note": "تسند العضو الدوّار وتحمل ملفات المحرّك.",
+      "material": "Pressed steel",
+      "offset": [0, 0, -40],
+      "order": 1,
+      "ratio": 0,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24
+    },
+    {
+      "id": "barrel",
+      "ar": "الغلاف",
+      "note": "يوفّر مسارًا مغناطيسيًا ويحيط بالملفات.",
+      "material": "Drawn steel",
+      "offset": [0, 0, -31],
+      "order": 2,
+      "ratio": 0,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.09
+    },
+    {
+      "id": "leads",
+      "ar": "أسلاك الأطوار",
+      "note": "تصل أربعة أطوار وطرفًا مشتركًا بدارة القيادة.",
+      "material": "PVC and copper",
+      "offset": [0, -9, -8],
+      "order": 3,
+      "ratio": 0,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24
+    },
+    {
+      "id": "coilA",
+      "ar": "الملف الأول",
+      "note": "يولّد تياره مجالًا يستقطب أسنان الصفائح المحيطة.",
+      "material": "Copper and electrical steel",
+      "offset": [0, 0, -13],
+      "order": 4,
+      "ratio": 0,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.048,
+      "pulse": [0, 0.5]
+    },
+    {
+      "id": "coilB",
+      "ar": "الملف الثاني",
+      "note": "يولّد تياره مجالًا يستقطب أسنان الصفائح المحيطة.",
+      "material": "Copper and electrical steel",
+      "offset": [0, 0, -6],
+      "order": 5,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.048,
+      "pulse": [0.5, 1]
+    },
+    {
+      "id": "rotor",
+      "ar": "المغناطيس الدوّار",
+      "note": "تتبّع أقطابه المجال المتغيّر بخطوات صغيرة.",
+      "material": "Ferrite and shaft",
+      "offset": [0, 0, 9],
+      "order": 6,
+      "ratio": 1,
+      "tint": "#eaf8ff",
+      "fill": "#daebef",
+      "density": 0.24
+    },
+    {
+      "id": "gear1",
+      "ar": "الترس المركّب 1",
+      "note": "يستقبل الحركة على 32 سنًا ويخفّض السرعة.",
+      "material": "Nylon and steel",
+      "offset": [0, 0, 21],
+      "order": 7,
+      "ratio": -0.28125,
+      "tint": "#47c4fa",
+      "fill": "#aadcee",
+      "density": 0.24,
+      "pivot": [5.125, 0, 0]
+    },
+    {
+      "id": "gear2",
+      "ar": "الترس المركّب 2",
+      "note": "يستقبل الحركة على 22 سنًا ويخفّض السرعة.",
+      "material": "Nylon and steel",
+      "offset": [0, 0, 27],
+      "order": 8,
+      "ratio": 0.140625,
+      "tint": "#ff9875",
+      "fill": "#ffc19c",
+      "density": 0.24,
+      "pivot": [0.175, 0, 0]
+    },
+    {
+      "id": "gear3",
+      "ar": "الترس المركّب 3",
+      "note": "يستقبل الحركة على 27 سنًا ويخفّض السرعة.",
+      "material": "Nylon and steel",
+      "offset": [0, 0, 33],
+      "order": 9,
+      "ratio": -0.046875,
+      "tint": "#51edbf",
+      "fill": "#abdecf",
+      "density": 0.24,
+      "pivot": [-3.681315317748914, 3.780057164924242, 0]
+    },
+    {
+      "id": "output",
+      "ar": "ترس الخرج والمحور",
+      "note": "يستقبل الحركة على 24 سنًا ويخفّض السرعة.",
+      "material": "Nylon and steel",
+      "offset": [0, 0, 39],
+      "order": 10,
+      "ratio": 0.015625,
+      "tint": "#ffcb62",
+      "fill": "#ffe0a6",
+      "density": 0.24,
+      "pivot": [0, 8, 0]
+    },
+    {
+      "id": "cover",
+      "ar": "غطاء التخفيض",
+      "note": "يحمل جلبة المحور وأذني تثبيت المحرّك.",
+      "material": "Steel and sintered bronze",
+      "offset": [0, 0, 53],
+      "order": 11,
+      "ratio": 0,
+      "tint": "#ada0ff",
+      "fill": "#c9c5ed",
+      "density": 0.12
+    }
+  ],
+  "unit": 6.6254,
+  "dimensions": {
+    "width": 41.8,
+    "height": 42.476,
+    "length": 28.95
+  }
+}
