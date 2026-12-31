@@ -9,7 +9,7 @@ import weakref
 import pytest
 from fakes import FakeSession, Rig, fake_eyes
 
-from muthis.v6 import app
+from muthis.v6 import app, ocr
 from muthis.v6.ocr import Page
 from muthis.v6.screen import Eyes, thumb
 from muthis.v6.voice import Voice
@@ -195,3 +195,12 @@ async def test_a_question_that_is_over_leaves_nothing_in_the_memory(ending):
         assert first() is None, "the question is still held"
     finally:
         gc.enable()
+
+
+async def test_the_pictures_for_the_recognition_are_given_back(monkeypatch):
+    pytest.importorskip("winrt.windows.media.ocr")
+    from PIL import Image
+    made, make = [], ocr._bitmap
+    monkeypatch.setattr(ocr, "_bitmap", lambda *a: made.append(make(*a)) or made[-1])
+    await Page.read(Image.new("RGB", (320, 200), "white")).lines()
+    assert [bitmap.pixel_width for bitmap in made] == [0] * 4, "a picture that was given back has no size"

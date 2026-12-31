@@ -78,7 +78,10 @@ async def _read(bitmap, tag: str, scale: float) -> list[Line]:
     engine = OcrEngine.try_create_from_language(Language(tag))
     if engine is None:
         return []
-    result = await engine.recognize_async(bitmap)
+    try:
+        result = await engine.recognize_async(bitmap)
+    finally:
+        bitmap.close()                  # else Windows keeps a part of every picture: 0.5 MB for each question of a half hour
     lines = []
     for line in result.lines:
         words = []
