@@ -10,11 +10,15 @@ looks, and starts the next task in a new chat.
 |---|---|---|
 | 1, 2 | the window, the character and the whole interface. Sultan approved the look on 30 December | `stage-2`, done |
 | 3 | the stage's half of the first joint turn, then the DC motor | `stage-3a`, `stage-3` |
+| 5a | first part library | `stage-5a`, done |
+| 7 | first-frame measurement and preparation, then one surface, results, moods and endurance | `stage-7a`, `stage-7` |
 | 4 | a board for any question | `stage-4` |
-| 5 | the part library, in batches | `stage-5a` and on |
+| 5b onward | the part library, in batches | `stage-5b` and on |
 | 6 | models from numbers | `stage-6` |
 
-Task 4 starts after a joint turn has worked on Sultan's laptop. A second part starts after he has judged the motor.
+Task 7 precedes 4, 5b and 6. The pen window hosts a persistent 3D view under the ink. No native scene panels.
+Engine, gears and parts float. Diagrams, plans and results sit on paper. Only objects, controls and sheets take hits.
+Pin holds position. Results and the scene survive F9. A still surface draws no frames.
 
 ## What is agreed
 
@@ -52,7 +56,7 @@ The engine scene is the quality bar for every model. To see it, follow `test/REA
 
     node run.js out 1280 720 1 '[["",3000,"ink"],["say:خله حقيقي",9000,"real"],["say:فكّه",7000,"apart"],["say:خله مخطط",9000,"plan"],["say:بالأشعة",9000,"xray"]]' engine
 
-The targets of task 1 hold for good: 95% of the frames within 20 ms, processor below 1% when nothing moves, a mark within
+Measure from receipt including cold starts. P95 16.7 ms, P99 33 ms, no stall over 100 ms, idle below 1%, a mark within
 100 ms, every mark, caption and tool gone within 100 ms after `turn.cancel` while an open scene stays, marks within 3 pixels
 at 100, 125 and 150%, and the window never in a screen capture. Measure again at the end of every task, and report what you got, also when it is worse.
 
@@ -66,10 +70,9 @@ code: the pin, and marks that go with their sentence.
 
 1. **The scene outlives the turn.** `turn.start`, `turn.cancel` and `idle` leave it open. It ends with its ×, with `scene.close`
    or another `scene.open` from the core, when it breaks, or when the core goes away. After `turn.cancel` a transition that is
-   running goes to its end at once, and nothing of the old turn changes the scene later. The pin button is not needed any more.
+   running goes to its end at once, and nothing of the old turn changes the scene later.
 2. **The core knows.** His × and a scene that broke send `scene.close`.
-3. **A still panel costs nothing.** `scene.mjs` draws on every frame today, also when nothing moves. That was hidden, because the
-   panel closed with every answer.
+3. **A still scene costs nothing.**
 4. **What is under his mouse** goes out as `pointing` in `scene.state`, so that «وش هذا؟» can mean a part.
 5. **No value changes in silence.** `clean` in `core.js` turns 6 ohm into 100 and tells nobody. Name it in `dropped`, and let the
    resistors go from 1 ohm to 1 megohm.

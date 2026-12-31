@@ -15,7 +15,7 @@ const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'tex
 const allowed = [
   /^\/tags\.css$/,
   /^\/desktop\/(ink|scene|studio|quiet)\.(html|mjs|css)$/,
-  /^\/desktop\/((joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
+  /^\/desktop\/((pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/node_modules\/three\/examples\/jsm\/(loaders\/GLTFLoader|utils\/BufferGeometryUtils)\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,
@@ -23,7 +23,7 @@ const allowed = [
   /^\/node_modules\/@fontsource\/(playpen-sans-arabic|readex-pro)\/((arabic|latin)-(500|700)\.css|files\/[\w-]+\.woff2)$/
 ];
 const webPreferences = {
-  partition: 'muthis',
+  partition: 'muthis', additionalArguments: process.argv.includes('--first')?['--first']:[],
   preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true,
   nodeIntegration: false, webSecurity: true, devTools: false, spellcheck: false
 };
@@ -66,7 +66,7 @@ const frameless = { show: false, frame: false, transparent: true, backgroundColo
   hasShadow: false, resizable: false, movable: false, skipTaskbar: true };
 
 // Only the panel has a native hit rectangle. The full-screen window never takes input.
-async function overlay(report) {
+async function overlay(report, events=()=>{}) {
   let point;
   const display = () => monitor(screen,point).bounds;
   const win = new BaseWindow({ ...frameless, ...display(), focusable: false, fullscreenable: false });
@@ -167,6 +167,7 @@ async function overlay(report) {
   };
   ipcMain.on('scene-state', state);
   const action = (e,type,data) => {
+    if (['samples','visible','late','stall'].includes(type) && [pen.wc,scene?.wc].includes(e.sender)) {events(type,data); return;}
     if (!scene) return;
     if (e.senderFrame===pen.wc.mainFrame && type==='origin') { scene.origin=data; return; }
     if (e.senderFrame!==scene.wc.mainFrame) return;
@@ -224,6 +225,7 @@ async function overlay(report) {
   // Windows fits a newly created window to the work area. Include the taskbar too.
   resize();
   const draw = m => {
+    if (m.seq) m={...m,received:m.received??performance.timeOrigin+performance.now()};
     if (['offline','scene.close','scene.open'].includes(m.t)) closeScene();
     if (m.t==='turn.cancel' && scene) {
       scene.origin=null;
@@ -240,6 +242,10 @@ async function overlay(report) {
     }
     if (m.t === 'scene.open') {
       scene = openPanel(m.scene);
+    }
+    if(m.span){
+      const probe={t:'probe',seq:m.seq,received:m.received,span:m.span,close:m.t==='scene.close'};
+      scene?.send(probe); pen.send(probe);
     }
     if (m.t === 'turn.cancel' || m.t === 'turn.start' || m.t === 'scene.open' || m.t === 'undo' || m.t === 'redo' ||
         (m.t === 'scene.set' && scene?.name === m.scene)) scene?.send(m);

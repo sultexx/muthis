@@ -19,10 +19,13 @@ async function run() {
   }
   if (!endpoint(url) && !endpoint(feed)) throw new Error();
   let link, socket, retry, stopping=false;
-  const display = await overlay((...args)=>link?.report(...args));
+  const parts=await require('./library.cjs').library(require('node:path').join(__dirname,'../parts')).list();
+  const measures=require('./metrics.cjs').metrics(app,(...args)=>link?.send(...args));
+  const display = await overlay((...args)=>link?.report(...args),measures);
   display.win.on('closed', () => app.quit());
   const windows=quiet({draw:display.draw,send:(t,fields)=>link?.send(t,fields),demo});
   function offline() {
+    measures('reset');
     link=null;
     display.draw({t:'offline'});
     windows.receive({t:'offline'});
@@ -40,7 +43,7 @@ async function run() {
       if (socket!==ws || stopping) return;
       opened=true;
       link=new Session(raw=>{if (ws.readyState===WebSocket.OPEN) ws.send(raw);},
-        m=>['health','setting'].includes(m.t)?windows.receive(m):display.draw(m),windows.values);
+        m=>['health','setting'].includes(m.t)?windows.receive(m):display.draw(m),windows.values,parts);
       link.start();
     };
     ws.onmessage=e=>{if (socket===ws && !stopping) link?.read(e.data);};

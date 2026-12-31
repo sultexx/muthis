@@ -1,3 +1,4 @@
+import { activityFor, frame, visible, watchGPU } from './pulse.mjs';
 import { Space } from '../kit.js';
 import { Part, prepareMaterials } from './part.mjs';
 import { Ink } from '../ink.js';
@@ -16,7 +17,8 @@ import { clamp, driveTransitions } from '../core.js';
 const models = { engine: Engine, gears: Gears, circuit: Circuit, rc: Rc, cpu: Cpu };
 if (preview) models.search=Calculation;
 const $ = id => document.getElementById(id);
-let broken=false;
+let broken=false,changes=[];
+if(stage.benchmark)watchGPU();
 function fail() {
   if (!broken) stage.action('broken');
   broken=true;
@@ -93,12 +95,16 @@ function render(now) {
   space.draw();
   tagLayer();
   ink.frame();
-  if (jobs.length || moving() || space.rig.far()>.0001) wake();
+  const active=jobs.length || moving() || space.rig.far()>.0001;
+  frame(active);
+  for(const m of changes.splice(0))visible(m);
+  if(active) wake();
 }
 
 let loading=false, backlog=[];
 export function partMetrics() { return scene.metrics(); }
 async function receive(m) {
+  if(activityFor(m))return;
   if (loading) { backlog.push(m);return; }
   if (m.t==='scene.open' && m.scene==='part') {
     loading=true;
@@ -113,6 +119,7 @@ async function receive(m) {
   turn=m.turn;
   if (m.t==='turn.cancel') { finish();return; }
   if (m.t==='turn.start') { report();return; }
+  if(m.t==='scene.open'||m.t==='scene.set')changes.push(m);
   const opening = m.t === 'scene.open';
   if (opening && m.scene!=='part') {
     $('name').textContent=({search:'حساب النبضات · مثال تجريبي',engine:'المحرك',gears:'الترسان',cpu:'المعالج',rc:'المكثّف',circuit:'الدائرة'})[m.scene];

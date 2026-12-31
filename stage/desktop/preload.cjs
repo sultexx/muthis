@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const onMessage = callback => ipcRenderer.on('message', (_event, m) => callback(m));
 const page = location.pathname;
-const api = { receive: callback => { onMessage(callback); } };
+const api = { benchmark: process.argv.includes('--first'), receive: callback => { onMessage(callback); } };
 if (page==='/desktop/scene.html'||page==='/desktop/studio.html') api.asset=id=>ipcRenderer.invoke('part-asset',id);
 if (page === '/desktop/scene.html') api.report = (turn, fields) => ipcRenderer.send('scene-state', turn, fields);
 if (['/desktop/scene.html','/desktop/ink.html','/desktop/quiet.html'].includes(page))

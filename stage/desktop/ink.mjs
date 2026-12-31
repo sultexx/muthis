@@ -1,3 +1,4 @@
+import { activityFor, frame as pulse, visible } from './pulse.mjs';
 import { Ink } from '../ink.js';
 import { clamp } from '../core.js';
 import { Drop, el } from '../study/drop.js';
@@ -281,8 +282,9 @@ function paint() {
   me.g.setAttribute('opacity',motion.alpha);
   me.step(dt,{ ...motion, pen:writing, gaze, calm });
   if (!settled) activeUntil = Math.max(activeUntil,now+160);
-  if (fading || slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood)))
-    frame = clock.raf(paint);
+  const active=fading || slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood));
+  pulse(active);
+  if(active) frame = clock.raf(paint);
 }
 
 function doze() {
@@ -347,6 +349,7 @@ function put(m) {
     ink.dirty=true;
     return;
   }
+  visible(m);
   const mark={message:m,parts:path(m),alpha:1,end:Infinity};
   marks.set(m.id,mark);
   if(mood==='idle') expireAfterAnswer();
@@ -362,6 +365,7 @@ function say(m) {
   later(delay, () => {
     stop(clearCaption);
     caption.textContent = m.text;
+    visible(m);
     paint();
     clearCaption = later(Math.max(0,end-clock.now()), () => { caption.textContent = ''; paint(); });
   });
@@ -369,6 +373,8 @@ function say(m) {
 
 
 function receive(m) {
+  if(activityFor(m)) return;
+  if (['tool','turn.cancel'].includes(m.t)) visible(m);
   if (m.t==='layout') { textRight=m.textRight; return; }
   if (m.t==='locate') { stage.action('origin',{x:motion.x,y:motion.y,calm}); return; }
   if (m.t==='cursor') {

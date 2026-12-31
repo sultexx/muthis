@@ -38,18 +38,19 @@ const checks = {
 };
 
 class Session {
-  constructor(write, draw, preferences={voice:1}) {
+  constructor(write, draw, preferences={voice:1},parts=[]) {
+    this.parts=parts.slice(0,200).map(({id,name,aliases})=>({id,names:[...new Set([name,...aliases])].slice(0,12).map(s=>s.slice(0,40))}));
     this.preferences=preferences;
     this.write = write;
     this.draw = draw;
     this.sent = this.seen = this.turn = 0;
     this.waiting = this.cancelled = false;
   }
-  send(t, fields = {}) {
-    this.write(JSON.stringify({ v: 1, turn: this.turn, seq: ++this.sent, t, ...fields }));
+  send(t, fields = {}, turn=this.turn) {
+    this.write(JSON.stringify({ v: 1, turn, seq: ++this.sent, t, ...fields }));
   }
   start() {
-    this.send('hello', { scenes });
+    this.send('hello', { scenes, parts:this.parts });
     this.send('setting',{key:'voice',value:this.preferences.voice});
   }
   report(turn,fields,closed) {
