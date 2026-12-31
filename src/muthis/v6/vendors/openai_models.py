@@ -15,6 +15,7 @@ import re
 from typing import Any, AsyncIterator, Optional
 
 from .. import flight
+from ..moves import plain
 from ..net import tls
 from ..prompt import SYSTEM, TOOLS
 from .base import Context, Event, Finished, Meter, ModelFailed, Price, Progress, Setting, TextDelta, ToolCall, ToolResult
@@ -306,11 +307,14 @@ class OpenAITurn:
 _MARK = re.compile(r"\[\[.*?\]\]")
 
 
+AN_ANSWER = 9                        # words: the first message said something, it did not only announce
+
+
 def _new_in(later: str, first: str) -> str:
     """The model may send its answer as `commentary` and then once more as `final_answer`. The voice is still busy with
     the first when the second is complete, so waiting for it costs no time. Of a repeated answer only a mark is new."""
-    new, old = (set(re.findall(r"\w+", _MARK.sub(" ", text))) for text in (later, first))
-    if len(new & old) < 0.6 * len(new):
+    new, old = ({re.sub(r"^[وف](?=\w{3})", "", word) for word in plain(_MARK.sub(" ", text))} for text in (later, first))
+    if len(new & old) < (0.4 if len(old) >= AN_ANSWER else 0.6) * len(new):
         return later
     return " ".join(_MARK.findall(later)) if "[[" not in first else ""
 

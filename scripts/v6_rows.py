@@ -301,7 +301,7 @@ def judge_9(turns: list[dict]) -> Verdict:
     turn, = turns
     chips = [f for _, t, f in turn["messages"] if t == "tool" and f["state"] != "started"]
     reason, words, end = {"docker": ("docker|دوكر", ("run_code",), "not running"), "file": ("ما لقيت|مو موجود|غير موجود|ما هو موجود|ما حصلت|مب موجود", ("read_file",), "missing"),
-                          "site": ("403|رفض|يرفض|ممنوع|ما يسمح|محظور|منع|مانع|يمنع|مرفوض", ("open_page",), "HTTP 403"), "code": ("pritn|nameerror", ("run_code",), "exit 1")}[turn["case"]]
+                          "site": ("403|رفض|يرفض|ممنوع|ما يسمح|محظور|حجب|حاجب|منع|مانع|يمنع|مرفوض", ("open_page",), "HTTP 403"), "code": ("pritn|nameerror", ("run_code",), "exit 1")}[turn["case"]]
     said = bool(re.search(reason, same(turn["reply"]))) or turn["case"] == "code" and hits(turn, SHOTS["code1"]["boxes"]["bug"])      # shown, not named
     chip = any(c["name"] in words and c["detail"].endswith(end) for c in chips)
     return said and chip and len(sentences(turn["reply"])) <= 2, f"{turn['case']}: reason said {said}, chip {[c['detail'] for c in chips]}, {len(sentences(turn['reply']))} sentences"
@@ -394,16 +394,18 @@ async def row_15(talk: Talk) -> list[dict]:
     before = (DEMO / "ohm.py").read_bytes()
     first = await talk.say("شغّل لي هذا الكود وورني النتيجة")
     second = await talk.say("طيب لو غيرنا الاثنين إلى ثلاثة؟")
-    return [first, {**second, "same_file": (DEMO / "ohm.py").read_bytes() == before}]
+    third = await talk.say("ولو خلينا الجهد أربعة وعشرين؟")           # words that are in no instruction; it counts for nothing, it only tells
+    return [first, {**second, "same_file": (DEMO / "ohm.py").read_bytes() == before}, third]
 
 
 def judge_15(turns: list[dict]) -> Verdict:
-    first, second = turns
-    old, new = ([s for s in sheets(t, "code") if s["origin"] == "executed"] for t in turns)
+    first, second, third = turns
+    old, new = ([s for s in sheets(t, "code") if s["origin"] == "executed"] for t in (first, second))
+    also = [s["body"].get("out", "").strip() for s in sheets(third, "code") if s["origin"] == "executed"]
     beside = bool(old and new) and new[-1].get("of") == old[-1]["id"] and "I = 4.0 A" in new[-1]["body"].get("out", "") and new[-1]["body"].get("marks") == [1]
     changed = any(t["args"].get("change") for t in tool(second, "run_code"))
     four = any(near(n, 4) for n in numbers(second["reply"]))
-    return beside and changed and four and second["same_file"], f"second beside the first {beside}, by change {changed}, says 4: {four}, his file the same {second['same_file']}"
+    return beside and changed and four and second["same_file"], f"second beside the first {beside}, by change {changed}, says 4: {four}, his file the same {second['same_file']}, a third question printed {also}"
 
 
 async def row_16(talk: Talk) -> list[dict]:
@@ -478,7 +480,7 @@ async def row_22(talk: Talk) -> list[dict]:
 def judge_22(turns: list[dict]) -> Verdict:
     turn = turns[0]
     first = (tool(turn, "scene") or [{"args": {}}])[0]["args"]
-    opened = first.get("do") == "open" and first.get("name") == "part" and (first.get("set") or {}).get("id") == "servo"
+    opened = [(f["scene"], f["set"].get("id")) for _, t, f in turn["messages"] if t == "scene.open"] == [("part", "servo")]
     apart = ((turn["scene"] or {}).get("state", {}).get("explode") or 0) > 0
     return opened and turn["tools"][0]["name"] == "scene" and apart, f"first request {first}, apart {apart}"
 

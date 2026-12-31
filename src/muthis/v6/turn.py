@@ -590,7 +590,10 @@ class Turn:
     def _view(self) -> TurnView:
         return TurnView(scene=self._change_scene, title=lambda: self.frame.snapshot.window if self.frame else "", look=self._look_again,
                         report=lambda **fields: self._send("tool", **fields), spend=self._spend,
-                        left=lambda: self._deadline - time.monotonic(), shelf=self.shelf if self.core.hub.stage_ready else None)
+                        left=lambda: self._deadline - time.monotonic(), shelf=self.shelf if self.core.hub.stage_ready else None, seen=self._text_on_screen)
+
+    async def _text_on_screen(self) -> list[str]:
+        return [line.text for line in await self.frame.page.lines()] if self.frame and self.frame.page else []
 
     def _spend(self, usd: float) -> None:
         self.time.cost_usd += usd

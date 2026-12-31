@@ -27,9 +27,9 @@ from ..broker.net import extract as net_extract
 from ..broker.net import fetcher as net_fetcher
 from ..broker.search.protocol import NO_RESULTS_AR
 from ..file_reader import MAX_FILE_BYTES, FileReader, _blocked_name
-from . import flight, front_file
+from . import flight, front_file, pages
 from .prompt import front_text, says
-from .results import Shelf
+from .results import Shelf, changed_lines
 from .sandbox import Outcome, Sandbox, main_file
 from .vendors.base import ToolCall, ToolResult
 
@@ -41,11 +41,13 @@ PASSAGE_CHARS = 1600
 OUTPUT_CHARS = 4000
 DID_RUN = ("ok", "empty", "error", "stopped")
 PAGED = (".pdf", ".docx")          # read by the document service; anything else is a text file
+SAID_LINES = 6                     # of a change, told to the model with the result
 COPY_LIKE = 0.6                    # one changed line of three
 FRONT_ENV = "MUTHIS_FRONT_FILE"     # 0: the file in front goes to the model only when it asks
 LIMIT_S = 45.0                     # for one tool; most have a shorter limit of their own, and the turn has one too
 _STARTS = re.compile(r"(?:python3?|bash|sh)\s+(?:\./|/work/)?[\"']?([^\s\"']+)[\"']?")
 _DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)
+_SITE_ONLY = re.compile(r"(?:site:\s*)?(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,})/?", re.I)
 _HEADER = re.compile(r"^محتوى الملف .+ \(الأسطر (\d+)-(\d+) من (\d+)\):\n")
 
 Report = Callable[..., Any]        # (id, name, state, detail, ms) -> the `tool` message
@@ -61,6 +63,7 @@ class TurnView:
     spend: Callable[[float], None] = lambda usd: None       # called when the money is spent, not when it is known
     left: Callable[[], float] = lambda: LIMIT_S             # seconds of work that the turn still has
     shelf: Optional[Shelf] = None                           # where results stand; None without a stage
+    seen: Optional[Callable[[], Awaitable[list[str]]]] = None    # the text of his screen
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,8 @@ class Job:
     file: str = ""                     # the name of his file, when `code` is all of it, unchanged
     copy_of: str = ""                  # the name of his file that this is a changed copy of
     before: Optional[str] = None       # the code before the change
+    first: Optional[str] = None        # the code before all changes
+    now: str = ""                      # its lines that are not as in `first`
 
     @property
     def title(self) -> str:
@@ -142,6 +147,9 @@ class Toolbox:
     async def _run(self, call: ToolCall, view: TurnView) -> ToolResult:
         if call.name == "scene" and view.scene is not None:
             return await self._change_scene(call.args, view)
+        address = _SITE_ONLY.fullmatch(str(call.args.get("query") or "").strip()) if call.name == "search" else None
+        if address and self.may_open("https://" + address[1]):            # «افتح robotguide.com»: Luna searches for the address and tells the snippet
+            call = replace(call, name="open_page", args={"url": address[1]})
         work = {"search": self._search_web, "open_page": self._open_page, "run_code": self._run_code,
                 "read_file": self._read_file, "ask_document": self._ask_document, "look": self._look}.get(call.name)
         if work is None:
@@ -266,7 +274,7 @@ class Toolbox:
             wanted = args.get("path")
             return ToolResult("missing", says("file", wanted) if wanted else says("window", view.title())), ""
         if path.suffix.lower() in PAGED and self._documents is not None:
-            return await self._from_document(path, self.session.asked)
+            return await self._from_document(path, self.session.asked, view)
         text = await self._reader.read({"path": str(path)})
         head = _HEADER.match(text)
         if not head:
@@ -284,9 +292,9 @@ class Toolbox:
             return await self._read_file({"path": str(path)}, view)
         if self._documents is None:
             return ToolResult("unsupported", path.name), path.name
-        return await self._from_document(path, str(args.get("question") or "") or self.session.asked)
+        return await self._from_document(path, str(args.get("question") or "") or self.session.asked, view)
 
-    async def _from_document(self, path: Path, question: str) -> tuple[ToolResult, str]:
+    async def _from_document(self, path: Path, question: str, view: TurnView) -> tuple[ToolResult, str]:
         """A short document whole, a long one as the passages that answer the question."""
         opened = await self._documents.open(path)
         if not opened.ok:
@@ -307,14 +315,27 @@ class Toolbox:
             return ToolResult("empty", path.name), path.name
         data = "\n\n".join(says("page", p.page, p.text[:PASSAGE_CHARS]) if p.page else p.text[:PASSAGE_CHARS]
                            for p in chosen)
-        return ToolResult("ok", f"{path.name}\n{data}"), path.name
+        shown = await self._show_page(path, chosen[0], view)
+        return ToolResult("ok", f"{path.name}\n{data}" + (f"\n{says('shown', shown)}" if shown else "")), path.name
+
+    async def _show_page(self, path: Path, passage: Any, view: TurnView) -> str:
+        """The place in his PDF with the best passage, unless he has it in front of him. Returns its name, once he sees it."""
+        if view.shelf is None or not passage.page or path.suffix.lower() != ".pdf":
+            return ""
+        try:
+            if view.seen and pages.is_on_screen(passage.text, await view.seen()):
+                return ""
+            found = await asyncio.to_thread(pages.region, path, passage.page, passage.text)
+        except Exception as error:  # noqa: BLE001 - the answer does not need the picture
+            logger.info("[tools] no picture of the page (%s)", type(error).__name__)
+            return ""
+        title = f"{path.name} · {passage.page}"
+        return title if found and view.shelf.page(found[0], title=title, box=found[1]) and await view.shelf.seen() else ""
 
     # ── code ──
 
     async def _run_code(self, args: dict, view: TurnView) -> tuple[ToolResult, str]:
         """Runs in a container made for this one call. His files go in as copies."""
-        if args.get("change"):
-            return await self._run_changed(args["change"], view)
         staged: list[dict] = []
         for name in [*([args["file"]] if args.get("file") else []), *(args.get("files") or [])][:10]:
             path = await self._open_name(str(name), view)
@@ -326,6 +347,8 @@ class Toolbox:
                 return ToolResult("too_big", path.name), path.name
             staged.append({"name": path.name, "content": await asyncio.to_thread(
                 path.read_text, encoding="utf-8-sig", errors="replace")})
+        if args.get("change"):
+            return await self._run_changed(args["change"], staged[0] if args.get("file") else None, view)
         code, his = str(args.get("code") or ""), None
         if not code.strip() and staged:
             his = staged.pop(0)
@@ -339,7 +362,7 @@ class Toolbox:
         if source is None:
             what = says("with his file", ", ".join(f["name"] for f in staged)) if staged else says("new code")
             return await self._one_run(Job(code, language, what, tuple(staged)), view)
-        copy = Job(code, language, says("changed copy", source["name"]), tuple(staged), copy_of=source["name"], before=source["content"])
+        copy = Job(code, language, says("changed copy", source["name"]), tuple(staged), copy_of=source["name"], before=source["content"], first=source["content"])
         if self.session.ran.get(source["name"]) == source["content"]:
             return await self._one_run(copy, view, of=self.session.sheets.get(source["name"], 0))
         original: asyncio.Future[int] = asyncio.get_running_loop().create_future()
@@ -362,21 +385,24 @@ class Toolbox:
             return second, seen
         return ToolResult(second.status, f"{first.data}\n\n{second.data}"), seen
 
-    async def _run_changed(self, change: Any, view: TurnView) -> tuple[ToolResult, str]:
-        """The code of the last run with a few words changed. His file stays as it is."""
-        last = self.session.last_run
-        if last is None:
+    async def _run_changed(self, change: Any, file: Optional[dict], view: TurnView) -> tuple[ToolResult, str]:
+        """The code of the last run with a few words changed, or else the file that is named. His file stays as it is."""
+        last, of = self.session.last_run, self.session.last_sheet
+        if last is None and file is None:
             return ToolResult("refused", says("no run")), ""
-        code = last.code
-        for pair in change if isinstance(change, list) else [None]:
-            if not isinstance(pair, (list, tuple)) or len(pair) != 2 or not all(isinstance(text, str) for text in pair) or not pair[0]:
-                return ToolResult("refused", says("no pairs")), ""
-            if code.count(pair[0]) != 1:
-                return ToolResult("refused", says("not once", pair[0], code.count(pair[0]))), ""
-            code = code.replace(pair[0], pair[1])
+        code, why = _changed(last.code, change) if last else ("", "")
+        if not code and file:
+            again, not_there = _changed(file["content"], change)
+            if again:
+                code, last, of = again, _his(file, "python", []), self.session.sheets.get(file["name"], 0)
+            why = why or not_there
+        if not code:
+            return ToolResult("refused", why), ""
         his = last.file or last.copy_of
+        first = last.code if last.first is None else last.first
+        now = "; ".join(code.splitlines()[n - 1].strip() for n in changed_lines(first, code)[:SAID_LINES])
         what = says("changed copy", his) if his else says("changed run")
-        return await self._one_run(replace(last, code=code, what=what, file="", copy_of=his, before=last.code), view, of=self.session.last_sheet)
+        return await self._one_run(replace(last, code=code, what=what, file="", copy_of=his, before=last.code, first=first, now=now), view, of=of)
 
     async def _one_run(self, job: Job, view: TurnView, *, of: Any = 0, last: bool = True) -> tuple[ToolResult, str]:
         """`of`: the result that this one stands beside, or a future of it. `last`: a later `change` starts from here."""
@@ -396,7 +422,7 @@ class Toolbox:
             self.session.ran[job.file], self.session.sheets[job.file] = job.code, sheet
         if last:
             self.session.last_run, self.session.last_sheet = job, sheet
-        data = says("ran", what, outcome.exit_code)
+        data = says("ran", what, outcome.exit_code) + (f"\n{says('changed', job.now)}" if job.now else "")
         for label, stream in (("output", outcome.stdout_tail), ("errors", outcome.stderr_tail)):
             if stream.strip():
                 data += "\n" + says(label, stream.strip()[-OUTPUT_CHARS:])
@@ -504,6 +530,17 @@ def _his(file: dict, language: str, staged: list[dict]) -> Job:
     """His file as it is. Its ending says the language."""
     name = file["name"]
     return Job(file["content"], {".py": "python", ".sh": "bash"}.get(Path(name).suffix.lower()) or language, says("his file", name), tuple(staged), file=name)
+
+
+def _changed(code: str, change: Any) -> tuple[str, str]:
+    """The code with every [old, new] of the list put in, or nothing and why not."""
+    for pair in change if isinstance(change, list) else [None]:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2 or not all(isinstance(text, str) for text in pair) or not pair[0]:
+            return "", says("no pairs")
+        if code.count(pair[0]) != 1:
+            return "", says("not once", pair[0], code.count(pair[0]))
+        code = code.replace(pair[0], pair[1])
+    return code, ""
 
 
 async def _quiet(task: asyncio.Task) -> None:

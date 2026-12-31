@@ -359,3 +359,44 @@ async def test_the_model_is_told_which_file_is_in_front(title, line):
     text = (await fake_eyes(window=title).look()).elements_text()
     assert (text.split("\n")[0] == line) if line else ("FRONT FILE" not in text)
     assert "SCREEN ELEMENTS" in text
+
+
+async def test_a_change_starts_from_the_last_run_and_else_from_the_file_that_is_named(tmp_path):
+    """Luna named his file and changed V = 12, after a run in which V was already 3: it was refused."""
+    file = tmp_path / "ohm.py"
+    file.write_text("R = 2\nV = 12\nprint(V / R)\n", encoding="utf-8")
+    box = Toolbox(make_runner=Runner)
+    await box.run(call("read_file", path=str(file)), view())
+    first = await box.run(call("run_code", file="ohm.py", change=[["R = 2", "R = 3"]]), view())
+    assert first.data.startswith("ran: a changed copy of ohm.py") and Runner.ran[-1]["code"] == "R = 3\nV = 12\nprint(V / R)\n"
+    await box.run(call("run_code", file="ohm.py", change=[["V = 12", "V = 3"]]), view())
+    assert Runner.ran[-1]["code"] == "R = 3\nV = 3\nprint(V / R)\n", "what he changed before stays changed"
+    again = await box.run(call("run_code", change=[["V = 3", "V = 24"]]), view())
+    assert "changed lines: R = 3; V = 24" in again.data, "Luna said that R was still 2, and a current that nothing had printed"
+    await box.run(call("run_code", file="ohm.py", change=[["V = 12", "V = 24"]]), view())
+    assert Runner.ran[-1]["code"] == "R = 2\nV = 24\nprint(V / R)\n"
+    refused = await box.run(call("run_code", file="ohm.py", change=[["Q = 1", "Q = 2"]]), view())
+    assert refused.status == "refused" and "Q = 1" in refused.data and "R = 2" in file.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("said, query, opened", [
+    ("افتح robotguide.com وقل لي وش فيه", "robotguide.com", True), ("افتح robotguide.com وقل لي وش فيه", "site:robotguide.com", True),
+    ("افتح robotguide.com وقل لي وش فيه", "robotguide.com battery", False), ("وش أفضل موقع للروبوتات؟", "robotguide.com", False)])
+async def test_a_search_for_only_the_address_that_he_said_opens_it(said, query, opened):
+    """Four times of five Luna searched for the address and told what the snippet said, as if it had opened the site."""
+    went, chips = [], []
+
+    class Fetcher:
+        async def fetch_readable(self, url):
+            went.append(url)
+            return SimpleNamespace(ok=False, text_ar="", content="", domain="robotguide.com", status=403)
+
+    class Search:
+        async def search(self, query):
+            went.append(query)
+            return SimpleNamespace(ok=True, results=[SimpleNamespace(title="t", url="https://robotguide.com/battery", snippet="s")], cost_usd=0.0, text_ar="")
+    box = Toolbox(search=Search(), fetcher=Fetcher())
+    box.heard(said)
+    result = await box.run(call("search", query=query), view(chips=chips))
+    assert went == (["https://robotguide.com"] if opened else [query])
+    assert (result.text == "failed\nHTTP 403" and chips[-1]["name"] == "open_page") == opened

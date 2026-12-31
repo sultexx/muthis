@@ -41,6 +41,15 @@ async def test_an_answer_that_comes_twice_is_spoken_once(second):
     assert await heard(message("commentary", first), message("final_answer", *second)) == first
 
 
+@pytest.mark.parametrize("first, second", [
+    ("الملف حاول يشتغل، بس وقف لأن pritn مكتوبة غلط؛ بدّلها إلى print وشغّله من جديد.", "الملف وقف بسبب خطأ إملائي: غيّر pritn إلى print ثم شغّله من جديد."),
+    ("لو خلّينا المقاومة والجهد ثلاثة، النتيجة بتكون I = 1.0 A، بس الكود المعروض ما تغيّر؛ غيّر السطرين يدوي وشغّله.",
+     "إذا صار كلّ من المقاومة والجهد ٣، فالنتيجة بتكون واحد أمبير. الكود اللي ظاهر ما تغيّر، فعدّل السطرين وشغّله.")])
+async def test_the_same_answer_in_other_words_is_spoken_once(first, second):
+    """Both were heard twice on 31 December."""
+    assert await heard(message("commentary", first), message("final_answer", second)) == first
+
+
 async def test_a_second_message_that_says_something_new_is_kept_and_starts_a_new_sentence():
     text = await heard(message("commentary", "الملف مفتوح قدامك"), message("final_answer", "[[circle e3]] الخطأ ", "بالسطر السابع."))
     assert text == "الملف مفتوح قدامك\n[[circle e3]] الخطأ بالسطر السابع."
