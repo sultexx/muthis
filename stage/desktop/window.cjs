@@ -10,12 +10,13 @@ const origin = 'muthis://stage';
 const map = '{"imports":{"three":"/node_modules/three/build/three.module.min.js"}}';
 const hash = createHash('sha256').update(map).digest('base64');
 const policy = "default-src 'none'; script-src 'self' 'sha256-" + hash +
-  "'; style-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'self'";
+  "'; style-src 'self'; img-src blob:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'self'";
 const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.html': 'text/html' };
 const allowed = [
+  /^\/node_modules\/prismjs\/components\/prism-(core|clike|python|c|cpp|javascript|bash|json)\.min\.js$/,
   /^\/tags\.css$/,
-  /^\/desktop\/(ink|scene|studio|quiet)\.(html|mjs|css)$/,
-  /^\/desktop\/((warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
+  /^\/desktop\/(ink|scene|studio|quiet|surface|results)\.(html|mjs|css)$/,
+  /^\/desktop\/((awake|surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/node_modules\/three\/examples\/jsm\/(loaders\/GLTFLoader|utils\/BufferGeometryUtils)\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,
@@ -24,7 +25,7 @@ const allowed = [
 ];
 const webPreferences = {
   partition: 'muthis', backgroundThrottling:false,
-  additionalArguments: [process.argv.includes('--first')?'--first':'',/[\\/]test[\\/]/.test(process.argv[1])?'--checks':''].filter(Boolean),
+  additionalArguments: [process.argv[1]?.endsWith('endure.cjs')?'--endurance':'',process.argv.includes('--first')?'--first':'',/[\\/]test[\\/]/.test(process.argv[1])?'--checks':''].filter(Boolean),
   preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true,
   nodeIntegration: false, webSecurity: true, devTools: false, spellcheck: false
 };
@@ -42,7 +43,7 @@ function localOnly() {
   const local = session.fromPartition(webPreferences.partition);
   local.setPermissionRequestHandler((_wc, _name, respond) => respond(false));
   local.setPermissionCheckHandler(() => false);
-  local.webRequest.onBeforeRequest(({ url }, respond) => respond({ cancel: !url.startsWith(origin + '/') }));
+  local.webRequest.onBeforeRequest(({ url }, respond) => respond({ cancel: !url.startsWith(origin + '/')&&!url.startsWith('blob:'+origin+'/') }));
   local.protocol.handle('muthis', async request => {
     const { pathname } = new URL(request.url);
     if (!allowed.some(re => re.test(pathname))) return new Response(null, { status: 403 });
@@ -70,8 +71,9 @@ function protect(win) {
 const frameless = { show: false, frame: false, transparent: true, backgroundColor: '#00000000',
   hasShadow: false, resizable: false, movable: false, skipTaskbar: true };
 
-// Only the panel has a native hit rectangle. The full-screen window never takes input.
-async function overlay(report, events=()=>{}) {
+// One protected native window. The upper ink view relays captured gestures
+// locally so the character and marks never own a click.
+async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenPoint()) {
   let point;
   const display = () => monitor(screen,point).bounds;
   const win = new BaseWindow({ ...frameless, ...display(), focusable: false, fullscreenable: false });
@@ -86,130 +88,172 @@ async function overlay(report, events=()=>{}) {
     const ready = load(wc, page);
     function send(m) {
       ready.then(() => { if (!wc.isDestroyed()) wc.send('message', m); }, () => {
-        if (!wc.isDestroyed()) app.exit(1);
+        if (page!=='scene'&&!wc.isDestroyed()) app.exit(1);
       });
     }
     return { view, wc, ready, send };
   };
-  let scene=null;
-  const standby=[];
-  const pen = makeLayer('ink', 0);
-  const resize = () => {
+  let scene=null,surface,lastFailure=-Infinity,watchdog,timer,previous,drag=false,hits=[],ignoring=true;
+  const pen=makeLayer('ink',0);
+  let bounds=win.getBounds();
+  const changes=['display-metrics-changed','display-added','display-removed'];
+  function resize(){
     const b=display();
     win.setBounds(b);
-    for (const v of win.contentView.children) v.setBounds({ ...b, x: 0, y: 0 });
-    if(scene)scene.win.setBounds(scene.bounds);
-  };
-  screen.on('display-metrics-changed', resize);
-  screen.on('display-added', resize);
-  screen.on('display-removed', resize);
-  function makePanel() {
-    const b=display(), width=Math.round(Math.min(b.width*.8,b.height*1.07)), height=Math.round(b.height*.74);
-    const bounds={x:b.x+Math.round((b.width-width)/2),y:b.y+Math.round(b.height*.055),width,height};
-    const panel=new BrowserWindow({ ...frameless, ...bounds, webPreferences, movable:true, focusable:false, title:'مطحس' });
-    protect(panel);
-    const wc=panel.webContents, ready=load(wc,'scene');
-    const item={win:panel,wc,ready,bounds,
-      send(m) { ready.then(()=>{if (scene===item) wc.send('message',m);},()=>{if(scene===item) closeScene(true);}); }};
-    const broken=()=>{
-      if(scene)closeScene(true);
-      if(!panel.isDestroyed())panel.destroy();
-      if(!win.isDestroyed()&&surface===item)surface=makePanel();
-    };
-    ready.catch(broken);
-    wc.once('render-process-gone',broken);
-
+    bounds=win.getBounds();
+    for(const v of win.contentView.children)v.setBounds({...b,x:0,y:0});
+    previous=null;
+  }
+  for(const name of changes)screen.on(name,resize);
+  const inside=(x,y)=>hits.some(([l,t,r,b])=>x>=l&&x<r&&y>=t&&y<b);
+  function gate(){
+    const pass=!(drag||previous&&inside(previous.x,previous.y));
+    if(ignoring!==pass){ignoring=pass;win.setIgnoreMouseEvents(pass);}
+  }
+  function cursor(){
+    const started=performance.now();
+    const p=pointer();
+    const x=p.x-bounds.x,y=p.y-bounds.y;
+    const moved=x!==previous?.x||y!==previous?.y;
+    if(moved){
+      previous={x,y};gate();
+      const m={t:'cursor',x,y};
+      pen.send(m);surface.send(m);
+    }
+    const elapsed=performance.now()-started;
+    timer=setTimeout(cursor,Math.max(1,(moved?16:40)-elapsed));
+  }
+  let serial=0,turn=0;
+  const papers=new Map();let copyUntil=0;
+  function closeScene(local=false,m={t:'scene.close'}){
+    clearTimeout(watchdog);
+    const old=scene;
+    scene=null;
+    surface?.send(m);
+    pen.send({t:'loading',on:false});
+    if(old)report(null,null,local?old.name:null);
+  }
+  function layer(){
+    const item=makeLayer('scene',0);
+    item.wc.once('render-process-gone',()=>recover(item));
+    item.ready.catch(()=>recover(item));
     return item;
   }
-  let surface=makePanel();
-  function openPanel(name){
-    surface.name=name;
-    surface.opened=false;
-    surface.timeout=setTimeout(()=>closeScene(true),15000);
-    pen.send({t:'locate'});
-    return surface;
-  }
-  function reveal(item){
-    item.opened=true;clearTimeout(item.timeout);
-    item.win.setIgnoreMouseEvents(false);
-    item.win.showInactive();win.moveTop();
-  }
-  const state = (event, turn, fields) => {
-    if (!scene || event.senderFrame!==scene.wc.mainFrame || fields.scene!==scene.name) return;
-    if (!scene.opened) reveal(scene);
-    report(turn,fields);
-  };
-  ipcMain.on('scene-state', state);
-  const action = (e,type,data) => {
-    if (['samples','visible','late','stall'].includes(type) && [pen.wc,surface.wc].includes(e.sender)) {events(type,data); return;}
-    if (!scene) return;
-    if (e.senderFrame===pen.wc.mainFrame && type==='origin') { scene.origin=data; return; }
-    if (e.senderFrame!==scene.wc.mainFrame) return;
-    if (type==='close' || type==='broken') closeScene(true);
-    else if (type==='bounds' && !scene.grow && [data?.x,data?.y,data?.width,data?.height].every(Number.isFinite)) {
-      const b=display();
-      const width=Math.round(Math.max(380,Math.min(data.width,b.width)));
-      const height=Math.round(Math.max(300,Math.min(data.height,b.height)));
-      scene.win.setBounds({width,height,x:Math.round(Math.max(b.x,Math.min(data.x,b.x+b.width-width))),
-        y:Math.round(Math.max(b.y,Math.min(data.y,b.y+b.height-height)))});
+  function recover(item){
+    if(win.isDestroyed()||surface!==item)return;
+    hits=[];drag=false;gate();
+    win.contentView.removeChildView(item.view);
+    if(!item.wc.isDestroyed())item.wc.close();
+    const now=performance.now(),again=now-lastFailure<60000;
+    lastFailure=now;
+    clearTimeout(watchdog);
+    surface=layer();
+    if(again)closeScene(true);
+    else if(scene){
+      scene.wc=surface.wc;scene.ready=surface.ready;
+      scene.serial=++serial;
+      scene.opened=false;
+      surface.send({t:'scene.open',serial,scene:scene.name,turn,set:scene.set,restore:scene.pose});
+      watchdog=setTimeout(()=>{if(!scene?.opened)closeScene(true);},2000);
     }
-  };
-  ipcMain.on('panel-action', action);
-  function closeScene(local=false) {
-    if (!scene) return;
-    const old = scene;
-    scene = null;
-    clearTimeout(old.timeout);
-    if(!old.win.isDestroyed()){
-      old.win.setIgnoreMouseEvents(true);
-      old.win.hide();
-      if(!old.wc.isDestroyed())old.wc.send('message',{t:'scene.close'});
-    }
-    report(null,null,local?old.name:null);
+    for(const m of papers.values())surface.send({...m,restored:true});
+    if(previous)surface.send({t:'cursor',...previous});
   }
-  win.once('closed', () => {
-    for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.off(e, resize);
-    ipcMain.off('scene-state', state);
-    ipcMain.off('panel-action', action);
-    closeScene();
-    if(!surface.win.isDestroyed())surface.win.destroy();
-    pen.wc.close();
+  const state=(event,at,fields,id)=>{
+    if(!scene||event.sender!==surface.wc||fields.scene!==scene.name||id!==scene.serial)return;
+    if(!scene.opened){
+      clearTimeout(watchdog);scene.opened=true;
+      pen.send({t:'loading',on:false});
+    }
+    scene.set=fields.state;
+    report(at,fields);
+  };
+  function action(e,type,data){
+    if(e.sender!==pen.wc&&e.sender!==surface.wc)return;
+    if(['samples','visible','late','stall'].includes(type)){events(type,data);return;}
+    if(e.sender===pen.wc){
+      if(type==='input'){
+        if(data.kind==='pointerdown'){
+          if(!inside(data.x,data.y))return;
+          drag=true;
+        }
+        if(drag&&data.kind==='pointerup'&&data.trusted)copyUntil=performance.now()+350;
+        if(['pointerup','pointercancel'].includes(data.kind))drag=false;
+        gate();surface.send({t:'input',...data});
+      }
+      if(type==='obstacles'||type==='origin')surface.send({t:type,...data});
+      if(type==='anchor'){events(type,data);surface.send({t:'anchor',...data});}
+      return;
+    }
+    if(type==='hits'){
+      hits=data;gate();
+      pen.send({t:'occupied',boxes:hits});
+    }else if(type==='pose'&&scene)scene.pose=data;
+    else if(type==='close')closeScene(true);
+    else if(type==='broken')recover(surface);
+    else if(type==='copy'&&performance.now()<=copyUntil){
+      copyUntil=0;
+      const m=papers.get(data.id);
+      if(m?.kind==='code'&&m.body.text!==undefined)require('electron').clipboard.writeText(m.body.text);
+    }else if(type==='paperClosed'){
+      papers.delete(data.id);
+      if(data.local)events('result.close',{id:data.id});
+    }
+  }
+  ipcMain.on('scene-state',state);
+  ipcMain.on('panel-action',action);
+  win.once('closed',()=>{
+    clearTimeout(timer);clearTimeout(watchdog);
+    for(const name of changes)screen.off(name,resize);
+    ipcMain.off('scene-state',state);ipcMain.off('panel-action',action);
+    for(const item of [pen,surface])if(!item.wc.isDestroyed())item.wc.close();
   });
+  surface=layer();
   await Promise.all([pen.ready,surface.ready]);
-  // The surface is click-through. Read the cursor in monitor-local DIPs without hooking input.
-  let previous;
-  const cursor = setInterval(() => {
-    const p = screen.getCursorScreenPoint(), b = win.getBounds();
-    if (previous?.x === p.x - b.x && previous?.y === p.y - b.y) return;
-    previous = { x: p.x - b.x, y: p.y - b.y };
-    pen.send({ t: 'cursor', ...previous });
-  }, 40);
-  win.once('closed', () => clearInterval(cursor));
-  win.showInactive();
-  // Windows fits a newly created window to the work area. Include the taskbar too.
-  resize();
-  const draw = m => {
-    if (m.seq) m={...m,received:m.received??performance.timeOrigin+performance.now()};
-    if (['offline','scene.close','scene.open'].includes(m.t)) closeScene();
-    if(m.t==='state'||(m.t==='turn.cancel'&&!scene))surface.wc.send('message',m);
-    if (m.t==='turn.start') {
-      const before=monitor(screen,point).id;
-      point=m.monitor;
-      if (monitor(screen,point).id!==before) resize();
-    }
-    if (m.t === 'scene.open') {
-      scene = openPanel(m.scene);
-    }
+  win.showInactive();resize();cursor();
+  const draw=m=>{
+    if(m.seq)m={...m,received:m.received??performance.timeOrigin+performance.now()};
+    if(m.turn!=null)turn=m.turn;
     if(m.span){
       const probe={t:'probe',seq:m.seq,received:m.received,span:m.span,close:m.t==='scene.close'};
-      surface.wc.send('message',probe); pen.send(probe);
-      if(m.t==='scene.close')surface.wc.send('message',m);
+      surface.send(probe);pen.send(probe);
     }
-    if (m.t === 'turn.cancel' || m.t === 'turn.start' || m.t === 'scene.open' || m.t === 'undo' || m.t === 'redo' ||
-        (m.t === 'scene.set' && scene?.name === m.scene)) scene?.send(m);
-    if (!m.t.startsWith('scene.') && m.t !== 'undo' && m.t !== 'redo') pen.send(m);
+    if(m.t==='turn.start'){
+      const before=monitor(screen,point).id;
+      point=m.monitor;
+      if(monitor(screen,point).id!==before)resize();
+    }
+    if(['cursor','input'].includes(m.t)){surface.send(m);return;}
+    if(m.t==='scene.close'){closeScene(false,m);return;}
+    if(m.t==='offline'){closeScene();papers.clear();}
+    if(m.t==='scene.open'){
+      clearTimeout(watchdog);
+      if(scene)report(null,null);
+      scene={name:m.scene,serial:++serial,set:m.set||{},wc:surface.wc,ready:surface.ready,opened:false};
+      pen.send({t:'locate'});pen.send({t:'loading',on:true});
+      surface.send({...m,serial});
+      watchdog=setTimeout(()=>closeScene(true),15000);
+      return;
+    }
+    if(m.t==='scene.set'){
+      if(scene?.name===m.scene){
+        scene.set={...scene.set,...m.set};surface.send(m);
+      }
+      return;
+    }
+    if(m.t==='undo'||m.t==='redo'){if(scene)surface.send(m);return;}
+    if(m.t==='result'){
+      papers.set(m.id,m);
+      surface.send(m);return;
+    }
+    if(m.t==='result.close'){
+      if(m.all)papers.clear();else for(const id of m.ids||[])papers.delete(id);
+      surface.send(m);return;
+    }
+    if(['turn.start','turn.cancel','state','offline','body','say'].includes(m.t))surface.send(m);
+    pen.send(m);
   };
-  return { win, pen, draw, get surface(){return surface;}, get scene() { return scene; } };
+  return {win,pen,draw,get scene(){return scene;},get surface(){return surface;},get hits(){return hits;}};
 }
 async function ordinary(page) {
   const win=new BrowserWindow({...frameless,skipTaskbar:false,movable:true,width:455,height:528,webPreferences});

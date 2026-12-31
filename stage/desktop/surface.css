@@ -1,0 +1,28 @@
+html.desktop,html.desktop:has(body[data-style]) {background:transparent}
+.desktop header,.desktop #grip,.desktop #machine {display:none}
+.desktop #object {position:absolute;left:0;top:0;transform-origin:0 0;isolation:isolate}
+.desktop #object::before {content:"";position:absolute;inset:14px 9px 8px;z-index:-1;
+ background:#fffefa;border-radius:13px;box-shadow:0 9px 31px #021b293d,0 1px 4px #13283124;
+ transform:translateY(45%);opacity:0;transition:transform .36s ease-out,opacity .24s}
+.desktop #object[data-paper=true]::before {transform:none;opacity:1}
+.desktop #object[data-style=plan]::before {background:#103e6d}
+.desktop #object[data-style=xray]::before {background:#102735}
+html.desktop body::before {display:none}
+.desktop [data-paper=false] #sheet canvas:first-child {display:none}
+.desktop [data-paper=false] #gl {filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 4px #001319a8)}
+.desktop #object[data-paper=false][data-style=xray]::before {
+ transform:none;opacity:1;box-shadow:none;
+ background:radial-gradient(ellipse 43% 58% at center,#031729ee 20%,#061628d4 57%,transparent 84%)}
+.desktop .tag:not(.hand) {border-color:#43616b88}
+.desktop [data-paper=false][data-style=xray] #gl {filter:drop-shadow(0 0 1px white) drop-shadow(0 0 4px #07192b) drop-shadow(0 0 12px #02121fd9)}
+.desktop [data-paper=false]::after {content:"";position:absolute;z-index:-1;inset:auto 24% 5% 24%;height:6%;
+ background:radial-gradient(ellipse,#00131750,transparent 69%);filter:blur(5px)}
+.desktop #controls {position:absolute;top:100%;left:50%;transform:translateX(-50%);display:flex;align-items:center;
+ padding:5px;gap:3px;border-radius:18px;background:#102b30f5;box-shadow:0 5px 18px #0e202838;
+ font:500 13px 'Readex Pro',sans-serif;max-width:98%;white-space:nowrap;z-index:5}
+.desktop #controls button {border-radius:14px;padding:5px 10px}
+.desktop #controls [data-key=run] {background:var(--coral)}
+.desktop #controls [data-key=close] {font-size:21px;line-height:17px;background:transparent}
+.choices {position:absolute;bottom:100%;left:0;right:0;display:grid;grid-template-columns:1fr 1fr;gap:4px;
+ padding:8px;background:#102b30f5;border-radius:12px;max-height:31vh;overflow:auto}
+@media(prefers-reduced-motion:reduce){.desktop *,.desktop *::before {transition:none!important; animation:none!important}}

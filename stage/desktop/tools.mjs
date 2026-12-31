@@ -14,6 +14,10 @@ const reasons = new Map([
   ['timeout','انتهت مهلة الانتظار'],['too_big','الملف كبير جدًا'],['unsupported','النوع غير مدعوم'],
   ['no_text','ما فيه نص مقروء'],['no_credit','الرصيد غير كافٍ'],['HTTP 403','الموقع منع الوصول']
 ]);
+export function failure(reason){
+  if (/^HTTP \d{3}$/.test(reason))return reasons.get(reason)||'ردّ الخدمة '+reason;
+  return reasons.get(reason)||'تعذّر التنفيذ';
+}
 function proof({name,state,detail,ms}) {
   const kind=kinds.get(name);
   if (state==='failed') {

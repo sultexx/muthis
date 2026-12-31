@@ -3,13 +3,16 @@ import { Ink } from '../ink.js';
 import { clamp } from '../core.js';
 import { Drop, el } from '../study/drop.js';
 import { Motion, home, beside, contact, SPEED } from './motion.mjs';
+import {Awake,place} from './awake.mjs';
 import { Tools } from './tools.mjs';
-import { stage } from './preview.mjs';
+import { stage, preview } from './preview.mjs';
 
 const ink = new Ink(document.querySelector('#marks'));
 const pen = document.querySelector('#pen'), caption = document.querySelector('#caption');
 const chip = document.querySelector('#chip'), marks = new Map();
-const settings = { corner: 'bottom-right', size: .72, pace: 1 };
+const awake=new Awake();
+let occupied=[],anchor,tear;
+const settings = { mood:'natural',corner: 'bottom-right', size: .72, pace: 1 };
 const reduce = matchMedia('(prefers-reduced-motion:reduce)');
 const clock = window.previewClock || { now: () => performance.now(), raf: f => requestAnimationFrame(f),
   cancel: id => cancelAnimationFrame(id), later: (f,ms) => setTimeout(f,ms), clear: id => clearTimeout(id) };
@@ -20,7 +23,7 @@ const layer = el('g', {mask:'url(#clear)'}, pen);
 const motion = new Motion(...home(innerWidth,innerHeight,settings.corner,settings.size));
 const me = new Drop(layer, { ...motion, scale:settings.size });
 const timers = new Set();
-let mood, frame, speech, waiting, dpr, clearCaption, expire, cursor, asleep, textRight=0;
+let loading=false,avoidKey, mood, frame, speech, waiting, dpr, clearCaption, expire, cursor, asleep, textRight=0;
 let last = clock.now(), activeUntil = last + 600, calm = reduce.matches;
 const toBox = m => m.box.map(v=>v/dpr);
 function later(ms, f) {
@@ -99,7 +102,7 @@ function path({ kind, box, note, order }) {
 
 
 function protection(boxes) {
-  if (cursor) boxes.push([cursor.x-42,cursor.y-21,cursor.x+42,cursor.y+21]);
+
   while (holes.childElementCount>boxes.length) holes.lastChild.remove();
   boxes.forEach(([x,y,r,b],i)=>{
     const rect = holes.children[i] || el('rect', {}, holes);
@@ -109,7 +112,8 @@ function protection(boxes) {
   });
 }
 function rest(boxes) {
-  const corner = home(innerWidth,innerHeight,settings.corner,settings.size);
+  const corner=anchor&&anchor.to!=='home'&&!asleep?
+    [anchor.x*innerWidth,anchor.y*innerHeight]:home(innerWidth,innerHeight,settings.corner,settings.size);
   const near = box => {
     const avoid=boxes.filter(b=>b!==box);
     for (const {parts} of marks.values()) for (const p of parts) if (p.kind==='text') {
@@ -118,7 +122,7 @@ function rest(boxes) {
     }
     if (textRight && marks.size && textRight+130*settings.size+22<innerWidth)
       box=[box[0],box[1],Math.max(textRight,box[2]),box[3]];
-    return beside(box,innerWidth,innerHeight,settings.size,cursor,avoid);
+    return beside(box,innerWidth,innerHeight,settings.size,null,avoid);
   };
   const mark = Array.from(marks.values()).at(-1);
   let at = corner, gaze;
@@ -128,8 +132,6 @@ function rest(boxes) {
     const a = Math.atan2((box[1]+box[3])/2-at[1],(box[0]+box[2])/2-at[0]);
     gaze = [6*Math.cos(a),5*Math.sin(a)];
   } else if (caption.textContent) at = near(boxes.at(-1));
-  else if (cursor && Math.hypot(cursor.x-at[0],cursor.y-at[1])<90)
-    at = near([cursor.x-40,cursor.y-20,cursor.x+40,cursor.y+20]);
   return { x:at[0], y:at[1], turn:0, gaze };
 }
 function write(mark, part, dt) {
@@ -252,13 +254,14 @@ function paint() {
     }
     else fading=true;
   }
-  const visible = !asleep || marks.size || caption.textContent;
-  pen.style.display = visible ? '' : 'none';
-  if (!visible) { if (ink.dirty) redraw(); return; }
   const boxes = Array.from(marks.values(),m=>toBox(m.message));
   if (caption.textContent) {
     const r = caption.getBoundingClientRect();
     boxes.push([r.left,r.top,r.right,r.bottom]);
+  }
+  if(!preview){
+    const key=JSON.stringify(boxes);
+    if(key!==avoidKey){avoidKey=key;stage.action('obstacles',{boxes});}
   }
   let mark, part, writing = false, settled = true, gaze;
   for (const item of marks.values()) {
@@ -277,12 +280,21 @@ function paint() {
   }
   protection(boxes);
   if (ink.dirty) redraw();
-  me.scale = settings.size;
-  me.set(mark ? 'pointing' : tool?.shape ?? (marks.size?'pointing':mood));
+  me.scale=settings.size*(asleep ? .59 : anchor?.to==='away' ? .72 : 1);
+  me.set(mark ? 'pointing' : tool?.shape ?? (marks.size?'pointing':loading?'build':mood));
   me.g.setAttribute('opacity',motion.alpha);
-  me.step(dt,{ ...motion, pen:writing, gaze, calm });
+  const mode=mood!=='idle'&&settings.mood==='playful'?'natural':settings.mood;
+  const look=awake.pose(motion,now,mode,mood==='listening',calm||asleep);
+  if(gaze)look.gaze=gaze;
+  me.step(dt,{...motion,...(mark?{gaze}:look),pen:writing,calm:calm||asleep});
+  if(tear){
+    const p=clamp((now-tear.start)/360,0,1);
+    tear.dot.setAttribute('cy',tear.y+p*p*34);
+    tear.dot.setAttribute('opacity',1-p*p);
+    if(p>=1){tear.dot.remove();tear=null;}
+  }
   if (!settled) activeUntil = Math.max(activeUntil,now+160);
-  const active=fading || slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood));
+  const active=fading || tear || (!asleep&&awake.blinkEnd>now) || loading || slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood));
   pulse(active);
   if(active) frame = clock.raf(paint);
 }
@@ -297,6 +309,7 @@ function reset(burst) {
   waiting = [];
   speech = null;
   tools.clear();
+  tear?.dot.remove();tear=null;awake.nodEnd=0;
   for (const id of slots.keys()) release(id);
   mood = 'idle';
   asleep = false;
@@ -374,15 +387,27 @@ function say(m) {
 
 function receive(m) {
   if(activityFor(m)) return;
+  if(m.t==='loading'){
+    loading=m.on;
+    activeUntil=clock.now()+420;paint();return;
+  }
   if (['tool','turn.cancel'].includes(m.t)) visible(m);
+  if(m.t==='occupied'){occupied=m.boxes;return;}
   if (m.t==='layout') { textRight=m.textRight; return; }
   if (m.t==='locate') { stage.action('origin',{x:motion.x,y:motion.y,calm}); return; }
   if (m.t==='cursor') {
-    cursor = m;
-    if (!asleep) paint();
+    const now=clock.now();
+    awake.move(m,motion,now,settings.mood==='playful'&&mood==='idle');
+    cursor=m;
+    if(asleep){asleep=false;doze();}
+    activeUntil=Math.max(activeUntil,now+405);
+    paint();
     return;
   }
-  if (m.t==='preferences') { Object.assign(settings,m.values); paint(); return; }
+  if (m.t==='preferences') {
+    Object.assign(settings,m.values);
+    anchor=m.values.anchor;paint();return;
+  }
   activeUntil = clock.now()+650;
   asleep = false;
   switch (m.t) {
@@ -404,7 +429,30 @@ function receive(m) {
       break;
     case 'heard': caption.textContent = m.text; break;
     case 'say': say(m); return;
-    case 'tool': tools.receive(m,clock.now()); break;
+    case 'body':
+      if(m.mood)settings.mood=m.mood;
+      if(m.to){
+        const avoid=[...occupied,...[...marks.values()].map(p=>toBox(p.message))];
+        if(caption.textContent){
+          const r=caption.getBoundingClientRect();avoid.push([r.left,r.top,r.right,r.bottom]);
+        }
+        anchor=place(m.to,innerWidth,innerHeight,settings,cursor,avoid);
+        stage.action('anchor',anchor);
+      }
+      if(mood==='idle')doze();
+      break;
+    case 'tool': {
+      tools.receive(m,clock.now());
+      if(!calm&&settings.mood!=='quiet'&&m.state!=='started'){
+        const exit=/\bexit (-?\d+)\s*$/.exec(m.detail||'');
+        if(m.state==='failed'||(exit&&Number(exit[1]))){
+          tear?.dot.remove();
+          const y=motion.y+9;
+          tear={start:clock.now(),y,dot:el('circle',{cx:motion.x+12,cy:y,r:4,fill:'#f2380a'},layer)};
+        }else if(m.name==='run_code'&&exit)awake.nodEnd=clock.now()+350;
+      }
+      break;
+    }
     case 'mark':
       previousMark=m;
       put(m);
@@ -433,3 +481,14 @@ reduce.addEventListener('change',e=>{ calm=e.matches; paint(); });
 addEventListener('resize', size);
 document.fonts.load('700 23px "Playpen Sans Arabic"', 'عربي ABC').then(size);
 stage.receive(receive);
+if(!preview){
+  for(const kind of ['pointerdown','pointermove','pointerup','pointercancel','wheel','dblclick']){
+    addEventListener(kind,e=>{
+      if(kind==='pointermove'&&!e.buttons)return;
+      if(kind==='pointerdown'&&e.isTrusted)e.target.setPointerCapture(e.pointerId);
+      if(e.cancelable)e.preventDefault();
+      stage.action('input',{kind,x:e.clientX,y:e.clientY,button:e.button,delta:e.deltaY,pointer:e.pointerId,trusted:e.isTrusted});
+    },{passive:false});
+  }
+  addEventListener('contextmenu',e=>e.preventDefault());
+}

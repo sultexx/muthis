@@ -7,7 +7,8 @@ const {overlay,localOnly}=require('../desktop/window.cjs');
 const {Session}=require('../desktop/session.cjs');
 const out=path.join(__dirname,'out');
 const rows=[],errors=[];
-const pathOut=path.join(out,process.argv.includes('--baseline')?'before.json':'first.json');
+const quick=process.argv.includes('--engine');
+const pathOut=path.join(out,quick?'first-engine.json':process.argv.includes('--baseline')?'before.json':'first.json');
 const models=['engine','gears','circuit','rc','cpu','servo','drone','dc_motor'];
 const info={rows,errors};
 const save=()=>fs.writeFileSync(pathOut,JSON.stringify(info));
@@ -32,7 +33,7 @@ async function test(){
   console.log('Screen, rest',size,scaleFactor,displayFrequency,info.rest);
   send('turn.start');
   send('state',{value:'thinking'});
-  for(const id of models){
+  for(const id of quick?['engine']:models){
     const scene=models.indexOf(id)<5?id:'part';
     const library=scene==='part',machine=library||['engine','gears'].includes(id);
     const open={style:library?'real':'ink',...(library?{id}:{}),...(machine?{speed:.6}:{})};
@@ -41,7 +42,7 @@ async function test(){
       ...(!library?apart:[]),
       ...(library?[['cut',{explode:0,cut:true},1200]]:[]),['close',{},260]];
     if(machine&&!library)actions.splice(2,0,...actions.splice(-3,2));
-    for(const pass of ['cold','warm']) for(const [action,set,duration] of actions){
+    for(const pass of quick?['cold']:['cold','warm']) for(const [action,set,duration] of quick?actions.slice(0,4):actions){
       const closing=action==='close';
       row={seq:seq+1,id,pass,action};rows.push(row);
       span=duration;
@@ -58,7 +59,7 @@ async function test(){
     }
   }
   info.summary={};
-  for(const pass of ['cold','warm']){
+  for(const pass of quick?['cold']:['cold','warm']){
     const list=rows.filter(r=>r.pass===pass);
     info.summary[pass]={open:stats(list.filter(r=>r.action==='open').map(r=>r.changed)),
       model:stats(list.flatMap(r=>r.model?.gaps??[])),pen:stats(list.flatMap(r=>r.pen.gaps)),

@@ -1,5 +1,7 @@
-import { activityFor, frame, visible, watchGPU } from './pulse.mjs';
+import { activityFor, loadingFrames, frame, visible, watchGPU } from './pulse.mjs';
 import { Space } from '../kit.js';
+import {Papers} from './results.mjs';
+import {Surface} from './surface.mjs';
 import {Preparation} from './warm.mjs';
 import {installLines} from './lines.mjs';
 import { Part } from './part.mjs';
@@ -31,7 +33,7 @@ addEventListener('unhandledrejection',fail);
 $('gl').addEventListener('webglcontextlost',fail);
 const space = new Space($('gl'), preview || stage.debug), ink = new Ink($('ink'));
 const app = {
-  ink, space, sheet: new Sheets($('sheet')), card: $('card'), four: $('four'),
+  floating:!preview,ink, space, sheet: new Sheets($('sheet')), card: $('card'), four: $('four'),
   wake() { ink.dirty=true; wake(); },
   far(on, solid = on) { this.solid = solid; },
   room(style) { document.body.dataset.style = style; },
@@ -39,12 +41,23 @@ const app = {
   panel() { this.room(this.scene.s.style); }
 };
 const { tagLayer,clearTags } = attachTags(app, $('tags'));
-let scene, last = 0, turn = 0;
+let scene, last = 0, turn = 0,serial,restore;
+const surface=preview?null:new Surface(app,
+  (t,set)=>receive({t,set,scene:scene.name,turn}),
+  (type,a,b)=>{
+    if(type==='hover'){mouse=a;hover();}
+    if(type==='rotate')orbit(a,b);
+    if(type==='pick')pickAt(a,b);
+    if(type==='zoom')zoom(a);
+    if(type==='reset')$('reset').click();
+  });
+const papers=surface?new Papers(surface):null;
 function fit() {
-  const W = app.W = innerWidth, H = app.H = innerHeight;
+  const [W,H]=surface?surface.size():[innerWidth,innerHeight];
+  Object.assign(app,{W,H});
   if (W<300 || H<250) return;
-  const h = H-70, w = Math.min(W-20,h*1.55);
-  const R = app.R = { x: (W - w) / 2, y: 54, w, h };
+  const h = H-(preview?70:48), w = Math.min(W-20,h*1.55);
+  const R = app.R = { x: (W - w) / 2, y: preview?54:24, w, h };
   app.win = { right: R.x - 22 };
   app.wide = true;
   document.body.classList.add('wide');
@@ -95,16 +108,20 @@ function render(now) {
   } else space.rig.step(dt);
   if (space.rig.far()>.0001) ink.dirty=true;
   scene.frame(dt);
+  if(surface&&scene.floor)scene.floor.visible=false;
   space.draw();
+  if(openingFrame&&surface)surface.el.hidden=false;
   tagLayer();
   ink.frame();
   const active=jobs.length || moving() || space.rig.far()>.0001;
   frame(active);
   if(openingFrame){
     openingFrame=false;
+    surface?.open(scene,restore);papers?.layout();
     if(scene.name==='part')scene.ready();
     report(openDropped);
   }
+  surface?.project(!active);
   for(const m of changes.splice(0))visible(m);
   if(active) wake();
 }
@@ -150,14 +167,21 @@ function shapeChanged(target,set){
 
 export function partMetrics() { return scene.metrics(); }
 async function receive(m) {
-  if(activityFor(m))return;
+  if(m.t==='scene.open'||m.t==='scene.close'){
+    generation++;serial=m.serial;restore=m.restore;
+    clear();
+    surface?.close(m.t==='scene.close');
+    loading=false;backlog=[];
+  }
+  if(activityFor(m)||papers?.receive(m)||surface?.handle(m))return;
+  if(['offline','say','body'].includes(m.t))return;
   if(m.t==='state'){if(prep)prep.busy=m.value!=='idle';return;}
   if(prep&&m.t==='turn.cancel')prep.busy=false;
-  if(m.t==='scene.open'||m.t==='scene.close'){
-    generation++;
-    clear();
-    loading=false;backlog=[];
-    if(m.t==='scene.close'){visible(m);return;}
+  if(m.t==='scene.close'){visible(m);return;}
+  if(m.t==='turn.cancel'&&!scene&&!loading){frame(false);return;}
+  if(m.t==='turn.cancel'&&loading&&loading!=='scene.open'){
+    // A shape worker may finish after F9. Keep the last displayed shape.
+    ++generation;loading=false;backlog=[];
   }
   const ticket=generation;
   if (loading) {
@@ -165,12 +189,13 @@ async function receive(m) {
     backlog.push(m);return;
   }
   if(m.t==='scene.open'){
-    loading=true;
+    loading=m.t;
+    loadingFrames(()=>loading&&ticket===generation);
     let next;
     try{
       if(m.scene==='part'){
         const start=performance.now();
-        if(previousPart?.meta.id===m.set?.id && previousPart){
+        if(previousPart&&previousPart.meta.id===m.set?.id){
           next=previousPart;previousPart=null;
           next.store.reset();
           next.p={e:0,angle:0};next.turned=false;
@@ -178,16 +203,16 @@ async function receive(m) {
           for(const p of Object.values(next.L.parts))p.glow(0);
           space.box([0,0,0],7.1);
         }else{
-        const asset=await (preview?parent.stage:window.stage).asset(m.set?.id);
-        if(ticket!==generation)return;
-        next=await Part.create(app,asset,start);
-        if(prep){
-          await prep.library;
-          await prep.looks(next);
-          await prep.prepare(next.root);
-        }
-        if(ticket!==generation){disposePart(next);return;}
-        m={...m,set:{...m.set,id:asset.meta.id}};
+          const asset=await (preview?parent.stage:window.stage).asset(m.set?.id);
+          if(ticket!==generation)return;
+          next=await Part.create(app,asset,start);
+          if(prep){
+            await prep.library;
+            await prep.looks(next);
+            await prep.prepare(next.root);
+          }
+          if(ticket!==generation){disposePart(next);return;}
+          m={...m,set:{...m.set,id:asset.meta.id}};
         }
         next.control=(t,set)=>receive({t,set,scene:'part',turn});
         $('name').textContent=next.meta.ar;
@@ -197,6 +222,7 @@ async function receive(m) {
         $('name').textContent=({search:'حساب النبضات · مثال تجريبي',engine:'المحرك',gears:'الترسان',cpu:'المعالج',rc:'المكثّف',circuit:'الدائرة'})[m.scene];
       }
       scene=app.scene=next;
+      if(next.defaultDrawing)next.reline=()=>installLines(next.parts,next.defaultDrawing);
       next.enter();
       next.resize?.(app.W,app.H);
     }catch(e){
@@ -209,18 +235,19 @@ async function receive(m) {
   turn=m.turn;
   if (m.t==='turn.cancel') { finish();return; }
   if (m.t==='turn.start') { if(!openingFrame)report();return; }
-  if(m.t==='scene.open'||m.t==='scene.set')changes.push(m);
   const opening = m.t === 'scene.open';
   const store = scene.store;
   const { ok, dropped } = store.clean(m.set || {});
   const target=m.t==='undo'?store.past.at(-1):m.t==='redo'?store.future.at(-1):ok;
   if(prep&&target&&shapeChanged(scene,target)){
-    loading=true;
+    loading=m.t;
     const bytes=await stage.drawing(scene.name,{...scene.s,...target});
     if(ticket!==generation)return;
     loading=false;
-    scene.reline=()=>installLines(scene.parts,bytes);
+    const parts=scene.parts;
+    scene.reline=()=>installLines(parts,bytes);
   }
+  if(opening||m.t==='scene.set')changes.push(m);
   if (opening) {
     // The three step-based lessons otherwise start on an empty page.
     if (store.schema.step) ok.step ??= store.schema.step.num[1];
@@ -245,7 +272,7 @@ async function receive(m) {
     openingFrame=true;
     openDropped=dropped;
     cancelAnimationFrame(pending);render(performance.now());
-  }else report(dropped);
+  }else {surface?.update();report(dropped);}
   for (const row of backlog.splice(0)) receive(row);
 }
 let pointing=null, hoverTimer, lastHover=-Infinity, mouse;
@@ -255,10 +282,10 @@ function report(dropped=[],picked) {
     scene: scene.name, state, keys: Object.keys(store.schema),
     facts: factsFor(scene), selected: picked ?? state.sel ?? null,
     pointing, dropped:dropped.slice(0,40).map(x=>x.slice(0,80))
-  });
+  },serial);
 }
-function hit(x,y) {
-  if (y<45) return null;
+export function hit(x,y) {
+  if (!scene||(preview&&y<45)) return null;
   return (scene instanceof Rc && !PAPER[scene.s.style] ? space.hit(x,y,scene.scope.root)?.part.name : scene.hit(x,y)) ?? null;
 }
 function hover() {
@@ -293,7 +320,7 @@ export function pickAt(x,y) {
 }
 export function view() { return {...space.rig.g}; }
 export function orbit(dx,dy) {
-  if (PAPER[scene.s.style] && scene.name!=='part') return;
+  if (preview && PAPER[scene.s.style] && scene.name!=='part') return;
   wake();
   const rig=space.rig;
   rig.time=.14;

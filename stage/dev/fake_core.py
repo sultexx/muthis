@@ -50,11 +50,14 @@ class DemoHub(Hub):
 
     loading = None
 
-    def change_scene(self, turn, op, scene, values):
-        if op == "open" and scene == "engine":
+    def send(self, turn, t, **fields):
+        if t == "scene.open" and fields.get("scene") == "engine" and turn == self.live:
             self.loading = time.monotonic()
             self.send(turn, "tool", id=101, name="build", state="started", detail="المحرك")
-        return super().change_scene(turn, op, scene, values)
+        accepted = super().send(turn, t, **fields)
+        if accepted and t == "scene.close":
+            self.scene, self.scene_state, self.loading = "", None, None
+        return accepted
 
     def receive(self, message):
         accepted = super().receive(message)
@@ -143,11 +146,6 @@ def pause(m):
 async def deliver(hub, m, sleep):
     if m.t == "turn.start":
         hub.begin(m.turn, cancelled=False)
-    elif m.t.startswith("scene.") or m.t in ("undo", "redo"):
-        lost = hub.change_scene(m.turn, m.t.removeprefix("scene."),
-                                m.fields.get("scene", ""), m.fields.get("set"))
-        if lost:
-            raise ValueError(f"Scene refused {lost}")
     elif not hub.send(m.turn, m.t, **m.fields):
         raise ValueError(f"Rejected message {m.seq} in turn {m.turn}")
     await sleep(pause(m))

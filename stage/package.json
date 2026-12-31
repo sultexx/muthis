@@ -14,6 +14,11 @@
     "body": "electron test/body.cjs",
     "quiet": "electron test/quiet.cjs",
     "test": "node --test test/*.test.cjs",
+    "desktop": "electron dev/desktop.cjs",
+    "endure": ".venv\\Scripts\\python.exe test/endure.py",
+    "surface": "electron test/surface.cjs --shots",
+    "paper": "electron test/paper.cjs",
+    "warm": "electron test/warm.cjs",
     "first": "node test/lease.cjs node_modules/electron/dist/electron.exe test/first.cjs",
     "measure": "electron test/measure.cjs"
   },
@@ -21,6 +26,7 @@
     "@fontsource/playpen-sans-arabic": "6.0.0",
     "@fontsource/readex-pro": "6.0.1",
     "electron": "45.8.2",
+    "prismjs": "1.30.0",
     "three": "0.172.0"
   }
 }

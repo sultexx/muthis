@@ -2,6 +2,7 @@
 import { stage,preview } from './preview.mjs';
 const now=()=>performance.timeOrigin+performance.now();
 const layer=location.pathname.includes('scene')?'model':'pen';
+let gaps=[];
 let active, last, activity='', late=0, timer;
 const send=(type,data)=>stage.action(type,{layer,...data});
 export function visible(m) {
@@ -12,16 +13,34 @@ export function visible(m) {
 export function frame(moving) {
   if (preview) return;
   const time=now();
+  if(stage.endurance){
+    if(last)gaps.push(time-last);
+    if(gaps.length>=120||(!moving&&gaps.length)){
+      send('ticks',{gaps});gaps=[];
+    }
+  }
   if(last && time-last>33) {
     late++;
     if(time-last>100) send('stall',{value:time-last,about:layer+' '+activity});
   }
   last=moving?time:0;
 }
+// Track the model page while an asynchronous asset is in flight. Waiting
+// for a read is visible latency. A blocked frame is a separate observation.
+export function loadingFrames(stillLoading){
+  if(preview)return;
+  const tick=()=>{
+    if(!stillLoading())return;
+    frame(true);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 export function activityFor(m) {
   if (preview) return;
   if (m.t==='probe') {probe(m);return true;}
   if (m.t==='turn.start') late=0;
+  if (m.t==='scene.open')last=m.received;
   if (!last&&m.received&&['scene.open','mark','tool','turn.cancel','scene.set'].includes(m.t)) last=m.received;
   if (m.t==='turn.cancel'||(m.t==='state'&&m.value==='idle')) send('late',{value:late,turn:m.turn});
   if(m.received && !['cursor','locate'].includes(m.t)) activity=[m.t,m.scene,m.set?.style].filter(Boolean).join(' ');

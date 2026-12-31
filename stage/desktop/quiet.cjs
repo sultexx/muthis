@@ -50,7 +50,11 @@ function quiet({draw,send,demo=false,save=true}) {
     panel.show();
   }
   function receive(m) {
-    if (m.t==='health' && health(m)) {
+    if(m.t==='body'&&setting({key:'mood',value:m.mood})){
+      values.mood=m.mood;persist();
+    }else if(m.t==='anchor'&&setting({key:'anchor',value:m.value})){
+      values.anchor=m.value;persist();
+    }else if (m.t==='health' && health(m)) {
       if (checks[m.service]?.checked_ms>m.checked_ms) return;
       checks[m.service]=m;
     } else if (m.t==='setting' && setting(m)) {
@@ -67,6 +71,7 @@ function quiet({draw,send,demo=false,save=true}) {
     } else if (page==='settings' && type==='setting' && data && setting(data)) {
       const {key,value}=data;
       values[key]=value;
+      if(key==='corner')delete values.anchor;
       stored={...values};
       persist();
       publish();

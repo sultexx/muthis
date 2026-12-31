@@ -10,6 +10,14 @@ npx --no install-electron
 npm run studio
 ```
 
+Run `npm run desktop` for the silent Task 7 demo on the desktop. It opens the engine
+and servo, compares two example runs, shows a picture, and changes moods. Its tray menu
+repeats a scene or quits. It uses no core, key, microphone, or external connection.
+Hover over the object for 150 ms to reveal its controls. Drag the object to turn it,
+drag with the right button to move it, use the wheel to scale it, and double-click
+to centre the view. Sheets have separate pin and close buttons. The surrounding
+desktop stays available. The pen and the model share one non-activating window.
+
 The studio stays open until closed. It uses the five silent recordings in
 `examples/v6_messages`, a simulated editor, simulated service checks and the same ink and
 model renderers as the desktop. The sixth scene, the search calculation, is a studio
@@ -27,7 +35,9 @@ Use the lower controls to isolate it, make it transparent, disassemble, reassemb
 change the view, play the demonstration, slow down or undo.
 
 The disk library is `stage/parts/<id>/`. Each assembly has an offline construction
-source, its named `<id>.glb` mesh in metres and a `part.json` manifest in millimetres.
+source, its named `<id>.glb` mesh in metres, a `part.json` manifest in millimetres and a
+compressed `<id>.lines` file with precomputed strokes. `node parts/lines.mjs` rebuilds
+the strokes for all parts and the two original mechanical scenes.
 Only names and aliases enter the studio menu. The scene reads one model on request
 and keeps up to three recently loaded files in process. It can resolve a newly saved
 id on the next request. Reopen the studio to refresh its menu. The core can use the
@@ -85,8 +95,8 @@ of the illustrative internal geometry. Rebuild with `node parts/dc_motor/make.mj
 `npm run parts` checks the exported nodes, measurements, joints and sources, sweeps
 the mesh pairs along each disassembly interval from the indexed rest pose and checks
 clearance at full separation. The desktop check times a first request in an initialized
-stage through the first drawn frame and window reveal, then times a second request
-after switching from a circuit. It also exercises the panel
+stage through the first drawn frame on the shared surface, then times a second request
+after switching from a circuit. It also exercises the model
 controls and message sequence and compares the shaft angles. It saves
 `test/out/dc_motor-sheet.png` (assembled and apart) and four `pair-*.png` studio
 comparisons. These synthetic pictures stay local.
@@ -110,6 +120,39 @@ same restricted form, with a random port and one-use token. Pass them privately 
 environment and never log them. With a feed the stage waits for the next address. Without one it quits five seconds after disconnecting. See
 `dev/fake_core.py` for the launcher and simulated extensions.
 
+### Timing and recovery
+
+Use the shared laptop exclusively for measurements, tests, builds and installs.
+`npm run first` and `npm run endure` wait for the loopback lease on port 47613.
+For other commands, run the executable and its arguments after `node test/lease.cjs`,
+for example `node test/lease.cjs node_modules/electron/dist/electron.exe test/paper.cjs`.
+On Windows, pass the full path of npm-cli.js to Node to wrap an npm script.
+
+- `npm run first` starts a new process, waits 15 seconds and tests all five scenes
+  and three parts twice. The table separates the first pass from a repeat in the
+  same process. `test/out/first.json` includes gaps from message delivery on each
+  page, the first frame following a draw, programs and buffer upload bytes.
+  The pen is active throughout. Frame callbacks measure page availability, not
+  monitor scanout. Use `-- --engine` to diagnose the first four engine actions.
+- `npm run warm` checks preparation and shader reuse during early disassembly.
+  `npm run surface` checks rapid replacement, F9, gesture handling and recovery.
+  It captures the synthetic model on white and dark backgrounds in four styles.
+- `npm run paper` replays the shared examples, checks unsafe text, and supplies
+  the two missing speech cues separately. `electron test/react.cjs` samples idle
+  frames and CPU with three sheets and a stopped engine, then simulates cursor
+  coordinates and drags without moving the system pointer. Pass `--doze` to check
+  the smaller character after a real minute of inactivity.
+- `npm run endure` needs the Python environment above. It runs for 30 real minutes
+  with a local fake core, releases and reacquires the lease halfway, switches
+  connections five times and crashes the model renderer once. It saves minute
+  samples and per-layer statistics to `test/out/endure.json`. The optional
+  `-- --smoke` runs an accelerated plumbing check and writes `smoke.json`.
+  Add `--handoff` in smoke mode to force a four-second pause at the midpoint
+  and check the next three openings and changes by turn and message sequence.
+  During the real run the two 15-minute halves exclude time waiting on the other
+  lane. Each missing acknowledgement is reported by turn, reference and type.
+  Memory is the sum of process working sets in MiB, including shared pages.
+
 ```powershell
 npm test
 .\.venv\Scripts\python test/test_replay.py
@@ -129,16 +172,15 @@ npm run measure -- --positions --scale=1.5
 
 Node reads every recorded core message in `tests/v6/messages`. The Python checks exercise
 the real server, token rotation, reconnection, shutdown and replay. The joint test drives a
-real panel from `examples/joint/circuit.jsonl` over four turns, interrupts the third and
-checks that the stale update cannot reach the panel. Use `npm run joint -- --record` to
+real surface from `examples/joint/circuit.jsonl` over four turns, interrupts the third and
+checks that the stale update cannot reach the model. Use `npm run joint -- --record` to
 regenerate the outgoing fixture in `examples/stage_messages` from the stage serializer.
-Pointer events are synthetic. The native probe checks WS_EX_NOACTIVATE and hit targets
+The stationary performance probe uses a fixed cursor. Pointer events are synthetic. The native probe checks WS_EX_NOACTIVATE and hit targets
 without injecting clicks or changing the foreground application.
-The Electron tests sample slide positions, exercise window controls, probe the native panel
-edges, lose a WebGL context, open another scene, play all recordings and check all styles.
+The Electron tests sample slide positions, exercise model controls, probe native hit targets, lose a WebGL context, open another scene, play all recordings and check all styles.
 Use `npm run review` for a shorter pass. The measurement opens the
-actual transparent window with an engine panel already visible. It samples system load,
-counts GL calls and animation frames in the stationary panel and then runs the engine. It checks native hit testing, capture exclusion with a one-pixel
+actual transparent window with the engine already visible. It samples system load,
+counts GL calls and animation frames on the stationary surface and then runs the engine. It checks native hit testing, capture exclusion with a one-pixel
 GDI sample of a synthetic swatch, and mark coordinates in the physical canvas. The scale
 option changes Electron's renderer pixel ratio while leaving Windows settings alone.
 The full run times two animation frames and a readback of the mark after delivery, checks for late work and idle

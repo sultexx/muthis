@@ -127,6 +127,7 @@ export class Part extends Model {
   // Reserve the actual controls at every window size, including the comparison.
   fitPanel() {
     const {W,H}=this.app;
+    if(this.app.floating){this.frameRect={x:14,y:24,w:W-28,h:H-64};return;}
     const top=$('readout').getBoundingClientRect().bottom+5;
     const bottom=$('drive').getBoundingClientRect().top-4;
     this.frameRect={x:10,y:top,w:W-20,h:Math.max(80,bottom-top)};

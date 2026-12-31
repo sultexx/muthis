@@ -1,13 +1,10 @@
 import {T,looks} from '../kit.js';
 import {installLines} from './lines.mjs';
 import {stage} from './preview.mjs';
-const tick=()=>new Promise(done=>{
-  const id=requestAnimationFrame(()=>{clearTimeout(timeout);done();});
-  const timeout=setTimeout(()=>{cancelAnimationFrame(id);done();},17);
-});
+const tick=()=>new Promise(requestAnimationFrame);
 const sleep=ms=>new Promise(done=>setTimeout(done,ms));
 const materialList=o=>Array.isArray(o.material)?o.material:[o.material];
-const budget=3900000;
+const budget=3200000;
 
 // r172 takes its clipping count from the last render, even during compile.
 // Prime that state with an empty scene, without touching the displayed buffer.
@@ -32,9 +29,32 @@ export class Preparation {
     sample.strokeLength=1;
     const p=looks({sample}).parts.sample;
     p.set('line');p.set('ink');
-    return this.prepare(sample);
+    return Promise.all([this.prepare(sample),this.depth()]);
+  }
+  async depth(){
+    // Shadow passes target a linear framebuffer. The CPU uses instanced
+    // ceramic capacitors and textured logic blocks, both absent on the engine.
+    const {r,cam,scene}=this.space, target=new T.WebGLRenderTarget(1,1);
+    const previous=r.getRenderTarget(),planes=r.clippingPlanes;
+    const group=new T.Group(),g=new T.BoxGeometry();
+    const material=map=>new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.BackSide,map});
+    group.add(new T.InstancedMesh(g,material(null),1),new T.Mesh(g,material(new T.Texture())));
+    this.depthTemplates=group;
+    let ready;
+    try {
+      r.setRenderTarget(target);
+      r.clippingPlanes=[];
+      r.render(this.blank,cam);
+      ready=r.compileAsync(group,cam,scene);
+    } finally {
+      r.setRenderTarget(previous);
+      r.clippingPlanes=planes;
+      target.dispose();
+    }
+    await ready;
   }
   async warm(){
+    await Promise.all([document.fonts.load('500 14px "Readex Pro"','عربي ABC'),document.fonts.load('700 18px "Playpen Sans Arabic"','حبر')]);
     for(const name of Object.keys(this.models)){
       while(this.busy)await sleep(70);
       this.step=name;
@@ -55,28 +75,46 @@ export class Preparation {
     scene.build();
     if(scene.L){
       if(scene.E)scene.setStroke(68);
-      installLines(scene.parts,await drawing);
+      scene.defaultDrawing=await drawing;
+      installLines(scene.parts,scene.defaultDrawing);
       scene.L.hook.seen=()=>true;
       await this.looks(scene);
+      // Prepare pick bounds off the first frame, in the same slices as the looks.
+      for(const part of Object.values(scene.parts)){
+        part.traverse(o=>{
+          if(o.isMesh&&!o.userData.skip&&!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+        });
+        await tick();
+      }
     }
     const root=this.space.models[name];
     await this.prepare(root);
     // Allocate the shadow target, index buffers and texture storage while
     // the canvas is still empty. Leave the visible drawing untouched.
-    if(name==='engine'&&!this.app.scene){
+    if(scene.L&&!this.app.scene){
       const {r,cam,scene:world}=this.space;
+      // The default camera looks at a corner. Aim at the real assembly
+      // before warming so frustum culling cannot skip its materials.
+      const oldView={...this.space.rig.g};
+      scene.E?.pose(.7,0);
+      scene.aim(0,true);
       this.space.place();
       const was=root.visible;
       const scissor=r.getScissor(new T.Vector4());
       const test=r.getScissorTest();
       try{
         root.visible=true;
-        r.setScissor(0,0,1,1);r.setScissorTest(true);
-        if(scene.L)for(const p of Object.values(scene.L.parts))p.set('real');
-        r.render(world,cam);
+        r.setScissorTest(false);
+        for(const style of ['real','ink','line','xray']){
+          for(const p of Object.values(scene.L.parts))p.set(style);
+          r.render(world,cam);
+        }
+        for(const p of Object.values(scene.L.parts))p.set('off');
       }finally{
         r.setScissorTest(test);r.setScissor(scissor);
         root.visible=was;
+        this.space.rig.jump(oldView);
+        this.space.place();
       }
     }
     return scene;
@@ -90,16 +128,19 @@ export class Preparation {
   }
   async prepare(root){
     const {r,cam,scene}=this.space;
-    const chunks=new Map(),unique=new Set(),geometries=new Set();
+    const chunks=new Map(),unique=new Set(),variants=new Set(),geometries=new Set();
     root.traverse(o=>{
       if(!o.geometry||!o.material)return;
       geometries.add(o.geometry);
       for(const mat of materialList(o)){
-        if(unique.has(mat))continue;
+        const variant=mat.id+'/'+(o.isInstancedMesh?o.instanceColor?'colour':'instance':'plain');
+        if(variants.has(variant))continue;
+        variants.add(variant);
         unique.add(mat);
         const n=mat.clippingPlanes?.length||0;
         if(!chunks.has(n))chunks.set(n,[]);
         const item=o.isInstancedMesh?new T.InstancedMesh(o.geometry,mat,1):new T.Mesh(o.geometry,mat);
+        if(o.instanceColor)item.instanceColor=o.instanceColor;
         chunks.get(n).push(item);
       }
     });
@@ -157,6 +198,8 @@ export class Preparation {
       bytes+=n;
     }
     await flush();
+    // Separate the final attributes from the index uploads on the first draw.
+    await tick();
     dummy.dispose();mat.dispose();
   }
 }

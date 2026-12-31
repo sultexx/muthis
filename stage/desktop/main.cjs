@@ -21,7 +21,11 @@ async function run() {
   let link, socket, retry, stopping=false;
   const parts=await require('./library.cjs').library(require('node:path').join(__dirname,'../parts')).list();
   const measures=require('./metrics.cjs').metrics(app,(...args)=>link?.send(...args));
-  const display = await overlay((...args)=>link?.report(...args),measures);
+  const display = await overlay((...args)=>link?.report(...args),(type,data)=>{
+    if(type==='result.close')link?.send(type,data);
+    else if(type==='anchor')windows.receive({t:'anchor',value:data});
+    else measures(type,data);
+  });
   display.win.on('closed', () => app.quit());
   const windows=quiet({draw:display.draw,send:(t,fields)=>link?.send(t,fields),demo});
   function offline() {
@@ -43,7 +47,10 @@ async function run() {
       if (socket!==ws || stopping) return;
       opened=true;
       link=new Session(raw=>{if (ws.readyState===WebSocket.OPEN) ws.send(raw);},
-        m=>['health','setting'].includes(m.t)?windows.receive(m):display.draw(m),windows.values,parts);
+        m=>{
+          if(['health','setting','body'].includes(m.t))windows.receive(m);
+          if(!['health','setting'].includes(m.t))display.draw(m);
+        },windows.values,parts);
       link.start();
     };
     ws.onmessage=e=>{if (socket===ws && !stopping) link?.read(e.data);};
@@ -68,7 +75,7 @@ async function run() {
     socket?.close();
   });
   connect(url);
-  await windows.first();
+  if(!process.argv[1]?.endsWith('endure.cjs'))await windows.first();
 }
 run().catch(()=>{
   console.error('Stage could not start. Check the local launcher.');
