@@ -35,8 +35,8 @@ Connect = Callable[[str, dict], Awaitable[Any]]
 
 async def _connect(url: str, headers: dict) -> Any:
     import websockets
-    from .net import tls
-    return await websockets.connect(url, additional_headers=headers, open_timeout=OPEN_LIMIT_S, max_size=None, ssl=tls())
+    from .net import SOON, tls
+    return await websockets.connect(url, additional_headers=headers, open_timeout=OPEN_LIMIT_S, max_size=None, ssl=tls(), **SOON)
 
 
 def session(model: str, delay: str) -> dict:

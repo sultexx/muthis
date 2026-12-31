@@ -38,8 +38,8 @@ def address(model: str) -> str:
 
 def _connect(url: str, headers: dict) -> Any:
     import websockets
-    from .net import tls
-    return websockets.connect(url, additional_headers=headers, open_timeout=5, max_size=None, ssl=tls())
+    from .net import SOON, tls
+    return websockets.connect(url, additional_headers=headers, open_timeout=5, max_size=None, ssl=tls(), **SOON)
 
 
 class Refused(RuntimeError):

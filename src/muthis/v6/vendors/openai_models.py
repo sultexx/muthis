@@ -16,7 +16,7 @@ from typing import Any, AsyncIterator, Optional
 
 from .. import flight
 from ..moves import plain
-from ..net import tls
+from ..net import SOON, tls
 from ..prompt import SYSTEM, TOOLS
 from .base import Context, Event, Finished, Meter, ModelFailed, Price, Progress, Setting, TextDelta, ToolCall, ToolResult
 
@@ -65,7 +65,7 @@ class OpenAIBrain:
                 "include": ["reasoning.encrypted_content"]}
 
     async def _connect(self):
-        manager = self.client.responses.connect(max_retries=0, websocket_connection_options={"ssl": tls()})
+        manager = self.client.responses.connect(max_retries=0, websocket_connection_options={"ssl": tls(), **SOON})
         return manager, await manager.__aenter__()
 
     async def warm(self) -> None:

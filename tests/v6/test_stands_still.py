@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 
+import pytest
 from fakes import FakeSession, Rig, fake_eyes
 
 from muthis.v6 import app
@@ -123,3 +124,40 @@ async def test_a_moving_screen_is_read_when_it_rests_and_one_that_stands_only_on
     eyes.close()
     assert len(seen) == 7 and set(read) == {30, 240}, "the first picture and the last one"
     assert len(read) == 8, "three passes of English and one of Arabic for each"
+
+
+async def test_an_address_that_does_not_answer_costs_a_quarter_of_a_second(monkeypatch):
+    """The first of the four addresses of OpenAI was silent, and every connection waited 6 s for it."""
+    import socket
+
+    import websockets
+
+    from muthis.v6.net import SOON
+
+    async def greet(connection):
+        await connection.send("here")
+    loop = asyncio.get_running_loop()
+    async with websockets.serve(greet, "127.0.0.1", 0) as server:
+        port, real = server.sockets[0].getsockname()[1], loop.sock_connect
+
+        async def silent(sock, address):
+            await (asyncio.sleep(30) if address[0] == "192.0.2.1" else real(sock, address))
+
+        async def two(host, port, **_):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port)) for address in ("192.0.2.1", "127.0.0.1")]
+        monkeypatch.setattr(loop, "sock_connect", silent)
+        monkeypatch.setattr(loop, "getaddrinfo", two)
+        began = loop.time()
+        async with websockets.connect(f"ws://service.example:{port}", open_timeout=2, proxy=None, **SOON) as socket_:
+            assert await socket_.recv() == "here" and loop.time() - began < 1
+        with pytest.raises(TimeoutError):
+            await websockets.connect(f"ws://service.example:{port}", open_timeout=1, proxy=None)
+
+
+def test_every_socket_of_the_program_is_opened_that_way():
+    from pathlib import Path
+
+    from muthis import v6
+    for file in Path(v6.__file__).parent.rglob("*.py"):
+        text = file.read_text(encoding="utf-8")
+        assert text.count("ssl=tls()") + text.count('"ssl": tls()') == text.count("**SOON"), file.name
