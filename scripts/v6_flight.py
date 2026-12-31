@@ -103,7 +103,7 @@ def page(rows: list[dict]) -> str:
     done = turns(rows)
     out = [f"Mut'his, {datetime.fromtimestamp(rows[0]['at'] / 1000):%Y-%m-%d %H:%M} to {clock(rows[-1]['at'])}, {head.get('commit', '')} {head.get('model', '')}"
            + ("" if rows[-1]["t"] == "closed" else ", no regular end")]
-    ready = {r["what"]: r["ms"] / 1000 for r in rows if r["t"] == "ready"}
+    ready = {r["what"]: r["ms"] / 1000 for r in reversed(rows) if r["t"] == "ready"}          # the first one: a stage may come again
     out.append("ready after " + ", ".join(f"{what} {s:.1f} s" for what, s in ready.items()) if ready else "")
     out += ["", f"TURNS, {len(done)}: seconds after the release, requests, USD, tools (status, seconds)",
             f"{'':>4} {'':8} {'heard by':12} {'words':>6} {'token':>6} {'said':>6} {'mark':>6} {'end':>6}"]

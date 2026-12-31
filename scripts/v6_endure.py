@@ -2,6 +2,8 @@
 
     python scripts/v6_alone.py --minutes 35 python scripts/v6_endure.py
     python scripts/v6_alone.py python scripts/v6_endure.py --minutes 3        a short one, to try the script itself
+    python scripts/v6_alone.py python scripts/v6_endure.py --only cut 30       F9 while he speaks, thirty times: how soon it is silent
+    python scripts/v6_alone.py python scripts/v6_endure.py --only run 15       how soon the result stands on the way to the screen after the run
 
 Real: the core, the visible stage, the screen capture with its element list and text recognition, the voice of Windows (without sound,
 `--aloud` to hear it), Docker, the files. Stand-in: the model (a script, at the speed of the real one), the microphone (recorded clips),
@@ -70,17 +72,25 @@ KINDS: dict[str, tuple[str, list[list[Any]], str, str]] = {
     "close": ("تمام، شكرا لك", [[call("scene", do="close")], ["العفو."]], "form2", "closed"),
     "long": ("اشرح لي الدائرة بالتفصيل، خطوة خطوة", [[LONG]], "form4", "spoke"),
 }
+SCENES = ("circuit", "engine", "servo", "gears", "cpu", "rc", "esp32_s3")
+SAVED = ("servo", "esp32_s3")
 PHASES = ("hearing", "thinking", "tool", "speaking", "scene")
 
 
 def plan(turns: int, cuts: int, restarts: int) -> list[dict]:
-    """The same mixture for every length: a third opens and closes scenes, a quarter runs code, the cuts take turns through the phases."""
-    mixture = ["open", "close", "run", "point", "open", "close", "error", "long", "open", "change", "close", "write", "plain", "run", "open", "close", "long", "point"]
+    """The same mixture for every length: a third opens a scene, a third closes it, the rest asks, runs and writes. The cuts take turns
+    through the phases."""
+    mixture = ["open", "close", "run", "open", "close", "point", "open", "change", "close", "error", "open", "close", "long", "open", "close", "write", "open", "close"]
     rows = [{"kind": mixture[n % len(mixture)]} for n in range(turns)]
+    for n, row in enumerate([row for row in rows if row["kind"] == "open"]):
+        row["scene"] = SCENES[n % len(SCENES)]
+    for row, following in zip(rows, rows[1:]):
+        if following["kind"] == "change":
+            row["scene"] = "circuit"
     places = {"tool": ("run", "error"), "scene": ("open",), "speaking": ("long",)}
     for n in range(cuts):
         phase = PHASES[n % len(PHASES)]
-        free = [i for i, row in enumerate(rows) if "cut" not in row and row["kind"] in places.get(phase, ("point", "plain", "long", "run"))
+        free = [i for i, row in enumerate(rows) if "cut" not in row and row["kind"] in places.get(phase, ("point", "write", "change", "run"))
                 and i * cuts >= n * turns * 0.8]
         if free:
             rows[free[0]]["cut"] = phase
@@ -215,13 +225,13 @@ def right(row: dict, turn: dict, open_now: str) -> tuple[bool, str]:
     if row.get("docker"):
         return all(r["exit"] is None for r in turn["ran"]) and bool(turn["reply"]), f"closed Docker: {[t['status'] for t in turn['tools']]}"
     spoke = bool(turn["reply"]) and turn["heard"] == turn["reply"]
-    done = {"spoke": True, "ran": [r["exit"] for r in turn["ran"]] == [1 if kind == "error" else 0], "opened": open_now == "circuit", "closed": not open_now,
+    done = {"spoke": True, "ran": [r["exit"] for r in turn["ran"]] == [1 if kind == "error" else 0], "opened": open_now == ("part" if row.get("scene") in SAVED else row.get("scene", "circuit")), "closed": not open_now,
             "shown": any(t == "result" for _, t, _ in turn["messages"])}[want]
     return spoke and done, f"spoke {spoke}, {want} {done}" + (f" {[t['status'] for t in turn['tools']]}" if turn["tools"] else "")
 
 
 async def run(args: argparse.Namespace, path: Path) -> list[dict]:
-    window, rows = with_files(race_screens.Window()), plan(args.turns, args.cuts, args.restarts)
+    window, rows = with_files(race_screens.Window()), args.rows or plan(args.turns, args.cuts, args.restarts)
     for words, *_ in KINDS.values():
         spoken_clip(words, "joint")
     flight.start(HOME / "flight" / path.stem, model="script", commit=commit())
@@ -249,7 +259,7 @@ async def run(args: argparse.Namespace, path: Path) -> list[dict]:
                     row["scene_back"] = await until(lambda: talk.hub.scene == scene, 5) and scene              # noqa: B023
                 if row.get("docker"):
                     os.environ["DOCKER_HOST"] = "npipe:////./pipe/muthis-nobody"
-                talk.model.script = [list(part) for part in script]
+                talk.model.script = [[call("scene", do="open", name=row["scene"])], script[1]] if row.get("scene") else [list(part) for part in script]
                 row["at_s"] = round(time.monotonic() - began, 1)
                 try:
                     turn = await talk.press(words)
@@ -261,6 +271,9 @@ async def run(args: argparse.Namespace, path: Path) -> list[dict]:
                     told = talk.told(turn)
                     row["right"], row["why"] = right(row, told, talk.hub.scene)
                     row["times"], row["line"] = told["times"], told["line"]
+                    sheets = [when for when, t, _ in told["messages"] if t == "result"]
+                    if told["ran"] and sheets:
+                        row["shown_after_s"] = round(sheets[0] - told["ran"][0]["at"], 4)
                 except Exception as error:  # noqa: BLE001 - a turn that broke is a finding, and the next one must still work
                     logging.getLogger("endure").exception("turn %d broke", n + 1)
                     row["right"], row["why"] = False, f"broke: {type(error).__name__} {error}"
@@ -303,7 +316,7 @@ def memory(events: list[dict], minutes: float) -> str:
         return "memory: needs at least ten minutes"
     start, out = min(e["at"] for e in loads), []
     for name in ("core_mb", "stage_mb", "threads", "handles", "tasks"):
-        early, late = ([e[name] for e in loads if a <= e["at"] - start < b and e.get(name) is not None] for a, b in ((240, 360), (minutes * 60 - 120, minutes * 60 + 60)))
+        early, late = ([e[name] for e in loads if a <= (e["at"] - start) / 1000 < b and e.get(name) is not None] for a, b in ((240, 360), (minutes * 60 - 120, minutes * 60 + 60)))
         if early and late:
             out.append(f"{name} {median(early):.0f} -> {median(late):.0f} ({median(late) / max(1, median(early)) - 1:+.0%})")
     return "minute 5 against the last: " + ", ".join(out)
@@ -316,8 +329,14 @@ def main() -> int:
     parser.add_argument("--cuts", type=int, default=-1)
     parser.add_argument("--restarts", type=int, default=-1)
     parser.add_argument("--aloud", action="store_true")
+    parser.add_argument("--only", nargs=2, metavar=("WHAT", "TIMES"), help="`cut 30` or `run 15`")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
+    args.rows = []
+    if args.only:
+        what, times = args.only[0], int(args.only[1])
+        args.rows = [{"kind": "long", "cut": "speaking"} if what == "cut" else {"kind": "run"} for _ in range(times)]
+        args.minutes, args.turns, args.cuts, args.restarts = times * 5 / 60, times, times * (what == "cut"), 0
     args.turns = args.turns or max(6, round(args.minutes * 2))
     args.cuts = args.cuts if args.cuts >= 0 else round(args.turns / 4)
     args.restarts = args.restarts if args.restarts >= 0 else round(args.turns / 12)
@@ -329,6 +348,9 @@ def main() -> int:
     rows = asyncio.run(run(args, path))
     events = v6_flight.sessions(v6_flight.read((HOME / "flight" / path.stem).glob("*.jsonl")))[-1]
     print("\n" + v6_flight.page(events) + "\n\n" + memory(events, args.minutes))
+    late = [row["shown_after_s"] for row in rows if "shown_after_s" in row]
+    if late:
+        print(f"result sent after the run ended: median {median(late) * 1000:.0f} ms, P95 {p95(late) * 1000:.0f}, worst {max(late) * 1000:.0f}, n {len(late)}")
     silences = [row["silence_s"] for row in rows if "silence_s" in row]
     if silences:
         print(f"F9 to silence: median {median(silences) * 1000:.0f} ms, P95 {p95(silences) * 1000:.0f}, worst {max(silences) * 1000:.0f}, n {len(silences)}")

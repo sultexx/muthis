@@ -127,7 +127,8 @@ class Talk:
         async def watched(args: dict) -> Any:
             outcome = await sandbox(args)
             self.ran.append({"code": args.get("code"), "files": [f["name"] for f in args.get("files") or []],
-                             "exit": outcome.exit_code, "out": outcome.stdout_tail, "err": outcome.stderr_tail, "turn": self.core.number})
+                             "exit": outcome.exit_code, "out": outcome.stdout_tail, "err": outcome.stderr_tail, "turn": self.core.number,
+                             "at": round(time.monotonic() - self.started, 3)})
             return outcome
         box.run, box._in_sandbox = noted, watched
 
