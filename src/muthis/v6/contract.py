@@ -257,8 +257,9 @@ CORE_TO_STAGE: dict[str, Fields] = {
     "say": {"id": (ID, True), "text": (text(1000), True), "at_ms": (MS, True), "dur_ms": (MS, True)},
     # With `say` the core sends it as soon as it knows the place, and the stage starts early enough that the pen arrives with the sentence.
     # `step`: its place in an explanation. The one that is spoken is strong, the ones before it stay and are pale.
+    # `on`: it stands on the picture of this result and not on the screen; `box` and `paths` are then in the pixels of that picture.
     "mark": {"id": (ID, True), "kind": (one_of(*KINDS), True), "box": (box, True), "note": (text(60), False),
-             "say": (ID, False), "order": (number(1, 3, whole=True), False), "step": (number(1, 30, whole=True), False),
+             "say": (ID, False), "order": (number(1, 3, whole=True), False), "step": (number(1, 30, whole=True), False), "on": (ID, False),
              "paths": (list_of(list_of(point, 64), 40), False)},
     "mark.clear": {"ids": (list_of(ID, 64), False), "all": (flag, False)},
     "tool": {"id": (ID, True), "name": (text(40), True), "state": (one_of(*TOOL_STATES), True),

@@ -69,7 +69,7 @@ Last change: 31 December 2026, late. `joint` holds `v6-m3` with `stage-7` and th
 `src/muthis/v6/contract.py` is the only list of the messages. In use since `v6-m3`: `result`, `body`, `measure`, `parts` in `hello`. The core learns that results
 are drawn from the first `measure visible` of a `result`; when none comes, it treats the stage as one without results. New, used by no lane yet, every one in
 `examples/walk/walk.jsonl`:
-- `mark` with `say` is sent early and the stage times it; `step` keeps the earlier ones, pale; the kind `trace` follows `paths`.
+- `mark` with `say` is sent early and the stage times it; `step` keeps the earlier ones, pale; `on` puts it on the picture of a result; the kind `trace` follows `paths`.
 - `steps` in a code result and `result.step`: a program that ran, line by line. `open` and `result.more`: a sheet that is still being written.
 - `feel`, `guide`, and `build.start`, `build.line`, `build.end`, `build.state` for an object that is made while he watches.
 
