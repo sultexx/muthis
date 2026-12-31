@@ -8,6 +8,7 @@ The `tool` message has another question to answer: did the tool do its work? `fa
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import logging
 import os
@@ -411,11 +412,7 @@ class Toolbox:
         started = _STARTS.fullmatch(code.strip())
         if started:
             return next((f for f in staged if f["name"].casefold() == started[1].casefold()), None)
-        lines = _lines(code)
-        for file in staged:
-            if _lines(file["content"]) == lines:
-                return file
-        return next((file for file in await self._read_files() if _lines(file["content"]) == lines), None)
+        return next((file for file in [*staged, *await self._read_files()] if _same_program(file["content"], code)), None)
 
     async def _source(self, code: str) -> Optional[dict]:
         """His file that `code` is a changed copy of: most of its lines are the same."""
@@ -533,6 +530,16 @@ async def _docker_kill(name: str) -> None:
 def _lines(code: str) -> list[tuple[int, str]]:
     """How deep each line stands and its signs: what a program is, however it is spaced."""
     return [(len(line) - len(line.lstrip()), "".join(line.split())) for line in code.splitlines() if line.strip()]
+
+
+def _same_program(his: str, typed: str) -> bool:
+    """The same, however it is spaced, quoted or commented."""
+    if _lines(his) == _lines(typed):
+        return True
+    try:
+        return ast.dump(ast.parse(his)) == ast.dump(ast.parse(typed))
+    except (SyntaxError, ValueError):
+        return False
 
 
 def _sandbox_reason(note: Optional[str]) -> str:

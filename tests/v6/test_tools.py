@@ -146,6 +146,7 @@ HIS = "import math\n\ndef area(r):\n    return math.pi * r ** 2\n\npritn(area(2)
     ({"file": "area.py"}, HIS, "area.py as it is"), ({"code": "", "files": ["area.py"]}, HIS, "area.py as it is"),
     ({"code": "python area.py", "files": ["area.py"], "language": "bash"}, HIS, "area.py as it is"),
     ({"code": HIS.replace("\n\n", "\n").replace(" * ", "*").strip()}, HIS, "area.py as it is"),          # typed again from what it read, without the empty lines
+    ({"code": "# again\n" + HIS.replace('"', "'")}, HIS, "area.py as it is"),                      # with a remark
     ({"code": "for n in range(9):\n    print(n * n)"}, None, "code written for this, not his file"),
     ({"file": "area.py", "code": "import area; area.area(3)"}, None, "code written for this, with a copy of area.py"),
     ({"code": "import area", "files": ["area.py"]}, None, "code written for this, with a copy of area.py")])

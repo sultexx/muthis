@@ -156,6 +156,8 @@ class Talk:
         self.process = StageProcess(self.server, folder, **({} if self.visible else {"start": hidden}))
         self.process.start()
         await until(lambda: self.hub.stage_ready, 20)
+        if not self.visible and (folder / "desktop" / "results.mjs").exists():
+            self.hub.result_drawn()                      # a hidden window paints no frame, so this stage cannot say that it shows results
 
     async def __aexit__(self, *_: Any) -> None:
         if self.process:

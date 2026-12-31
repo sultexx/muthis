@@ -138,3 +138,17 @@ async def test_a_sheet_stays_when_he_presses_again_and_comes_back_after_a_gap():
     await rig.turn()
     await rig.turn()
     assert not rig.stage.of("result.close") and [t for t, _ in rig.hub.full_state()].count("result") == 1
+
+
+async def test_a_saved_model_opens_by_its_own_name():
+    from muthis.v6 import scenes
+    from muthis.v6.hub import Hub
+    hub = Hub()
+    stage = SceneStage(hub)
+    hub.scenes, hub.parts = [{"name": "part", "about": ""}, {"name": "circuit", "about": ""}], [{"id": "servo", "names": ["سيرفو"]}]
+    hub.begin(1, cancelled=False)
+    result = await scenes.change(hub, 1, {"do": "open", "name": "servo", "set": {"explode": 1}})
+    opened = stage.of("scene.open")[0]
+    assert result.status == "ok" and opened["scene"] == "part" and opened["set"] == {"id": "servo", "explode": 1}
+    assert (await scenes.change(hub, 1, {"do": "open", "name": "السيرفو"})).status == "ok", "by the name that he said"
+    assert (await scenes.change(hub, 1, {"do": "open", "name": "arm"})).status == "missing"

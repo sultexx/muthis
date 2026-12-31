@@ -24,6 +24,9 @@ async def change(hub: Hub, turn: int, args: dict) -> ToolResult:
     if do not in DOES or not isinstance(values, dict) or not hub.stage_ready:
         return ToolResult("refused", str(do) if hub.stage_ready else says("no stage"))
     names = [s["name"] for s in hub.scenes]
+    model = saved(hub.parts, scene) if do == "open" and scene not in names and "part" in names else []
+    if model:
+        scene, values = "part", {"id": model[0][0], **values}       # a saved model by its own name
     if do == "open" and scene not in names:
         return ToolResult("missing", says("no scene", scene, ", ".join(names)))
     if do != "open" and not hub.scene:
