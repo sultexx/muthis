@@ -303,7 +303,7 @@ class Turn:
             try:
                 self.words = await asyncio.wait_for(self.transcriber.finish(wav), HEAR_LIMIT_S)
             finally:
-                flight.note("heard", self.number, by=getattr(self.transcriber, "model", ""), sound_ms=len(wav) / BYTES_PER_SECOND * 1000,
+                flight.note("heard", self.number, by=getattr(self.transcriber, "way", "") or getattr(self.transcriber, "model", ""), sound_ms=len(wav) / BYTES_PER_SECOND * 1000,
                             ms=(self.core.clock() - self.time.released) * 1000, ok=bool(self.words))
         except NoCredit:
             raise NoAnswer(CREDIT_LINE) from None

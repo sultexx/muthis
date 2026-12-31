@@ -458,7 +458,12 @@ class Window:
             for window in ours[:1]:
                 user32.ShowWindow(wintypes.HWND(window), 6)
                 user32.ShowWindow(wintypes.HWND(window), 9)
+                # An open panel of Windows (volume, network) keeps the front from a program that only asks. Sharing its input queue is allowed.
+                ours_now, theirs = ctypes.windll.kernel32.GetCurrentThreadId(), user32.GetWindowThreadProcessId(wintypes.HWND(user32.GetForegroundWindow() or 0), None)
+                user32.AttachThreadInput(ours_now, theirs, True)
+                user32.BringWindowToTop(wintypes.HWND(window))
                 user32.SetForegroundWindow(wintypes.HWND(window))
+                user32.AttachThreadInput(ours_now, theirs, False)
             time.sleep(0.6)
         return False
 

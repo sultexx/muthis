@@ -209,7 +209,7 @@ class Hold:
 
     def __init__(self, line: Line, loop: asyncio.AbstractEventLoop) -> None:
         self._line, self._loop = line, loop
-        self.model, self.partial, self.cost_usd = line.model, "", 0.0
+        self.model, self.way, self.partial, self.cost_usd = line.model, "live", "", 0.0
         self._queue: asyncio.Queue[Optional[bytes]] = asyncio.Queue()
         self._bytes = 0
         self._task: Optional[asyncio.Task] = None
@@ -279,7 +279,7 @@ class Hold:
                     if task.exception() is not None:
                         problem = task.exception() if task is upload else problem or task.exception()
                     elif (task.result() or "").strip():
-                        self.model = self._line.model if task is live else OpenAIEars.MODEL
+                        self.model, self.way = (self._line.model, "live") if task is live else (OpenAIEars.MODEL, "upload")
                         return self._said(task.result().strip(), began)
             if problem is not None and not (live.done() and live.exception() is None):
                 raise problem
@@ -288,7 +288,7 @@ class Hold:
             upload.cancel()
 
     def _said(self, words: str, began: float) -> str:
-        logger.info("[hearing] %s, %d characters, %d ms after release", self.model, len(words), (time.monotonic() - began) * 1000)
+        logger.info("[hearing] %s (%s), %d characters, %d ms after release", self.model, self.way, len(words), (time.monotonic() - began) * 1000)
         return words
 
     async def abort(self) -> None:

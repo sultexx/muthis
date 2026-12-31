@@ -114,7 +114,7 @@ def page(rows: list[dict]) -> str:
                f"{spread([t['sound']['ms'] for t in done.values() if 'sound' in t])}; key to silence: {spread([t['silence']['ms'] for t in done.values() if 'silence' in t])}")
     drawn: dict[str, list[float]] = defaultdict(list)
     for r in rows:
-        if r["t"] == "seen":
+        if r["t"] == "seen" and r["name"] != "say":              # a sentence arrives long before it is spoken
             drawn[r["name"]].append(r["ms"])
     out.append("drawn after its arrival at the stage: " + (", ".join(f"{name} {spread(v)}" for name, v in drawn.items()) or "not measured by this stage"))
     worst = stalls(rows)

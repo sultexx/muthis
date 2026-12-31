@@ -58,9 +58,9 @@ class Joint(Talk):
 
     def __init__(self, shots: dict, window: Any, model: str, purse: Limit) -> None:
         self.microphone, self.window, self.silent_at, self.page = ClipStreamFactory(b""), window, 0.0, "form2"
-        super().__init__(shots, model=model, purse=purse, screen="form2", stage=True, visible=True, open_microphone=self.microphone,
-                         make_transcriber=None, make_voice=None, eyes=Eyes(ElementReader(screen=(1920, 1080))))
         self.credits = health.Credits()
+        super().__init__(shots, model=model, purse=purse, screen="form2", stage=True, visible=True, open_microphone=self.microphone,
+                         make_transcriber=None, make_voice=None, eyes=Eyes(ElementReader(screen=(1920, 1080))), credits=self.credits)
         self.core.make_voice = app.make_voice(self.hub, self.credits)
         abort = WindowsSession.abort
 
@@ -130,6 +130,7 @@ async def run(model: str, budget: float, steps: list[str]) -> list[dict]:
         async with Joint(load_screens(), window, model, purse) as talk:
             app.record(talk.core, talk.server)
             await talk.credits()
+            await talk.core.warm()                       # now it is known who listens, as in `app._run`
             talk.core.eyes._elements.warm()
             await asyncio.sleep(1.5)
             cut = None
