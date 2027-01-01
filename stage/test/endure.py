@@ -18,6 +18,8 @@ out.mkdir(exist_ok=True)
 short = "--smoke" in sys.argv
 handoff = short and "--handoff" in sys.argv
 minute = 2 if short else 60
+walk = [json.loads(line) for line in (stage.parent / "examples/walk/walk.jsonl").read_text(encoding="utf8").splitlines()]
+chapters = dict(zip((2, 5, 12, 16, 22, 26), dict.fromkeys(m["turn"] for m in walk)))
 
 
 async def acquire():
@@ -54,6 +56,11 @@ class Peer:
                 visible.add((m["turn"], m.get("ref"), m["about"]))
             elif m["t"] == "scene.close":
                 failures.append(m["scene"])
+            elif m["t"] == "build.state":
+                if m.get("problem") or m["state"] == "failed":
+                    failures.append("recipe")
+                if m["state"] == "ready":
+                    finished.append(m["parts"])
 
     async def close(self):
         self.server.close()
@@ -62,12 +69,27 @@ class Peer:
     async def send(self, turn, t, **data):
         self.seq += 1
         counts[t] = counts.get(t, 0) + 1
-        if t in ("scene.open", "scene.set", "turn.cancel", "result"):
+        if t in ("scene.open", "scene.set", "turn.cancel", "result", "result.step", "result.more", "guide"):
             expected.add((turn, self.seq, t))
         await self.ws.send(json.dumps(dict(v=1, seq=self.seq, turn=turn, t=t, **data), ensure_ascii=False))
 
 
 counts, expected, visible, failures = {}, set(), set(), []
+finished = []
+
+
+async def teach(peer, chapter, turn):
+    # The recording's numbers name examples, not consecutive live turns.
+    rows = [m for m in walk if m["turn"] == chapter]
+    duration = max((m["at_ms"] + m["dur_ms"] for m in rows if m["t"] == "say"), default=0)
+    for m in rows:
+        if m.get("value") == "idle" and duration:
+            await asyncio.sleep(duration / 1000)
+        await peer.send(turn, m["t"], **{k: v for k, v in m.items() if k not in ("t", "seq", "turn", "v")})
+        if m["t"] == "build.line":
+            await asyncio.sleep(.5)
+        elif m["t"] in ("result.more", "tool", "result"):
+            await asyncio.sleep(.35)
 
 
 async def run():
@@ -130,7 +152,7 @@ async def run():
             name, values = scenes[i % len(scenes)]
             if i in (9, 59):
                 name, values = "engine", {}
-            turn = 2*i + 1
+            turn = 2*i + 1 + (0 if short else sum(k < i for k in chapters))
             await peer.send(turn, "turn.start")
             await peer.send(turn, "scene.open", scene=name, set={**values, "style": "real"})
             if i % 3 == 0:
@@ -144,6 +166,9 @@ async def run():
                 m = samples[i % len(samples)]
                 await peer.send(turn, "result", id=100+i, **{k: m[k] for k in ("origin", "title", "kind", "body", "note", "ms") if k in m})
             await peer.send(turn, "state", value="idle")
+            if i in chapters and not short:
+                await until(base + 16.2)
+                await teach(peer, chapters[i], turn + 1)
             if i in (8, 18, 28, 38, 48):
                 await until(base+minute*.29)
                 await peer.close()
@@ -159,20 +184,22 @@ async def run():
         assert await asyncio.wait_for(child.wait(), 10) == 0
         data = json.loads((out / "endure-electron.json").read_text())
         missing = sorted(expected - visible)
-        data.update(sent=counts, seen={t: sum(k == t for _, _, k in visible & expected) for t in counts},
+        data.update(sent=counts, walkRows=0 if short else len(walk), jets=finished,
+                    seen={t: sum(k == t for _, _, k in visible & expected) for t in counts},
                     lost=lost, unexpected=failures, missing=missing, handoffSeconds=round(break_seconds, 2))
         memory = data["memorySamples"]
         data["growth"] = round(100 * (memory[-1]["mb"] / memory[4]["mb"] - 1), 2)
         (out / ("smoke.json" if short else "endure.json")).write_text(json.dumps(data, indent=2))
-        print({k: v for k, v in data.items() if k not in ("memorySamples", "stalls")})
+        print({k: v for k, v in data.items() if k not in ("memorySamples", "stalls", "host", "tasks")})
         print(memory[4], memory[-1])
-        assert counts["scene.open"] == 60 and counts["scene.set"] == 200 and counts["result"] == 40
+        assert counts["scene.open"] == 60 and counts["scene.set"] == 200 and counts["result"] == (40 if short else 43)
         assert counts["turn.cancel"] == 20 and lost == 5
         if handoff:
             assert not any(61 <= turn <= 66 for turn, _, _ in missing), "lost messages across the handoff"
         if not short:
             assert data["recovery"] and data["recovery"]["ms"] <= 2000 and not failures and not data["errors"]
-            for t in ["scene.open", "scene.set", "result", "turn.cancel"]:
+            assert finished == [27]
+            for t in ["scene.open", "scene.set", "result", "turn.cancel", "result.more", "result.step", "guide"]:
                 assert data["seen"][t] == counts[t], t
     finally:
         if child.returncode is None:

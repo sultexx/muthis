@@ -170,7 +170,7 @@ function shapeChanged(target,set){
 }
 
 export function partMetrics() { return scene.metrics(); }
-async function receive(m) {
+async function receive(m,queued=false) {
   if(assembly.receive(m))return;
   if(m.t==='scene.open'||m.t==='scene.close'){
     generation++;serial=m.serial;restore=m.restore;
@@ -178,7 +178,9 @@ async function receive(m) {
     surface?.close(m.t==='scene.close');
     loading=false;backlog=[];
   }
-  if(activityFor(m)||papers?.receive(m)||surface?.handle(m))return;
+  // A queued action already entered the frame clock on arrival. Replaying
+  // its original stamp here would count every loading frame a second time.
+  if(!queued&&(activityFor(m)||papers?.receive(m)||surface?.handle(m)))return;
   if(['offline','say','body'].includes(m.t))return;
   if(m.t==='state'){if(prep)prep.busy=m.value!=='idle';return;}
   if(prep&&m.t==='turn.cancel')prep.busy=false;
@@ -278,7 +280,7 @@ async function receive(m) {
     openDropped=dropped;
     cancelAnimationFrame(pending);render(performance.now());
   }else {surface?.update();report(dropped);}
-  for (const row of backlog.splice(0)) receive(row);
+  for (const row of backlog.splice(0)) receive(row,true);
 }
 let pointing=null, hoverTimer, lastHover=-Infinity, mouse;
 function report(dropped=[],picked) {
@@ -390,6 +392,6 @@ stage.receive(m=>{
     }
   }
   if(m.t==='scene.set'&&m.set?.step||m.t==='result.step'||m.t==='result'){
-    cues.wait(m,()=>receive({...m,say:undefined}));
+    cues.wait(m,at=>receive({...m,say:undefined,ready:at==null?undefined:performance.timeOrigin+at}));
   }else receive(m);
 });

@@ -229,8 +229,11 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
     for(const item of [pen,surface])if(!item.wc.isDestroyed())item.wc.close();
   });
   surface=layer();
+  // The transparent ink view must be composited while WebGL starts up.
+  // A hidden BaseWindow cannot deliver its first vsync until both loads finish.
+  win.showInactive();
   await Promise.all([pen.ready,surface.ready]);
-  win.showInactive();resize();cursor();
+  resize();cursor();
   const draw=m=>{
     if(m.seq)m={...m,received:m.received??performance.timeOrigin+performance.now()};
     if(m.turn!=null)turn=m.turn;

@@ -73,6 +73,9 @@ export class Preparation {
     await tick();
     const scene=new this.models[name](this.app);
     scene.build();
+    // The resistor coils depend on the initial values. Upload the actual
+    // first set, before the board can replace the prepared geometries.
+    if(name==='circuit')scene.b.values(scene.s);
     if(scene.L){
       if(scene.E)scene.setStroke(68);
       scene.defaultDrawing=await drawing;
@@ -91,7 +94,7 @@ export class Preparation {
     await this.prepare(root);
     // Allocate the shadow target, index buffers and texture storage while
     // the canvas is still empty. Leave the visible drawing untouched.
-    if(scene.L&&!this.app.scene){
+    if((scene.L||name==='cpu'||name==='circuit')&&!this.app.scene){
       const {r,cam,scene:world}=this.space;
       // The default camera looks at a corner. Aim at the real assembly
       // before warming so frustum culling cannot skip its materials.
@@ -105,11 +108,21 @@ export class Preparation {
       try{
         root.visible=true;
         r.setScissorTest(false);
-        for(const style of ['real','ink','line','xray']){
-          for(const p of Object.values(scene.L.parts))p.set(style);
+        if(scene.L){
+          for(const style of ['real','ink','line','xray']){
+            for(const p of Object.values(scene.L.parts))p.set(style);
+            r.render(world,cam);
+          }
+          for(const p of Object.values(scene.L.parts))p.set('off');
+        }else{
+          // Compiling shaders alone leaves the first solid draw to allocate
+          // texture and index storage on the shared display path.
+          if(name==='cpu'){
+            scene.c.lit={};scene.c.wear('solid');
+          }else scene.b.wear('real');
+          scene.frame(0);
           r.render(world,cam);
         }
-        for(const p of Object.values(scene.L.parts))p.set('off');
       }finally{
         r.setScissorTest(test);r.setScissor(scissor);
         root.visible=was;

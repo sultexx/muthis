@@ -4,12 +4,15 @@ Last change: 31 December 2026, late. `joint` holds `v6-m3` with `stage-7` and th
 
 ## Stage lane, branch `stage`
 
-- **Implemented** stage-8a. Separate nib, elapsed stroke time, one speech clock, teaching steps, wire paths, picture coordinates. No dependency changes. PrismJS 1.30.0 (MIT) highlights local code.
-- **Tested** 39 Node, 4 Python. Laptop 1920×1080 at 125%, 144 Hz, simulated core. Circle 373° before. Now ≤20.6° and ≤215°/s across 63 strokes at 60 and 144 Hz. Reviewed at quarter speed.
-- **Measured** ms median/P95/P99/max. Touch 8.6/101.4/107.3/113.7 (100/100 in tolerance), frames 6.9/7.1/13.7/34.7 (17382), cancel 7.8/11.4/11.4/11.4 (10). Thirty numbered marks through +5.3 s, gone at +6.4 s.
-- **Layout** 6 overlaps in 17 recorded placements, zero after reserving the body before captions. Tests use recorded target boxes, no private desktop contents.
-- **Blockers** 727.8 MiB at rest vs 706.2 previously. Stage-7 had a shared 1101 ms frame gap in plan. No contract request.
-- **Next** gestures, sheets, worker-built models, endurance. **Needs Sultan** try real F9 and review the silent movements.
+- **Implemented** stage-8a and stage-8. Independent nib, speech clock, numbered traces, gestures, live sheets, guide, worker-built private models. No contract or dependency changes. PrismJS 1.30.0 (MIT).
+- **Tested** 46 Node and 4 Python. Windows 1920×1080, 125%, 144 Hz, simulated core. All 69 walk messages, desktop rehearsal, 12 silent clips, native click-through and capture checks. Target error 0 px at 100/125/150%. No collisions in 17 recorded layouts.
+- **Hand** 373° to ≤20.6° and ≤215°/s at 60/144 Hz. Thirty points retained through +5.3 s, gone at +6.4. Zero frames asleep for 13.5 s. Timings below are median/P95/P99/max in ms.
+- **Speech** touch 8.3/100.6/111.4/116.7 (100/100 within tolerance), frames 6.9/7.1/13.8/76.4 (15762), cancel 10.5/34.2/34.2/34.2 (10). After endurance, batched untimed steps reduced 33 canvas clears to 3, worst cut 37 (10).
+- **Jet** first 82/125.7/125.7/125.7 (4), burst 704.3/729/729/729 (3). 27 parts. Four styles, apart, select, isolate, cancel and reopen. First scene open 76.5/194.9 to 83/224.5 (8), zero new programs in 122 actions.
+- **Endurance** 60 opens, 200 changes, 43 results, 20 cuts, 5 reconnects, recovery 571 ms. Nothing missing. Stage 7 to 8, late frames 239 to 241, gaps >100 ms 32 to 20. See stage/test/README.md for per-view statistics.
+- **Blocker** peak 1101 to 220 ms, limit 150. Old plan gap unconfirmed. Queued commands no longer rewind the frame clock. wake.cjs --recovery still fails at 225 ms on engine. Offscreen preparation froze recovery for 2368 ms and was reverted.
+- **Memory** rest 706.2 to 792.5 MiB. Smaller shadows 715.9 to 745.6, reverted. Endurance rest 783.1 (GPU 317.9, browser 134.8, utility 50, views 83.5 and 196.8), minute 5 to 30 949.7 to 1004.7. Asleep with three sheets 722.4.
+- **Next** isolate GPU uploads on first use after recovery. **Needs Sultan** real F9, readability and gestures with the core.
 
 ## Core lane, branch `v6`
 
