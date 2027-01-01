@@ -305,6 +305,7 @@ function showTools(now,dt,writing,boxes) {
 }
 function paint(stamp) {
   clock.cancel(frame);
+  frame=null;
   // All callbacks in a frame share its display timestamp. A delayed task
   // must not spend its wait time as a jump in the next spring step.
   const now = Math.max(last,stamp??clock.now()), dt = clamp((now-last)/1000,0,.034);
@@ -608,7 +609,12 @@ function receive(m) {
       cues.cancel(p=>p.t==='mark'&&p.id===m.id);
       cues.wait(m,at=>{
         previousMark=m;
-        put({...m,touch:at==null||calm?at:Math.max(at,clock.now()+82)});paint();
+        // An untimed set of numbered steps may arrive together just after
+        // a cut. Lay each out once and share the next display frame.
+        const batch=at==null&&m.step&&!preview;
+        if(batch&&frame==null)frame=clock.raf(paint);
+        put({...m,touch:at==null||calm?at:Math.max(at,clock.now()+82)});
+        if(!batch)paint();
       },calm?0:450);
       return;
     case 'mark.replay':

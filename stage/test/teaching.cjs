@@ -16,7 +16,10 @@ async function run(){
   const d=await overlay(()=>{},(type,row)=>{
     if(type!=='visible')return;
     if(row.about==='mark'&&due.has(row.ref))timings.push(row.value-due.get(row.ref));
-    if(row.about==='turn.cancel')cancel.push(row.value);
+    if(row.about==='turn.cancel'){
+      cancel.push(row.value);
+      if(row.value>70)console.log('Slow cut, turn and ms',row.turn,row.value);
+    }
   },()=>({x:1,y:1}));
   let seq=0,turn=0;
   const send=(t,data={})=>{d.draw({t,turn,seq:++seq,...data});return seq};
@@ -28,12 +31,42 @@ async function run(){
   const now=()=>performance.timeOrigin+performance.now();
   const step=(i,n)=>({id:i,step:i,kind:i%2?'circle':'underline',
     box:[180+260*(n%6),110+170*Math.floor(n/6),260+260*(n%6),142+170*Math.floor(n/6)]});
+  const thirty=()=>{
+    turn++;send('turn.start');send('state',{value:'speaking'});
+    for(let i=1;i<=30;i++)send('mark',{...step(i,i-1),note:'الخطوة '+i,kind:'point'});
+  };
+  if(process.argv.includes('--burst')){
+    // Stress the frame immediately following F9 with the maximum set of
+    // new numbered marks. Count full canvas clears in one display frame.
+    await pen(`(()=>{
+      let count=0;
+      window.peak=0;
+      const ctx=marks.getContext('2d'),clear=ctx.clearRect.bind(ctx);
+      ctx.clearRect=(...args)=>{window.peak=Math.max(peak,++count);clear(...args)};
+      requestAnimationFrame(function tick(){count=0;requestAnimationFrame(tick)});
+    })()`);
+    thirty();
+    for(let i=0;i<10;i++){
+      await wait(330);
+      assert.equal(await pen('+pen.dataset.steps'),30);
+      send('turn.cancel');
+      thirty();
+    }
+    await wait(400);
+    const peak=await pen('peak');
+    console.log('Peak clears, cut ms',peak,stats(cancel));
+    assert.equal(cancel.length,10);
+    assert.ok(Math.max(...cancel)<100,'cut with immediate teaching burst');
+    assert.ok(peak<=5,'avoid repainting a growing list for each incoming step');
+    assert.deepEqual(errors,[]);
+    return;
+  }
   const batch=process.argv.includes('--quick')?1:10;
   for(let j=0;j<batch;j++){
     turn++;send('turn.start');
     send('state',{value:'thinking'});
-    await pen(`window.gaps=[];window.running=true;requestAnimationFrame(function sample(t){
-      if(!running)return;if(window.prev)gaps.push(t-prev);window.prev=t;requestAnimationFrame(sample);
+    await pen(`window.gaps=[];window.sampleId=requestAnimationFrame(function sample(t){
+      if(window.prev)gaps.push(t-prev);window.prev=t;window.sampleId=requestAnimationFrame(sample);
     });true`);
     const origin=now()+120;
     for(let i=1;i<=10;i++){
@@ -46,14 +79,14 @@ async function run(){
     send('state',{value:'speaking',received:origin});
     await wait(11000);
     send('state',{value:'idle'});
-    laps.push(...await pen('running=false;window.prev=null;gaps'));
+    // A new batch can start before the previous callback wakes. Retire its
+    // handle so a single display tick cannot be sampled by two loops.
+    laps.push(...await pen('cancelAnimationFrame(window.sampleId);window.prev=null;gaps'));
     assert.equal(await pen('+pen.dataset.steps'),10);
     send('turn.cancel');
     console.log('Batch',j+1,stats(timings));
   }
-  turn++;send('turn.start');
-  send('state',{value:'speaking'});
-  for(let i=1;i<=30;i++)send('mark',{...step(i,i-1),note:'الخطوة '+i,kind:'point'});
+  thirty();
   const visiblePoints=()=>pen(`(()=>{
     const g=marks.getContext('2d');
     let count=0;
@@ -77,6 +110,7 @@ async function run(){
   fs.writeFileSync(path.join(__dirname,'out',batch===1?'teaching-short.json':'teaching.json'),JSON.stringify(report,null,2));
   assert.deepEqual(errors,[]);assert.ok(report.within>=.95*batch*10);
   assert.equal(report.touch.n,batch*10);
+  assert.ok(laps.every(t=>t>0),'one sample per displayed frame');
   assert.ok(report.frames.p95<=16.7&&report.frames.max<=100,'drawing frame budget');
   assert.ok(report.cancel.max<100&&report.cancel.n===batch,'cancellation budget');
 }
