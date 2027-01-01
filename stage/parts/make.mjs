@@ -2,7 +2,6 @@
 // Only the exported JSON and GLB are read by the desktop.
 import * as T from 'three';
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
-import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {writeFileSync} from 'node:fs';
 export {T};
 export const pi=Math.PI,tau=2*pi;
@@ -33,7 +32,7 @@ export function shell(a,b,r0,r1,h,n=36){
   for(const r of [r1,r0])for(let i=0;i<=n;i++)points.push(polar(r,a+(b-a)*(r===r1?i:n-i)/n));
   return extrude(poly(points),h);
 }
-const colors={
+export const colors={
   chrome:[0xe6eff2,.2,1],steel:[0x9aafbb,.34,.96],iron:[0x465261,.42,.91],dark:[0x24353b,.47,.67],
   brass:[0xe9ae4e,.27,.91],gold:[0xffce60,.27,.94],copper:[0xed762c,.29,.92],enamel:[0xac411d,.32,.78],
   pcb:[0x117361,.43,.15],navy:[0x115e98,.34,.17],trace:[0x2e9985,.38,.53],black:[0x15242b,.49,.09],
@@ -121,7 +120,7 @@ export class Assembly {
     const body=new Body(info);
     parts.push(info);this.bodies.push(body);return body;
   }
-  async save(){
+  async compile(){
     const scene=new T.Group();let faces=0;
     for(const {info,batches} of this.bodies) {
       const group=new T.Group();group.name=info.id;scene.add(group);
@@ -149,13 +148,18 @@ export class Assembly {
     globalThis.FileReader=class {
       readAsArrayBuffer(blob){blob.arrayBuffer().then(bytes=>{this.result=bytes;this.onloadend();});}
     };
+    const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
     const glb=await new GLTFExporter().parseAsync(scene,{binary:true,trs:true});
-    const {id,parts}=this.meta;
-    console.log(id,parts.length,'parts',faces,'triangles',glb.byteLength,'bytes');
     if(faces>150000||glb.byteLength>3000000)throw Error('part budget');
     const {libraryDrawing}=await import('./lines.mjs');
-    writeFileSync(new URL(id+'.lines',this.file),await libraryDrawing(this.meta,new Uint8Array(glb)));
-    writeFileSync(new URL(id+'.glb',this.file),new Uint8Array(glb));
+    const bytes=new Uint8Array(glb);
+    return {meta:this.meta,bytes,faces,lines:await libraryDrawing(this.meta,bytes)};
+  }
+  async save(){
+    const {bytes,lines,faces,meta:{id,parts}}=await this.compile();
+    console.log(id,parts.length,'parts',faces,'triangles',bytes.byteLength,'bytes');
+    writeFileSync(new URL(id+'.lines',this.file),lines);
+    writeFileSync(new URL(id+'.glb',this.file),bytes);
     writeFileSync(new URL('part.json',this.file),JSON.stringify(this.meta,null,2)
       .replace(/\[\s*-?[\d.]+(?:,\s*-?[\d.]+){1,4}\s*\]/g,m=>m.replace(/\s+/g,'').replaceAll(',',', '))+'\n');
   }

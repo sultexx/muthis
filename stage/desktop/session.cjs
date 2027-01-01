@@ -45,6 +45,9 @@ function result(m){
     typeof m.kind==='string'&&Object.hasOwn(bodies,m.kind)&&object(m.body)&&bodies[m.kind](m.body);
 }
 const checks = {
+  'build.start':m=>integer(m.id)&&cell(m.title)&&optional(m.eta_ms,n=>integer(n)&&n<=3600000),
+  'build.line':m=>integer(m.id)&&block(8000)(m.line),
+  'build.end':m=>integer(m.id)&&['ready','failed','cut'].includes(m.state),
   guide:()=>true,
   'result.more':m=>integer(m.id)&&optional(m.text,block(4000))&&optional(m.end,x=>typeof x==='boolean'),
   'result.step':m=>integer(m.id)&&bounded(200)(m.n)&&optional(m.say,integer),
@@ -88,8 +91,16 @@ class Session {
   send(t, fields = {}, turn=this.turn) {
     this.write(JSON.stringify({ v: 1, turn, seq: ++this.sent, t, ...fields }));
   }
+  saved({id,name,aliases}){
+    this.parts.unshift({id,names:[...new Set([name,...aliases])].slice(0,12).map(s=>s.slice(0,40))});
+    this.parts.length=Math.min(200,this.parts.length);
+    this.hello();
+  }
+  hello(){
+    this.send('hello', { scenes, parts:this.parts, can:['results','timed','trace','steps','live','guide','recipes'] });
+  }
   start() {
-    this.send('hello', { scenes, parts:this.parts, can:['results','timed','trace','steps','live','guide'] });
+    this.hello();
     this.send('setting',{key:'voice',value:this.preferences.voice});
   }
   report(turn,fields,closed) {

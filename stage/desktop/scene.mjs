@@ -2,6 +2,7 @@ import { activityFor, loadingFrames, frame, visible, watchGPU } from './pulse.mj
 import { Space } from '../kit.js';
 import {Papers} from './results.mjs';
 import {Cues} from './cues.mjs';
+import {AssemblyView} from './assembly.mjs';
 import {Surface} from './surface.mjs';
 import {Preparation} from './warm.mjs';
 import {installLines} from './lines.mjs';
@@ -53,6 +54,7 @@ const surface=preview?null:new Surface(app,
     if(type==='reset')$('reset').click();
   });
 const papers=surface?new Papers(surface):null;
+const assembly=new AssemblyView();
 function fit() {
   const [W,H]=surface?surface.size():[innerWidth,innerHeight];
   Object.assign(app,{W,H});
@@ -118,6 +120,7 @@ function render(now) {
   frame(active);
   if(openingFrame){
     openingFrame=false;
+    assembly.close();
     surface?.open(scene,restore);papers?.layout();
     if(scene.name==='part')scene.ready();
     report(openDropped);
@@ -168,6 +171,7 @@ function shapeChanged(target,set){
 
 export function partMetrics() { return scene.metrics(); }
 async function receive(m) {
+  if(assembly.receive(m))return;
   if(m.t==='scene.open'||m.t==='scene.close'){
     generation++;serial=m.serial;restore=m.restore;
     clear();

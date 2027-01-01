@@ -6,6 +6,14 @@ const { monitor } = require('./display.cjs');
 
 const root = path.join(__dirname, '..');
 const shelf=require('./library.cjs').library(path.join(root,'parts'));
+const {collection,builds}=require('./build.cjs');
+let privateShelf;
+function saved(){
+  const test=/[\\/]test[\\/]/.test(path.resolve(process.argv[1]||'.'))||process.argv.includes('--check');
+  const folder=test?path.join(root,'test/out/private'):path.join(app.getPath('userData'),'recipes');
+  return privateShelf??=collection(folder);
+}
+async function catalog(){return [...await shelf.list(),...await saved().list()];}
 const origin = 'muthis://stage';
 const map = '{"imports":{"three":"/node_modules/three/build/three.module.min.js"}}';
 const hash = createHash('sha256').update(map).digest('base64');
@@ -16,7 +24,7 @@ const allowed = [
   /^\/node_modules\/prismjs\/components\/prism-(core|clike|python|c|cpp|javascript|bash|json)\.min\.js$/,
   /^\/tags\.css$/,
   /^\/desktop\/(ink|scene|studio|quiet|surface|results)\.(html|mjs|css)$/,
-  /^\/desktop\/((expressions|cues|hand|awake|surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
+  /^\/desktop\/((assembly|expressions|cues|hand|awake|surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/node_modules\/three\/examples\/jsm\/(loaders\/GLTFLoader|utils\/BufferGeometryUtils)\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,
@@ -38,7 +46,8 @@ function localOnly() {
   });
   ipcMain.handle('part-asset', async (event,id)=>{
     if (!event.senderFrame?.url.startsWith(origin+'/desktop/')) throw Error('part origin');
-    return shelf.asset(id);
+    if(/^model_[a-f0-9]{32}$/.test(id))return saved().asset(id);
+    return shelf.asset(id).catch(()=>saved().asset(id));
   });
   const local = session.fromPartition(webPreferences.partition);
   local.setPermissionRequestHandler((_wc, _name, respond) => respond(false));
@@ -125,6 +134,9 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
   }
   let serial=0,turn=0;
   const papers=new Map();let copyUntil=0;
+  const builder=builds(saved(),m=>surface?.send(m),events,id=>{
+    draw({t:'scene.open',turn,scene:'part',set:{id,style:'real'}});
+  });
   function closeScene(local=false,m={t:'scene.close'}){
     clearTimeout(watchdog);
     const old=scene;
@@ -141,6 +153,7 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
   }
   function recover(item){
     if(win.isDestroyed()||surface!==item)return;
+    builder.stop();
     hits=[];drag=false;gate();
     win.contentView.removeChildView(item.view);
     if(!item.wc.isDestroyed())item.wc.close();
@@ -185,7 +198,8 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
       if(type==='anchor'){events(type,data);surface.send({t:'anchor',...data});}
       return;
     }
-    if(type==='writing')pen.send({t:'writing',...data});
+    if(type==='thumbnail')builder.picture(data);
+    else if(type==='writing')pen.send({t:'writing',...data});
     else if(type==='paperStep'){const item=papers.get(data.id);if(item)item.n=data.n;}
     else if(type==='paperOpen'){const item=papers.get(data.id);if(item)item.present=true;}
     else if(type==='pictures')pen.send({t:'pictures',items:data});
@@ -208,6 +222,7 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
   ipcMain.on('scene-state',state);
   ipcMain.on('panel-action',action);
   win.once('closed',()=>{
+    builder.dispose();
     clearTimeout(timer);clearTimeout(watchdog);
     for(const name of changes)screen.off(name,resize);
     ipcMain.off('scene-state',state);ipcMain.off('panel-action',action);
@@ -219,6 +234,7 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
   const draw=m=>{
     if(m.seq)m={...m,received:m.received??performance.timeOrigin+performance.now()};
     if(m.turn!=null)turn=m.turn;
+    if(builder.receive(m))return;
     if(m.span){
       const probe={t:'probe',seq:m.seq,received:m.received,span:m.span,close:m.t==='scene.close'};
       surface.send(probe);pen.send(probe);
@@ -296,4 +312,4 @@ async function studio(compare=process.argv.includes('--motor')) {
   win.show();
   return win;
 }
-module.exports = { localOnly, overlay, studio, ordinary };
+module.exports = { localOnly, overlay, studio, ordinary, catalog };

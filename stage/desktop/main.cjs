@@ -19,10 +19,11 @@ async function run() {
   }
   if (!endpoint(url) && !endpoint(feed)) throw new Error();
   let link, socket, retry, stopping=false;
-  const parts=await require('./library.cjs').library(require('node:path').join(__dirname,'../parts')).list();
+  const parts=await require('./window.cjs').catalog();
   const measures=require('./metrics.cjs').metrics(app,(...args)=>link?.send(...args));
   const display = await overlay((...args)=>link?.report(...args),(type,data)=>{
-    if(type==='result.close')link?.send(type,data);
+    if(type==='result.close'||type==='build.state')link?.send(type,data);
+    else if(type==='saved'){parts.unshift(data);link?.saved(data);}
     else if(type==='anchor')windows.receive({t:'anchor',value:data});
     else measures(type,data);
   });
