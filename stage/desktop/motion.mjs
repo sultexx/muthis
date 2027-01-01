@@ -18,12 +18,9 @@ export function beside(box, w, h, scale, cursor, avoid = []) {
   return safe || [bound(r+pad,pad,w-pad),bound(t-pad,pad,h-pad)];
 }
 
-// The outline starts at (0,-54). Choose the outward side of the stroke, then
-// solve for the centre. Never chase the contact point with a second spring.
-export function contact([tx,ty], [l,t,r,b], scale, radial = false) {
-  const dx = (tx - (l+r)/2) / Math.max(10,(r-l)/2);
-  const dy = (ty - (t+b)/2) / Math.max(10,(b-t)/2);
-  const turn = radial ? Math.atan2(-dx,dy) : (ty < t ? -2.52 : -.62);
+// Rigid contact for a single tap. A stroke uses the independent nib in hand.mjs.
+export function contact([tx,ty], [l,t,r,b], scale) {
+  const turn = -.62;
   return { x: tx-54*scale*Math.sin(turn), y: ty+54*scale*Math.cos(turn), turn };
 }
 

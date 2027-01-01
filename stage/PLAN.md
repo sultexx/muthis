@@ -12,11 +12,12 @@ looks, and starts the next task in a new chat.
 | 3 | the stage's half of the first joint turn, then the DC motor | `stage-3a`, `stage-3` |
 | 5a | first part library | `stage-5a`, done |
 | 7 | first-frame measurement and preparation, then one surface, results, moods and endurance | `stage-7a`, `stage-7` |
+| 8 | hand strokes and sentence-timed teaching, then gestures, live sheets, private recipes and a half-hour replay | `stage-8a`, `stage-8` |
 | 4 | a board for any question | `stage-4` |
 | 5b onward | the part library, in batches | `stage-5b` and on |
 | 6 | models from numbers | `stage-6` |
 
-Task 7 precedes 4, 5b and 6. The pen window hosts a persistent 3D view under the ink. No native scene panels.
+Task 8 precedes 4, 5b and 6. The pen window hosts a persistent 3D view under the ink. No native scene panels.
 Engine, gears and parts float. Diagrams, plans and results sit on paper. Only objects, controls and sheets take hits.
 Pin holds position. Results and the scene survive F9. A still surface draws no frames.
 
@@ -33,8 +34,8 @@ Pin holds position. Results and the scene survive F9. A still surface draws no f
   undo is the state before. The model never writes drawing code.
 - A lesson is a list of steps, so it can be cut and continued. He sets the pace.
 - **A scene belongs to the session, not to a turn.** He talks about it over many questions, so it stays until he closes it.
-- **A mark stays as long as he needs it:** until the answer is over and 6 seconds more. At most three are visible, the oldest
-  fades when a fourth comes.
+- **A mark stays as long as he needs it:** until the answer is over and 6 seconds more. Three ordinary marks or
+  up to thirty numbered teaching steps, with the current step in full colour.
 - **Nothing on the screen may claim more than what happened.** A tool form, a site name, a time or a green dot is shown
   only from a message of the core.
 - **A catalogue never travels with every question.** The five scenes cost 294 characters in each request. Sixty would add about

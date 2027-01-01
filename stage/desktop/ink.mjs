@@ -2,7 +2,8 @@ import { activityFor, frame as pulse, visible } from './pulse.mjs';
 import { Ink } from '../ink.js';
 import { clamp } from '../core.js';
 import { Drop, el } from '../study/drop.js';
-import { Motion, home, beside, contact, SPEED } from './motion.mjs';
+import { Motion, home, beside } from './motion.mjs';
+import {strokes,arc,lean,flightTime,progress,overlaps} from './hand.mjs';
 import {Awake,place} from './awake.mjs';
 import { Tools } from './tools.mjs';
 import { stage, preview } from './preview.mjs';
@@ -22,7 +23,12 @@ const holes = el('g', {fill:'black'}, mask);
 const layer = el('g', {mask:'url(#clear)'}, pen);
 const motion = new Motion(...home(innerWidth,innerHeight,settings.corner,settings.size));
 const me = new Drop(layer, { ...motion, scale:settings.size });
+// The same split nib as the drop. Its point, not its centre, sits on the ink.
+const nib=el('g',{visibility:'hidden','data-nib':''},pen);
+el('path',{d:'M0 0 L-5 -12 L0 -22 L5 -12 Z',fill:'#12272b',stroke:'white','stroke-width':2,'stroke-linejoin':'round'},nib);
+el('path',{d:'M0 -2 V-10 M-1 -11 h2',stroke:'white','stroke-width':1.5},nib);
 const timers = new Set();
+let tip;
 let loading=false,avoidKey, mood, frame, speech, waiting, dpr, clearCaption, expire, cursor, asleep, textRight=0;
 let last = clock.now(), activeUntil = last + 600, calm = reduce.matches;
 const toBox = m => m.box.map(v=>v/dpr);
@@ -42,64 +48,10 @@ function size() {
   }
   paint();
 }
-function path({ kind, box, note, order }) {
-  // Core boxes are monitor-local physical edges. Only the drawing coordinates are in DIPs.
-  const [x, y, r, b] = box.map(v => v / dpr), cx = (x + r) / 2, cy = (y + b) / 2;
-  const style = { w: 4, halo: '#ffffffef', taper: 0.35 };
-  let parts, labelX = cx, labelY = y > 74 ? y - 30 : b + 47;
-  if (kind === 'circle') {
-    const rx = Math.max(10, (r - x) * 0.55 + 6), ry = Math.max(9, (b - y) * 0.65 + 5);
-    const points = Array.from({ length: 55 }, (_, i) => {
-      const angle = i * Math.PI / 26 - 2.1, k = 1 + 0.017 * Math.sin(4 * angle);
-      return [cx + rx * k * Math.cos(angle), cy + ry * k * Math.sin(angle)];
-    });
-    parts = [ink.stroke(points, style)];
-  } else if (kind === 'box') {
-    const l=x-8, t=y-7, right=r+8, bottom=b+7;
-    parts=[ink.stroke([[cx,t],[right,t,1],[right,bottom,1],[l,bottom,1],[l,t,1],[cx+5,t-1]],style)];
-  } else if (kind === 'bracket') {
-    const side = innerWidth-r>165 || x<165 ? 1 : -1;
-    const edge=side>0?r+5:x-5, spine=edge+side*12;
-    parts=[ink.stroke([[edge,y-4],[spine,y-4,1],[spine,cy-6],[spine+side*7,cy,1],
-      [spine,cy+6],[spine,b+4,1],[edge,b+4]],style)];
-    labelX=spine+side*88; labelY=cy+7;
-  } else if (kind === 'correct') {
-    parts=[ink.stroke([[x-4,y],[r+4,b]],style),ink.stroke([[r+4,y],[x-4,b]],style)];
-    labelY=y-11;
-  } else if (kind === 'number') {
-    labelX=x>54?x-27:r+27; labelY=cy+8;
-    note=String(order);
-    parts=[ink.stroke(Array.from({length:33},(_,i)=>[labelX+17*Math.cos(i*.2),cy+17*Math.sin(i*.2)]),style)];
-  } else if (kind === 'underline') {
-    parts = [ink.stroke([[x,b+1],[cx,b+1.5],[r,b+1]], style)];
-  } else if (kind === 'point') {
-    // The pen winds in towards the centre of the target.
-    parts = [ink.stroke(Array.from({ length: 36 }, (_, i) => {
-      const a = i * 0.46, radius = 8 * (1 - i / 35);
-      return [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius];
-    }), { ...style, w: 5, taper: 0 })];
-  } else {
-    const dir = innerHeight - b > y ? 1 : -1, side = cx > innerWidth / 2 ? -1 : 1;
-    const end = dir > 0 ? b : y;
-    const distance = Math.min(105, Math.max(30, (dir > 0 ? innerHeight - b : y) - 62));
-    labelX = cx + side * 96;
-    const start = end + dir * distance;
-    parts = ink.arrow([[labelX, start], [cx + side * 34, start - dir * distance * 0.31], [cx, end]], { ...style, head: 17 });
-    labelY = start + (dir > 0 ? 33 : -15);
-  }
-  if (note) {
-    const it = ink.text(note, labelX, clamp(labelY, 34, innerHeight - 20),
-      { size: kind==='number'?19:23, align: 'mid', color: kind==='correct'?'#097e75':'#12272b' });
-    it.size *= Math.min(1, (innerWidth - 36) / Math.max(1, ink.measure(it)));
-    const half = ink.measure(it) / 2 + 14;
-    if (kind==='bracket') labelX = labelX>r ? r+34+half : x-34-half;
-    it.x = clamp(labelX, half, innerWidth - half);
-    parts.push(it);
-  }
-  ink.items = []; // marks owns the strokes, keyed by contract id
-  return parts;
+function path(m) {
+  return strokes(ink,{...m,box:toBox(m),paths:m.paths?.map(p=>p.map(q=>q.map(v=>v/dpr)))},
+    innerWidth,innerHeight,tip??[motion.x,motion.y],Array.from(marks.values()).flatMap(p=>[toBox(p.message),...p.parts.map(it=>it.rect).filter(Boolean)]));
 }
-
 
 function protection(boxes) {
 
@@ -134,31 +86,40 @@ function rest(boxes) {
   } else if (caption.textContent) at = near(boxes.at(-1));
   return { x:at[0], y:at[1], turn:0, gaze };
 }
-function write(mark, part, dt) {
-  const box = toBox(mark.message);
-  const radial = mark.message.kind==='circle' && part.kind==='stroke';
-  const start = ink.point(part,0);
-  const pose = p => {
-    const tip = ink.point(part,p), goal = contact(radial ? tip : start,box,settings.size,radial);
-    if (!radial) { goal.x += tip[0]-start[0]; goal.y += tip[1]-start[1]; }
-    return goal;
-  };
-  // Stop the ink on lifts, including between the shaft and head of an arrow.
-  const goal = pose(part.p);
-  if (Math.hypot(motion.x-goal.x,motion.y-goal.y)>.01 || motion.turn!==goal.turn) {
-    motion.move(goal,dt,false,true);
-    return false;
+function aimNib(point,lift=0){
+  tip=point;
+  nib.setAttribute('visibility','visible');
+  nib.setAttribute('transform',`translate(${point.join(' ')}) rotate(${26+lift*14}) scale(${1+lift*.14})`);
+}
+function write(mark,part,now,boxes) {
+  const box=toBox(mark.message),start=ink.point(part,0);
+  if(!part.plan){
+    const origin=[motion.x,motion.y],up=tip??[motion.x,motion.y-54*settings.size];
+    const side=mark.side??=beside(box,innerWidth,innerHeight,settings.size,null,boxes);
+    const travel=Math.max(flightTime(up,start),flightTime(origin,side));
+    const touch=mark.parts[0]===part && mark.touch!=null?Math.max(now,mark.touch):now+travel;
+    const pad=46*settings.size;
+    const covered=overlaps([origin[0]-pad,origin[1]-pad,origin[0]+pad,origin[1]+pad],box);
+    part.plan={origin,up,side,begin:now,touch,covered,ms:part.ms/settings.pace};
   }
-  const duration = clamp(part.len*(part.kind==='text'?3:1.35),90,1200);
-  let p = Math.min(1,part.p + 1000*dt*settings.pace/duration), next = pose(p);
-  while (Math.hypot(next.x-motion.x,next.y-motion.y)>SPEED*dt && p>part.p) {
-    p = (p+part.p)/2;
-    next = pose(p);
+  const {origin,up,side,begin,touch,ms}=part.plan;
+  motion.vx=motion.vy=0;
+  if(now<touch){
+    const u=(now-begin)/(touch-begin);
+    [motion.x,motion.y]=arc(origin,side,u);
+    motion.alpha=part.plan.covered?clamp((u-.58)*3,0,1):1;
+    motion.turn=0;
+    aimNib(arc(up,start,u),Math.sin(Math.PI*u));
+  }else{
+    const u=clamp((now-touch)/ms,0,1);
+    motion.alpha=1;
+    part.p=progress(part,u);
+    Object.assign(motion,lean(side,box,u,ms));
+    aimNib(ink.point(part,part.p));
+    ink.dirty=true;
   }
-  motion.move(next,dt,false,true);
-  part.p = p;
-  ink.dirty = true;
-  return true;
+  const a=Math.atan2(tip[1]-motion.y,tip[0]-motion.x);
+  return [9*Math.cos(a),8*Math.sin(a)];
 }
 function redraw() {
   const g = ink.x;
@@ -269,11 +230,14 @@ function paint() {
       for (const p of item.parts) if (p.p<1) { p.p=1; ink.dirty=true; }
     } else if ((part = item.parts.find(p=>p.p<1))) { mark = item; break; }
   }
+  boxes.push(...[...marks.values()].flatMap(m=>m.parts.map(p=>p.rect).filter(Boolean)));
+  nib.setAttribute('visibility','hidden');
   const tool=showTools(now,dt,!!mark,boxes);
   if (mark) {
-    if (dt>0) writing = write(mark,part,dt);
+    gaze = write(mark,part,now,boxes);
     settled = false;
   } else {
+    tip=null;
     const goal = tool?.goal ?? rest(boxes);
     gaze = goal.gaze;
     settled = motion.move(goal,dt,calm);
@@ -315,7 +279,7 @@ function reset(burst) {
   asleep = false;
   chip.hidden = true;
   caption.textContent = '';
-  marks.clear();
+  marks.clear();tip=null;
   lastWord=0;
   retiring.clear();
   if (burst) previousMark=null;
