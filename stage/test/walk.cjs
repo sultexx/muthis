@@ -11,6 +11,7 @@ app.on('web-contents-created',(_,wc)=>wc.on('console-message',e=>{
 }));
 async function run(){
   await app.whenReady();localOnly();
+  fs.mkdirSync(out,{recursive:true});
   const d=await overlay(()=>{},()=>{},()=>({x:1,y:1})),s=new Session(()=>{},d.draw);
   const scene=js=>d.surface.wc.executeJavaScript(js),pen=js=>d.pen.wc.executeJavaScript(js);
   for(let i=0;i<160&&!await scene("import('./scene.mjs').then(m=>m.prepared())");i++)await wait(100);

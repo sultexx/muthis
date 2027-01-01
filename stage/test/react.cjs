@@ -16,10 +16,12 @@ async function main(){
   for(let i=0;i<200&&!d.scene.opened;i++)await wait(50);
   assert.ok(d.scene.opened);
   for(const result of [results[0],results[1],results[4]])d.draw(result);
+  d.draw({t:'state',value:'idle'});
   await wait(1800);
   assert.equal(await model("papers.childElementCount"),3);
-  if(process.argv.includes('--doze')){
-    const size="(()=>{const m=pen.querySelector('[data-body]').getCTM();return Math.hypot(m.a,m.b)})()";
+  const doze=process.argv.includes('--doze');
+  const size="(()=>{const m=pen.querySelector('[data-body]').getCTM();return Math.hypot(m.a,m.b)})()";
+  if(doze){
     const before=await pen(size);
     await wait(61000);
     const after=await pen(size);
@@ -32,7 +34,8 @@ async function main(){
   app.getAppMetrics();
   const intervals=[];
   for(let i=0;i<3;i++){
-    await wait(4500);
+    // Stay between intentional breaths when awake. Sleep is continuous.
+    await wait(doze?4500:3000);
     const loads=app.getAppMetrics().map(p=>[p.type,p.cpu.percentCPUUsage]);
     console.log('idle CPU by process',loads.map(([type,p])=>[type,p.toFixed(3)]));
     intervals.push(loads.reduce((sum,[,p])=>sum+p,0));
@@ -41,6 +44,15 @@ async function main(){
   const frames=[await pen("framesSeen"),await model("framesSeen")];
   const idle={cpu,intervals,frames,...memory(app)};
   console.log('Still with three sheets',idle);
+  if(doze){
+    const sleeping=await pen(size);
+    cursor={x:100,y:100};
+    await wait(250);
+    assert.equal(await pen('framesSeen'),0,'moving the pointer cannot wake the sleeping pen');
+    d.draw({t:'turn.start',turn:2});
+    await wait(850);
+    assert.ok(await pen(size)>sleeping*1.5,'F9 wakes the pen');
+  }
   const eye=[],drag=[];
   await pen(`window.eyes=pen.querySelector('rect[width="9.2"]').parentNode;true`);
   for(let i=0;i<16;i++){

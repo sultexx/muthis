@@ -303,9 +303,11 @@ function showTools(now,dt,writing,boxes) {
   });
   return primary;
 }
-function paint() {
+function paint(stamp) {
   clock.cancel(frame);
-  const now = clock.now(), dt = clamp((now-last)/1000,0,.034);
+  // All callbacks in a frame share its display timestamp. A delayed task
+  // must not spend its wait time as a jump in the next spring step.
+  const now = Math.max(last,stamp??clock.now()), dt = clamp((now-last)/1000,0,.034);
   last = now;
   let fading=false;
   for (const [id,m] of marks) {
@@ -390,7 +392,7 @@ function paint() {
     gaze=[x>r?-10:10,1];settled=false;
   } else {
     tip=null;
-    const goal = hold&&now<hold.until?hold:tool?.goal ?? rest(boxes);
+    const goal = hold ?? tool?.goal ?? rest(boxes);
     gaze = goal.gaze;
     settled = motion.move(goal,dt,calm);
   }
@@ -426,7 +428,7 @@ function paint() {
   if(active) frame = clock.raf(paint);
 }
 
-function doze() {
+function doze(elapsed=0) {
   stop(expire);stop(breath);
   if(asked)return;
   const glance=()=>{
@@ -434,10 +436,10 @@ function doze() {
     if(!calm&&settings.mood!=='quiet'){react('breath');paint();}
     breath=later(17000,glance);
   };
-  breath=later(11500,glance);
-  expire = later(60000,()=>{ asleep=true;activeUntil=clock.now()+420;paint(); });
+  if(elapsed<11500)breath=later(11500-elapsed,glance);
+  expire = later(60000-elapsed,()=>{ hold=null;asleep=true;activeUntil=clock.now()+420;paint(); });
 }
-function reset(burst) {
+function reset(burst,interrupted=burst) {
   for (const id of timers) clock.clear(id);
   timers.clear();
   waitingPage.clear();
@@ -463,9 +465,11 @@ function reset(burst) {
     me.amount={};
     me.nib=1;
     me.mix.ink=me.mix.ripple=me.mix.pulse=0;
-    motion.vx=motion.vy=0;
-    hold={x:motion.x,y:motion.y,turn:0,until:clock.now()+540};
     react('cut');
+  }
+  if(interrupted){
+    motion.vx=motion.vy=0;
+    hold={x:motion.x,y:motion.y,turn:0,gaze:[0,-3]};
   }
   ink.dirty = true;
   activeUntil = clock.now()+700;
@@ -523,6 +527,7 @@ function say(m,at) {
 
 function receive(m) {
   if(m.t==='sampleCircuit'){demoCircuit(m.on);return;}
+  if(m.t==='sampleRest'){doze(m.elapsed);return;}
   if(['turn.start','turn.cancel','offline'].includes(m.t))demoCircuit(false);
   if(activityFor(m)) return;
   cues.receive(m);
@@ -550,13 +555,14 @@ function receive(m) {
     return;
   }
   if (m.t==='preferences') {
+    hold=null;
     Object.assign(settings,m.values);
     anchor=m.values.anchor;paint();return;
   }
   activeUntil = clock.now()+650;
   asleep = false;
   switch (m.t) {
-    case 'offline': previousMark=null; reset(false); return;
+    case 'offline': previousMark=null; reset(false,true); return;
     case 'turn.cancel': reset(true); return;
     case 'turn.start': reset(false); return;
     case 'state':
@@ -576,6 +582,7 @@ function receive(m) {
     case 'heard': caption.textContent = m.text; break;
     case 'say': cues.wait(m,at=>say(m,at)); return;
     case 'body':
+      hold=null;
       if(m.mood)settings.mood=m.mood;
       if(m.to){
         const avoid=[...occupied,...[...marks.values()].map(p=>toBox(p.message))];

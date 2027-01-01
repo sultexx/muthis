@@ -72,11 +72,15 @@ async function demo(){
   for(const v of [.9,.3,.64,.1,.7,.2])add(220,()=>state('listening',v));
   gesture('يفكّر',5100,()=>state('thinking'));
   gesture('ينتظر الأداة',4300,()=>show('tool',{id:1,name:'run_code',state:'started',detail:'Docker'}));
-  gesture('ينتظر ردّك',2000,()=>{show('say',{id:0,at_ms:0,dur_ms:2000,text:'أكمّل؟'});state('idle');});
+  gesture('ينتظر ردّك',2000,()=>{show('say',{id:0,at_ms:0,dur_ms:2000,text:'ينتظر ردّك · أكمّل؟'});state('idle');});
   for(const [value,label] of [['proud','فرحان بالنتيجة'],['sorry','يعتذر'],['puzzled','محتار'],['greet','يسلّم']])
     gesture(label,1750,()=>show('feel',{value}));
   gesture('تقاطع كلامه',660,()=>state('speaking'));
   add(1100,()=>show('turn.cancel'));
+  // Skip only the quiet wait in the rehearsal. Show the normal breath
+  // and sleep transitions, then wake with the next turn.
+  gesture('يرتاح ويلتفت',2300,()=>display.draw({t:'sampleRest',elapsed:10800}));
+  gesture('ينام بعد دقيقة هدوء',2300,()=>display.draw({t:'sampleRest',elapsed:59400}));
   chapter(5,'بناء الطائرة');
   add(2500,()=>show('scene.set',{scene:'part',set:{explode:1}}));
   add(3100,()=>show('scene.set',{scene:'part',set:{style:'xray'}}));

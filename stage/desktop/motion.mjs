@@ -40,7 +40,9 @@ export class Motion {
     }
     this.alpha = 1;
     const k = contact ? 28 : 17;
-    const limit = SPEED*dt;
+    // A late callback may settle the spring, but should never spend a
+    // backlog of movement as one jump on the next displayed frame.
+    const limit = SPEED*Math.min(dt,1/60);
     if (d <= limit && (contact || (d < .5 && Math.hypot(this.vx,this.vy)<12))) {
       this.x = goal.x; this.y = goal.y;
       this.vx = this.vy = 0;

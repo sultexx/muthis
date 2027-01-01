@@ -67,3 +67,12 @@ test('a wire starts at the closest end, slows at a branch and never cuts the cor
     assert.ok(at(t+5)-at(t-5)<at(t-45)-at(t-55));
   }
 });
+test('a numbered ring and its text move together when the adjoining word uses its usual spot',()=>{
+  const {overlaps}=require('../desktop/hand.mjs');
+  const box=[150,45,211,64],other=[94,43,143,69];
+  const [ring,label]=strokes(ink,{kind:'number',box,step:12},960,540,[200,400],[other]);
+  for(const word of [box,other])assert.equal(overlaps(label.rect,word),false);
+  for(const [x,y] of ring.pts){
+    assert.ok(x>=label.rect[0]&&x<=label.rect[2]&&y>=label.rect[1]&&y<=label.rect[3]);
+  }
+});

@@ -92,9 +92,10 @@ export function strokes(ink,{kind,box,note,order,paths,step},innerWidth,innerHei
     parts=[ink.stroke([[x-4,y],[r+4,b]],style),ink.stroke([[r+4,y],[x-4,b]],style)];
     labelY=y-11;
   } else if (kind === 'number') {
-    labelX=x>54?x-27:r+27; labelY=cy+8;
+    const spot=freeRect(box,38,38,innerWidth,innerHeight,avoid,[x>54?x-27:r+27,cy]);
+    labelX=spot[0]+19; labelY=spot[1]+27;
     note=String(step??order);
-    parts=[ink.stroke(Array.from({length:33},(_,i)=>[labelX+17*Math.cos(i*.2),cy+17*Math.sin(i*.2)]),style)];
+    parts=[ink.stroke(Array.from({length:33},(_,i)=>[labelX+17*Math.cos(i*.2),labelY-8+17*Math.sin(i*.2)]),style)];
   } else if (kind === 'underline') {
     parts = [ink.stroke([[x,b+1],[cx,b+1.5],[r,b+1]], style)];
   } else if (kind === 'point') {
@@ -124,7 +125,10 @@ export function strokes(ink,{kind,box,note,order,paths,step},innerWidth,innerHei
         const ex=clamp(sx,x,r),ey=clamp(sy,y,b);
         parts=ink.arrow([[sx,sy],[(sx+ex)/2+sideOf(sx,ex)*8,(sy+ey)/2-9],[ex,ey]],{...style,head:17});
       }
-    }else it.rect=[it.x-19,cy-19,it.x+19,cy+19];
+    }else{
+      it.x=labelX;it.y=labelY;
+      it.rect=[labelX-19,labelY-27,labelX+19,labelY+11];
+    }
     parts.push(it);
   }
   ink.items = []; // marks owns the strokes, keyed by contract id

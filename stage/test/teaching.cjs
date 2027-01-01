@@ -10,6 +10,7 @@ app.on('web-contents-created',(_,wc)=>wc.on('console-message',e=>{
 }));
 async function run(){
   await app.whenReady();localOnly();
+  fs.mkdirSync(path.join(__dirname,'out'),{recursive:true});
   const {size,scaleFactor,displayFrequency}=screen.getPrimaryDisplay();
   const timings=[],due=new Map(),cancel=[],laps=[];
   const d=await overlay(()=>{},(type,row)=>{
@@ -53,15 +54,30 @@ async function run(){
   turn++;send('turn.start');
   send('state',{value:'speaking'});
   for(let i=1;i<=30;i++)send('mark',{...step(i,i-1),note:'الخطوة '+i,kind:'point'});
+  const visiblePoints=()=>pen(`(()=>{
+    const g=marks.getContext('2d');
+    let count=0;
+    for(let i=0;i<30;i++){
+      const x=220+260*(i%6),y=126+170*Math.floor(i/6);
+      if(g.getImageData(x,y,1,1).data[3]>0)count++;
+    }
+    return count;
+  })()`);
   await wait(500);
   assert.equal(await pen('+pen.dataset.steps'),30);
+  assert.equal(await visiblePoints(),30);
   send('state',{value:'idle'});
   await wait(5300);assert.equal(await pen('+pen.dataset.steps'),30);
+  assert.equal(await visiblePoints(),30);
   await wait(1100);assert.equal(await pen('+pen.dataset.steps'),0);
+  assert.equal(await visiblePoints(),0);
   const report={size,scaleFactor,displayFrequency,rest,frames:stats(laps),touch:stats(timings),
     within:timings.filter(t=>t>=-400&&t<=150).length,cancel:stats(cancel),errors};
   console.log(report);
   fs.writeFileSync(path.join(__dirname,'out',batch===1?'teaching-short.json':'teaching.json'),JSON.stringify(report,null,2));
   assert.deepEqual(errors,[]);assert.ok(report.within>=.95*batch*10);
+  assert.equal(report.touch.n,batch*10);
+  assert.ok(report.frames.p95<=16.7&&report.frames.max<=100,'drawing frame budget');
+  assert.ok(report.cancel.max<100&&report.cancel.n===batch,'cancellation budget');
 }
 run().then(()=>app.exit(0),e=>{console.error(e);app.exit(1);});

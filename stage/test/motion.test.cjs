@@ -26,6 +26,11 @@ test('reduced motion only moves while invisible, then fades in', () => {
   }
   assert.equal(m.x,500); assert.equal(m.alpha,1);
 });
+test('a late display callback cannot spend two frames of travel in one jump',()=>{
+  const m=new Motion(200,120);
+  m.move({x:1400,y:760},.034,false);
+  assert.ok(Math.hypot(m.x-200,m.y-120)<=SPEED/60+1e-6);
+});
 test('the resting side avoids the pointer and other text', () => {
   assert.ok(home(800,600,'top-left',1)[0]<90);
   const box = [250,200,400,225], cursor = {x:467,y:213};
