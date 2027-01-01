@@ -27,7 +27,7 @@ addEventListener('keydown',e=>{ if(e.key==='Escape') stage.action('close'); });
 function readValue(field) { return field.type==='range'?Number(field.value):field.value; }
 function update(field) {
   const output=document.querySelector('output[for="'+field.id+'"]');
-  if (output) output.textContent=field.id==='size'?Math.round(100*field.value/.72)+'%':Number(field.value).toFixed(2)+'×';
+  if (output) output.textContent=field.id==='size'?Math.round(100*field.value/.9)+'%':Number(field.value).toFixed(2)+'×';
 }
 for (const field of document.querySelectorAll('input,select')) {
   field.oninput=()=>update(field);

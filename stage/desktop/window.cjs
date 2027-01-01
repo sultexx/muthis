@@ -16,7 +16,7 @@ const allowed = [
   /^\/node_modules\/prismjs\/components\/prism-(core|clike|python|c|cpp|javascript|bash|json)\.min\.js$/,
   /^\/tags\.css$/,
   /^\/desktop\/(ink|scene|studio|quiet|surface|results)\.(html|mjs|css)$/,
-  /^\/desktop\/((cues|hand|awake|surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
+  /^\/desktop\/((expressions|cues|hand|awake|surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/node_modules\/three\/examples\/jsm\/(loaders\/GLTFLoader|utils\/BufferGeometryUtils)\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,

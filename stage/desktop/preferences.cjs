@@ -1,4 +1,4 @@
-const defaults = { mood:'natural',corner:'bottom-right',size:.72,pace:1,voice:1,answers:'short' };
+const defaults = { mood:'natural',corner:'bottom-right',size:.9,pace:1,voice:1,answers:'short' };
 const services = ['mic','voice','model','search','docker','documents'];
 function setting({key,value}) {
   if(key==='anchor')return value&&['left','right','top','bottom','home','away','here'].includes(value.to)&&

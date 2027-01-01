@@ -125,11 +125,15 @@ export class Drop {
     const nib = this.nib = (this.nib ?? 1) + ((L.form === 'drop') - (this.nib ?? 1)) * ease(14); this.tip.setAttribute('opacity', nib.toFixed(3));
     this.shade.setAttribute('opacity', (1 - (this.amount.cube || 0)).toFixed(2));
     // Thinking: ink rises inside. Eyes stay readable above it.
-    const top = 52 - 27 * m.ink * (.8 + .2 * Math.sin(t * 2.1));
+    const top = 52 - 39 * m.ink * (.85 + .15 * Math.sin(t * 2.1));
     let f = 'M-60 70 L-60 ' + top; for (let x = -60; x <= 60; x += 6) f += `L${x} ${(top + Math.sin(x / 11 + t * 5) * 3.4 * m.ink).toFixed(1)}`;
     this.fluid.setAttribute('d', f + 'L60 70Z'); this.fluid.setAttribute('opacity', m.ink > .02 ? 1 : 0);
     const blink = pose?.blink ?? ((t % 3.9) > 3.76 ? .1 : 1); this.lid += ((L.lids || 1) * blink - this.lid) * ease(30);
     this.eyes.setAttribute('transform', `translate(${m.gx.toFixed(1)} ${(m.gy + 11.5).toFixed(1)}) scale(1 ${this.lid.toFixed(2)}) translate(0 -11.5)`);
+    const open=pose?.open??1;
+    this.eyes.firstChild.setAttribute('transform',`translate(0 11.5) scale(1 ${open*(1-.68*(pose?.squint||0))}) translate(0 -11.5)`);
+    this.eyes.lastChild.setAttribute('transform',`translate(0 11.5) scale(1 ${open}) translate(0 -11.5)`);
+    this.tip.setAttribute('transform',`rotate(${(pose?.wave||0)*23} 0 -24)`);
     this.rows.forEach((r, i) => r.setAttribute('width', (28 * Math.min(1, Math.max(.15, ((t * 1.1 + i * .3) % 1.6)))).toFixed(1)));
     this.code.forEach((r, i) => r.setAttribute('width', ([30, 42, 22][i] * Math.min(1, Math.max(0, (t * 1.5 % 2.6) - i * .5))).toFixed(1)));
     this.cursor.setAttribute('opacity', t * 2 % 1 > .5 ? 1 : 0); this.scan.setAttribute('y', (-40 + 78 * (.5 - .5 * Math.cos(t * 3))).toFixed(1));

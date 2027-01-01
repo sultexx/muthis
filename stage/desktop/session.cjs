@@ -43,6 +43,7 @@ function result(m){
     typeof m.kind==='string'&&Object.hasOwn(bodies,m.kind)&&object(m.body)&&bodies[m.kind](m.body);
 }
 const checks = {
+  feel:m=>['proud','sorry','greet','puzzled'].includes(m.value),
   result,
   'result.close':m=>optional(m.all,x=>typeof x==='boolean')&&optional(m.ids,a=>one(a,integer,16)),
   body:m=>optional(m.to,p=>['left','right','top','bottom','away','here','home'].includes(p))&&

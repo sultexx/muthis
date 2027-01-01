@@ -6,6 +6,7 @@ import { Motion, home, beside } from './motion.mjs';
 import {strokes,arc,lean,flightTime,progress,overlaps,freeRect} from './hand.mjs';
 import {Cues,realtime} from './cues.mjs';
 import {Awake,place} from './awake.mjs';
+import {expression,gesture} from './expressions.mjs';
 import { Tools } from './tools.mjs';
 import { stage, preview } from './preview.mjs';
 
@@ -13,8 +14,8 @@ const ink = new Ink(document.querySelector('#marks'));
 const pen = document.querySelector('#pen'), caption = document.querySelector('#caption');
 const chip = document.querySelector('#chip'), marks = new Map();
 const awake=new Awake();
-let occupied=[],anchor,tear;
-const settings = { mood:'natural',corner: 'bottom-right', size: .72, pace: 1 };
+let occupied=[],anchor,reaction,stateSince=0,asked=false,breath,hold;
+const settings = { mood:'natural',corner: 'bottom-right', size: .9, pace: 1 };
 const reduce = matchMedia('(prefers-reduced-motion:reduce)');
 const clock = window.previewClock || {...realtime,raf:f=>requestAnimationFrame(f),cancel:id=>cancelAnimationFrame(id)};
 const cues=new Cues(clock), pictures=new Map(),waitingPage=new Map();
@@ -24,6 +25,35 @@ const holes = el('g', {fill:'black'}, mask);
 const layer = el('g', {mask:'url(#clear)'}, pen);
 const motion = new Motion(...home(innerWidth,innerHeight,settings.corner,settings.size));
 const me = new Drop(layer, { ...motion, scale:settings.size });
+const fx=el('g',{fill:'#f2380a',stroke:'white','stroke-width':2},layer);
+const peek=el('g',{visibility:'hidden'},layer);
+el('path',{d:'M0 -27 C4 -13 23 -3 20 12 A21 21 0 0 1 -20 12 C-23 -3 -4 -13 0 -27Z',fill:'#f2380a',stroke:'white','stroke-width':3},peek);
+for(const x of [-9,4])el('rect',{x,y:9,width:6,height:11,rx:3,fill:'white'},peek);
+const question=el('path',{d:'M30 -58 C28 -78 58 -83 58 -64 S40 -57 42 -42 M42 -32 l0 1',
+  fill:'none',stroke:'#12272b','stroke-width':6,'stroke-linecap':'round',pathLength:1},fx);
+const drop=el('path',{d:'M0 -12 Q15 8 0 9 Q-15 8 0 -12'},fx);
+const splash=Array.from({length:6},()=>el('circle',{},fx));
+const wave=el('path',{d:'M-30 -58 Q0 -85 30 -58',fill:'none',stroke:'#f2380a','stroke-width':4,'stroke-linecap':'round'},fx);
+function react(name){
+  reaction={name,at:clock.now()};
+}
+function effects(p){
+  fx.setAttribute('transform',`translate(${me.x} ${me.y}) scale(${me.scale})`);
+  fx.setAttribute('opacity',p?.opacity??1);
+  question.setAttribute('stroke-dasharray',`${p?.question||0} 2`);
+  question.setAttribute('visibility',p?.question?'visible':'hidden');
+  wave.setAttribute('visibility',p?.wave?'visible':'hidden');
+  drop.setAttribute('visibility',p?.drop>0&&p.drop<1?'visible':'hidden');
+  if(p?.drop)drop.setAttribute('transform',`translate(32 ${20+68*p.drop**2})`);
+  splash.forEach((c,i)=>{
+    const k=p?.splash||0;
+    c.setAttribute('r',k*(4+i%3));
+    if(k){
+      c.setAttribute('cx',(i%2?1:-1)*(22+(29+i*4)*k));
+      c.setAttribute('cy',40-k*(10+(i%3)*15));
+    }
+  });
+}
 // The same split nib as the drop. Its point, not its centre, sits on the ink.
 const nib=el('g',{visibility:'hidden','data-nib':''},pen);
 el('path',{d:'M0 0 L-5 -12 L0 -22 L5 -12 Z',fill:'#12272b',stroke:'white','stroke-width':2,'stroke-linejoin':'round'},nib);
@@ -227,10 +257,11 @@ function showTools(now,dt,writing,boxes) {
     const slot=slots.get(item.id);
     const right=Math.min(innerWidth*.8,innerWidth-width/2-10);
     const goal={x:Math.max(width*items.length-width/2,right)-i*width,y:innerHeight*.4,turn:0};
+    const elapsed=now-(item.until-600),peek=item.state==='started'&&elapsed>=3000;
     if (boxes.some(([x,y,r,b])=>goal.x>=x-width/2 && goal.x<=r+width/2 && goal.y>=y-100 && goal.y<=b+60))
       goal.y=innerHeight*.19;
     if (i===0 && !writing) {
-      primary={goal,shape:item.shape};
+      primary={goal,shape:item.shape,peek};
       if (slot.copy) { slot.copy.g.remove(); slot.copy.trail.remove(); slot.copy=null; }
     } else {
       if (!slot.copy) {
@@ -244,7 +275,8 @@ function showTools(now,dt,writing,boxes) {
       slot.copy.set(item.shape).step(dt,{...slot.slide,calm});
     }
     const line=slot.line;
-    if (line.textContent!==item.line) line.textContent=item.line;
+    const proof=peek?item.line+' · '+Math.floor(elapsed/1000)+' ث':item.line;
+    if (line.textContent!==proof) line.textContent=proof;
     line.dataset.state=item.state;
     line.style.maxWidth=(width-8)+'px';
     line.style.left=goal.x+'px';
@@ -326,47 +358,66 @@ function paint() {
   }
   nib.setAttribute('visibility','hidden');
   if(stage.debug||preview)pen.dataset.steps=String([...marks.values()].filter(p=>p.message.step&&!(now<p.touch)).length);
+  const show=reaction&&gesture(reaction.name,now-reaction.at,calm||settings.mood==='quiet',motion.x>innerWidth/2?1:-1);
   const tool=showTools(now,dt,!!mark||!!focus,boxes);
   if (mark) {
     gaze = write(mark,part,now,boxes);
     settled = false;
   } else {
     tip=null;
-    const goal = tool?.goal ?? rest(boxes);
+    const goal = hold&&now<hold.until?hold:tool?.goal ?? rest(boxes);
     gaze = goal.gaze;
     settled = motion.move(goal,dt,calm);
   }
-  protection(boxes);
+  protection([...boxes,...occupied]);
   if (ink.dirty) redraw(now);
   me.scale=settings.size*(asleep ? .59 : anchor?.to==='away' ? .72 : 1);
-  me.set(mark ? 'pointing' : tool?.shape ?? (marks.size?'pointing':loading?'build':mood));
+  me.set(mark||show?'pointing':tool?.shape ?? (marks.size?'pointing':loading?'build':asked&&mood==='idle'?'pointing':mood));
   me.g.setAttribute('opacity',motion.alpha);
   const mode=mood!=='idle'&&settings.mood==='playful'?'natural':settings.mood;
   const look=awake.pose(motion,now,mode,mood==='listening',calm||asleep);
   if(gaze)look.gaze=gaze;
-  me.step(dt,{...motion,...(mark?{gaze}:look),pen:false,calm:calm||asleep});
-  if(tear){
-    const p=clamp((now-tear.start)/360,0,1);
-    tear.dot.setAttribute('cy',tear.y+p*p*34);
-    tear.dot.setAttribute('opacity',1-p*p);
-    if(p>=1){tear.dot.remove();tear=null;}
+  const attention=asleep?'sleep':asked&&mood==='idle'?'waiting':mood;
+  const dir=cursor?.x>motion.x?1:-1;
+  const pose=mark?{gaze}:look;
+  if(!mark&&!focus){
+    if(!tool)Object.assign(pose,expression(attention,now-stateSince,me.level,dir));
+    if(show)Object.assign(pose,show);
+    if(tool?.peek)Object.assign(pose,{turn:.18,gaze:[0,10]});
   }
-  if (!settled) activeUntil = Math.max(activeUntil,now+160);
-  const active=pulsing || fading || tear || (!asleep&&awake.blinkEnd>now) || loading || slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood));
+  if(calm){delete pose.dx;delete pose.dy;delete pose.turn;}
+  if(pose.wave&&pose.opacity!=null)me.g.setAttribute('opacity',pose.opacity*motion.alpha);
+  me.step(dt,{...motion,...pose,x:motion.x+(pose.dx||0),y:(pose.y??motion.y)+(pose.dy||0),pen:false,calm:calm||asleep});
+  effects(pose);
+  peek.setAttribute('visibility',tool?.peek?'visible':'hidden');
+  if(tool?.peek)peek.setAttribute('transform',`translate(${me.x-42} ${me.y+5}) rotate(-14)`);
+  if(pose.tap||pose.wave){
+    const x=me.x+(pose.wave?pose.wave*40:dir*56),y=me.y+(pose.wave?-58:40-20*(1-pose.tap));
+    aimNib([x,y]);
+  }
+  if (!settled||show) activeUntil = Math.max(activeUntil,now+160);
+  const active=pulsing || fading || (!asleep&&awake.blinkEnd>now) || loading || slots.size || !settled || now<activeUntil || me.wet.length || (!calm && ['speaking','thinking'].includes(mood));
   pulse(active);
   if(active) frame = clock.raf(paint);
 }
 
 function doze() {
-  stop(expire);
-  expire = later(60000,()=>{ asleep=true; paint(); });
+  stop(expire);stop(breath);
+  if(asked)return;
+  const glance=()=>{
+    if(mood!=='idle'||asleep)return;
+    if(!calm&&settings.mood!=='quiet'){react('breath');paint();}
+    breath=later(17000,glance);
+  };
+  breath=later(11500,glance);
+  expire = later(60000,()=>{ asleep=true;activeUntil=clock.now()+420;paint(); });
 }
 function reset(burst) {
   for (const id of timers) clock.clear(id);
   timers.clear();
   waitingPage.clear();
   tools.clear();
-  tear?.dot.remove();tear=null;awake.nodEnd=0;
+  reaction=null;asked=false;hold=null;stateSince=clock.now();
   for (const id of slots.keys()) release(id);
   mood = 'idle';
   asleep = false;
@@ -387,7 +438,9 @@ function reset(burst) {
     me.amount={};
     me.nib=1;
     me.mix.ink=me.mix.ripple=me.mix.pulse=0;
-    if (!calm) me.burst();
+    motion.vx=motion.vy=0;
+    hold={x:motion.x,y:motion.y,turn:0,until:clock.now()+540};
+    react('cut');
   }
   ink.dirty = true;
   activeUntil = clock.now()+700;
@@ -436,6 +489,7 @@ function say(m,at) {
   if (end<=clock.now()) { paint(); return; }
   stop(clearCaption);
   caption.textContent = m.text;
+  asked=/[؟?]\s*$/.test(m.text);
   visible(m);
   paint();
   clearCaption = later(Math.max(0,end-clock.now()), () => { caption.textContent = ''; paint(); });
@@ -458,7 +512,7 @@ function receive(m) {
     const now=clock.now();
     awake.move(m,motion,now,settings.mood==='playful'&&mood==='idle');
     cursor=m;
-    if(asleep){asleep=false;doze();}
+    if(asleep)return;
     activeUntil=Math.max(activeUntil,now+405);
     paint();
     return;
@@ -474,6 +528,7 @@ function receive(m) {
     case 'turn.cancel': reset(true); return;
     case 'turn.start': reset(false); return;
     case 'state':
+      if(mood!==m.value)stateSince=clock.now();
       mood = m.value;
       me.level = mood==='listening' ? m.level ?? 0 : 0;
       stop(expire);
@@ -500,15 +555,13 @@ function receive(m) {
       }
       if(mood==='idle')doze();
       break;
+    case 'feel': react(m.value);break;
     case 'tool': {
       tools.receive(m,clock.now());
       if(!calm&&settings.mood!=='quiet'&&m.state!=='started'){
         const exit=/\bexit (-?\d+)\s*$/.exec(m.detail||'');
-        if(m.state==='failed'||(exit&&Number(exit[1]))){
-          tear?.dot.remove();
-          const y=motion.y+9;
-          tear={start:clock.now(),y,dot:el('circle',{cx:motion.x+12,cy:y,r:4,fill:'#f2380a'},layer)};
-        }else if(m.name==='run_code'&&exit)awake.nodEnd=clock.now()+350;
+        if(m.state==='failed'||(exit&&Number(exit[1])))react('sorry');
+        else if(m.name==='run_code'&&exit)react('proud');
       }
       break;
     }

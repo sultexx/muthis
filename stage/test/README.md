@@ -27,6 +27,14 @@ F9 cuts a preview. The studio uses no microphone, live provider or desktop captu
 
 ### Local GLB library
 
+For the silent movement review, run `node test/lease.cjs node_modules/electron/dist/electron.exe test/clips.cjs --feel`
+with FFmpeg available. The test renders twelve three-second clips of the isolated ink page into ignored
+`test/out/clips`, then keeps the shuffled key in order.json. Omit --feel for the quarter-speed circle.
+First pass: sleep left the crop at 0.4 s and idle lids hid the asymmetric eye at 1 s. After reframing
+and lifting the lids, the second mute read in shuffled order was waiting on code, sleep, puzzled, waiting
+for an answer, apology, greeting, thinking, pleased, interrupted, running code, pacing, listening.
+The pause for an answer is subtle. Check it in context after a question.
+
 `npm run library` opens the studio on the quadcopter. Search by Arabic or English name,
 part number or alias (try `SG90`, `608` or `ESP32-S3`). The comparison button keeps
 the current assembly and opens the original engine beside it. Choose a style to change
