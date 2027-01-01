@@ -1,6 +1,7 @@
 import { activityFor, loadingFrames, frame, visible, watchGPU } from './pulse.mjs';
 import { Space } from '../kit.js';
 import {Papers} from './results.mjs';
+import {Cues} from './cues.mjs';
 import {Surface} from './surface.mjs';
 import {Preparation} from './warm.mjs';
 import {installLines} from './lines.mjs';
@@ -373,4 +374,10 @@ prep?.warm().catch(e=>{console.error(e);fail();});
 export const loadingStep=()=>[prep?.step,document.hidden,space.r.info.programs.length,space.r.info.programs.filter(p=>!p.isReady()).length];
 export const prepared=()=>prep?.ready??null;
 addEventListener('resize', fit);
-stage.receive(receive);
+const cues=new Cues(window.previewClock);
+stage.receive(m=>{
+  cues.receive(m);
+  if(m.t==='scene.set'&&m.set?.step||m.t==='result.step'||m.t==='result'){
+    cues.wait(m,()=>receive({...m,say:undefined}));
+  }else receive(m);
+});

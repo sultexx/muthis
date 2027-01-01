@@ -80,7 +80,9 @@ class Replay(unittest.IsolatedAsyncioTestCase):
 
             # The joint contract extends the four shapes in the five original recordings.
             for i, (kind, extra) in enumerate([("correct", {"note": "r"}), ("bracket", {"note": "sum"}),
-                                               ("number", {"order": 2})], 1):
+                                               ("number", {"order": 2}),
+                                               ("trace", {"step": 4, "say": 1, "on": 3,
+                                                          "paths": [[[40, 40], [120, 40]], [[80, 40], [80, 80]]]})], 1):
                 fields = dict(id=i, kind=kind, box=[40, 40, 120, 80], **extra)
                 self.assertTrue(hub.send(hub.live, "mark", **fields))
                 got = await read()

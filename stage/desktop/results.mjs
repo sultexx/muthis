@@ -113,8 +113,7 @@ function compare(a=[],b=[]){
 
 export class Papers{
   items=new Map();
-  held=new Map();
-  cues=new Map();
+
   constructor(surface){
     this.surface=surface;
     surface.paperInput=(m,node)=>this.input(m,node);
@@ -124,36 +123,22 @@ export class Papers{
   }
   receive(m){
     if(['turn.start','turn.cancel','offline'].includes(m.t)){
-      this.cues.clear();this.speech=null;
-      for(const id of [...this.held.keys()])this.close(id,false);
       if(m.t==='offline')this.closeAll();
     }
     if(m.t==='result.close'){
       if(m.all)this.closeAll();else for(const id of m.ids||[])this.close(id,false);
       return true;
     }
-    if(m.t==='state'&&m.value==='speaking'&&this.speech==null)this.speech=performance.now();
-    if(m.t==='say')this.cues.set(m.id,m.at_ms);
-    if(m.t==='result'){
-      if(m.say!=null&&!m.restored)this.held.set(m.id,{m});
-      else this.open(m);
-    }
-    if(['state','result','say'].includes(m.t)&&this.speech!=null)for(const [id,entry] of this.held){
-      const cue=this.cues.get(entry.m.say);
-      if(cue==null||entry.timer)continue;
-      entry.timer=setTimeout(()=>{
-        this.held.delete(id);this.open(entry.m);
-      },Math.max(0,this.speech+cue-performance.now()));
-    }
+    if(m.t==='result')this.open(m);
     if(m.t==='body'&&m.to==='away'){
       for(const p of this.items.values())if(!p.pin)p.manual=false;
       this.layout();
     }
     return m.t==='result';
   }
-  closeAll(){for(const id of [...this.items.keys(),...this.held.keys()])this.close(id,false);}
+  closeAll(){for(const id of [...this.items.keys()])this.close(id,false);}
   close(id,local=true){
-    clearTimeout(this.held.get(id)?.timer);this.held.delete(id);
+
     const p=this.items.get(id);
     if(p){
       if(p.url)URL.revokeObjectURL(p.url);
@@ -198,9 +183,10 @@ export class Papers{
       if(!before.pin){before.manual=false;this.items.delete(m.of);this.items.set(m.of,before);}
     }
     this.items.set(m.id,item);
+    stage.action('paperOpen',{id:m.id});
     this.resize.observe(node);
     this.layout();
-    if(!calm)node.animate([{opacity:.4,transform:'translateY(8px) rotate(-1deg)'},{opacity:1,transform:'none'}],{duration:170});
+    if(!calm&&m.kind!=='image')node.animate([{opacity:.4,transform:'translateY(8px) rotate(-1deg)'},{opacity:1,transform:'none'}],{duration:170});
     if(!m.restored)visible(m);
   }
   move(p,x,y){
@@ -227,6 +213,15 @@ export class Papers{
   hits(){
     this.surface.papers=[...this.items.values()].map(p=>[p.x,p.y,p.x+p.node.offsetWidth,p.y+p.node.offsetHeight]);
     this.surface.hits();
+    const items=[];
+    for(const {node,m} of this.items.values())if(m.kind==='image'){
+      const fig=node.querySelector('figure'),r=fig.getBoundingClientRect();
+      const c=fig.parentElement.getBoundingClientRect();
+      items.push({id:m.id,x:r.left,y:r.top,kx:r.width/m.body.w,ky:r.height/m.body.h,
+        clip:[Math.max(r.left,c.left),Math.max(r.top,c.top),Math.min(r.right,c.right),Math.min(r.bottom,c.bottom)]});
+    }
+    const key=JSON.stringify(items);
+    if(key!==this.lastPictures){this.lastPictures=key;stage.action('pictures',items);}
   }
   input(m,node){
     const paper=node?.closest('.paper');

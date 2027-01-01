@@ -22,6 +22,7 @@ const bounded=n=>v=>integer(v)&&v>0&&v<=n;
 const block=n=>v=>typeof v==='string'&&[...v].length<=n;
 const line=bounded(1e6);
 const cell=block(80);
+const paths=a=>one(a,p=>one(p,q=>one(q,n=>Number.isInteger(n)&&n>=-32768&&n<=32767,2)&&q.length===2,64)&&p.length>=2,40)&&a.length>0;
 function picture(data) {
   if(typeof data!=='string'||data.length>700000||data.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))return false;
   const p=Buffer.from(data.slice(0,16),'base64');
@@ -53,7 +54,9 @@ const checks = {
   say: m => integer(m.id) && text(m.text, 1000) && integer(m.at_ms) && integer(m.dur_ms),
   tool: m => integer(m.id) && text(m.name, 40) && ['started', 'finished', 'failed'].includes(m.state)
     && (m.detail === undefined || text(m.detail, 80)) && (m.ms===undefined || (integer(m.ms) && m.ms<=3600000)),
-  mark: m => integer(m.id) && ['circle', 'underline', 'arrow', 'point','box','bracket','correct','number'].includes(m.kind)
+  mark: m => integer(m.id) && ['circle', 'underline', 'arrow', 'point','box','bracket','correct','number','trace'].includes(m.kind)
+    && optional(m.step,bounded(30)) && optional(m.on,integer) && optional(m.paths,paths)
+    && (m.kind!=='trace'||m.paths!==undefined)
     && Array.isArray(m.box) && m.box.length === 4 && m.box.every(v=>Number.isFinite(v) && Math.abs(v)<=32768)
     && m.box[0]<=m.box[2] && m.box[1]<=m.box[3]
     && (m.say === undefined || integer(m.say))
@@ -80,7 +83,7 @@ class Session {
     this.write(JSON.stringify({ v: 1, turn, seq: ++this.sent, t, ...fields }));
   }
   start() {
-    this.send('hello', { scenes, parts:this.parts });
+    this.send('hello', { scenes, parts:this.parts, can:['results','timed','trace'] });
     this.send('setting',{key:'voice',value:this.preferences.voice});
   }
   report(turn,fields,closed) {

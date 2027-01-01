@@ -128,7 +128,7 @@ export function strokes(ink,{kind,box,note,order,paths,step},innerWidth,innerHei
     parts.push(it);
   }
   ink.items = []; // marks owns the strokes, keyed by contract id
-  for(const p of parts) prepare(p,kind);
+  for(const p of parts)prepare(p,kind);
   return parts;
 }
 

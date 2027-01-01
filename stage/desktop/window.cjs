@@ -16,7 +16,7 @@ const allowed = [
   /^\/node_modules\/prismjs\/components\/prism-(core|clike|python|c|cpp|javascript|bash|json)\.min\.js$/,
   /^\/tags\.css$/,
   /^\/desktop\/(ink|scene|studio|quiet|surface|results)\.(html|mjs|css)$/,
-  /^\/desktop\/((hand|awake|surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
+  /^\/desktop\/((cues|hand|awake|surface|warm|lines|pulse|joints|motion|playback|preview|tools|calculation|facts|part)\.mjs|fonts\.css)$/,
   /^\/study\/drop\.js$/,
   /^\/node_modules\/three\/examples\/jsm\/(loaders\/GLTFLoader|utils\/BufferGeometryUtils)\.js$/,
   /^\/(circuit|core|cpu|engine|glyphs|ink|kit|model|roll|scene-(circuit|cpu|engine|gears|rc|search)|sketch|styles|talk|tags)\.js$/,
@@ -25,7 +25,7 @@ const allowed = [
 ];
 const webPreferences = {
   partition: 'muthis', backgroundThrottling:false,
-  additionalArguments: [process.argv[1]?.endsWith('endure.cjs')?'--endurance':'',process.argv.includes('--first')?'--first':'',/[\\/]test[\\/]/.test(process.argv[1])?'--checks':''].filter(Boolean),
+  additionalArguments: [process.argv[1]?.endsWith('endure.cjs')?'--endurance':'',process.argv.includes('--first')?'--first':'',/[\\/]test[\\/]/.test(path.resolve(process.argv[1]||'.'))?'--checks':''].filter(Boolean),
   preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true,
   nodeIntegration: false, webSecurity: true, devTools: false, spellcheck: false
 };
@@ -156,7 +156,7 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
       surface.send({t:'scene.open',serial,scene:scene.name,turn,set:scene.set,restore:scene.pose});
       watchdog=setTimeout(()=>{if(!scene?.opened)closeScene(true);},2000);
     }
-    for(const m of papers.values())surface.send({...m,restored:true});
+    for(const m of papers.values())if(m.present)surface.send({...m,restored:true});
     if(previous)surface.send({t:'cursor',...previous});
   }
   const state=(event,at,fields,id)=>{
@@ -185,7 +185,9 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
       if(type==='anchor'){events(type,data);surface.send({t:'anchor',...data});}
       return;
     }
-    if(type==='hits'){
+    if(type==='paperOpen'){const item=papers.get(data.id);if(item)item.present=true;}
+    else if(type==='pictures')pen.send({t:'pictures',items:data});
+    else if(type==='hits'){
       hits=data;gate();
       pen.send({t:'occupied',boxes:hits});
     }else if(type==='pose'&&scene)scene.pose=data;
@@ -218,6 +220,7 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
       const probe={t:'probe',seq:m.seq,received:m.received,span:m.span,close:m.t==='scene.close'};
       surface.send(probe);pen.send(probe);
     }
+    if(['turn.start','turn.cancel'].includes(m.t))for(const [id,paper] of papers)if(paper.say!=null&&!paper.present)papers.delete(id);
     if(m.t==='turn.start'){
       const before=monitor(screen,point).id;
       point=m.monitor;
@@ -237,7 +240,8 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
     }
     if(m.t==='scene.set'){
       if(scene?.name===m.scene){
-        scene.set={...scene.set,...m.set};surface.send(m);
+        if(!m.set.step)scene.set={...scene.set,...m.set};
+        surface.send(m);
       }
       return;
     }

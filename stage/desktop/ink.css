@@ -7,7 +7,8 @@ canvas { position: fixed; top: 0; left: 0 }
   border-radius: 20px; box-shadow: 0 3px 16px #061c2440;
 }
 #caption {
-  max-width: 84vw; bottom: 8vh; left: 50%; transform: translateX(-50%);
+  max-width: min(84vw,44em); bottom: 8vh; left: 50%; transform: translateX(-50%);
+  white-space:pre-wrap; overflow-wrap:anywhere; max-height:32vh;
   color: white; background: #12272bf5; font-size: clamp(17px,1.4vw,23px);
   padding: 10px 22px; line-height: 1.55; border: 1px solid #ffffff42;
 }
