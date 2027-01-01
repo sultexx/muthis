@@ -185,7 +185,9 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
       if(type==='anchor'){events(type,data);surface.send({t:'anchor',...data});}
       return;
     }
-    if(type==='paperOpen'){const item=papers.get(data.id);if(item)item.present=true;}
+    if(type==='writing')pen.send({t:'writing',...data});
+    else if(type==='paperStep'){const item=papers.get(data.id);if(item)item.n=data.n;}
+    else if(type==='paperOpen'){const item=papers.get(data.id);if(item)item.present=true;}
     else if(type==='pictures')pen.send({t:'pictures',items:data});
     else if(type==='hits'){
       hits=data;gate();
@@ -198,6 +200,7 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
       const m=papers.get(data.id);
       if(m?.kind==='code'&&m.body.text!==undefined)require('electron').clipboard.writeText(m.body.text);
     }else if(type==='paperClosed'){
+      pen.send({t:'writing',id:data.id,closed:true});
       papers.delete(data.id);
       if(data.local)events('result.close',{id:data.id});
     }
@@ -220,7 +223,7 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
       const probe={t:'probe',seq:m.seq,received:m.received,span:m.span,close:m.t==='scene.close'};
       surface.send(probe);pen.send(probe);
     }
-    if(['turn.start','turn.cancel'].includes(m.t))for(const [id,paper] of papers)if(paper.say!=null&&!paper.present)papers.delete(id);
+    if(['turn.start','turn.cancel'].includes(m.t))for(const [id,paper] of papers)if(paper.open||paper.say!=null&&!paper.present)papers.delete(id);
     if(m.t==='turn.start'){
       const before=monitor(screen,point).id;
       point=m.monitor;
@@ -247,9 +250,17 @@ async function overlay(report, events=()=>{},pointer=()=>screen.getCursorScreenP
     }
     if(m.t==='undo'||m.t==='redo'){if(scene)surface.send(m);return;}
     if(m.t==='result'){
-      papers.set(m.id,m);
+      papers.set(m.id,{...m,body:{...m.body}});
       surface.send(m);return;
     }
+    if(m.t==='result.more'){
+      const p=papers.get(m.id);
+      if(!p?.open||p.kind!=='code'||p.origin!=='generated')return;
+      p.body.text=((p.body.text??'')+(m.text??'')).slice(0,20000);
+      if(m.end)p.open=false;
+      surface.send(m);return;
+    }
+    if(m.t==='result.step'||m.t==='guide'){surface.send(m);return;}
     if(m.t==='result.close'){
       if(m.all)papers.clear();else for(const id of m.ids||[])papers.delete(id);
       surface.send(m);return;

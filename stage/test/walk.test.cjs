@@ -3,6 +3,20 @@ const fs=require('node:fs'),path=require('node:path');
 const {Session}=require('../desktop/session.cjs');
 const {Clock}=require('../desktop/playback.mjs');
 const rows=fs.readFileSync(path.join(__dirname,'../../examples/walk/walk.jsonl'),'utf8').trim().split(/\r?\n/).map(JSON.parse);
+test('step records, live code and guide are bounded data',()=>{
+  const seen=[],s=new Session(()=>{},m=>seen.push(m));
+  let seq=0;
+  const send=m=>s.read(JSON.stringify({...m,turn:1,seq:++seq}));
+  const papers=rows.filter(m=>m.turn>=2&&m.turn<=4&&m.t!=='turn.start');
+  send(rows[0]);papers.forEach(send);
+  const code=rows.find(m=>m.body?.steps);
+  for(const steps of [[{line:1,vars:[['x',{}]]}],Array(201).fill({line:2}),[{line:0}]])
+    send({...code,body:{...code.body,steps}});
+  send({...code,open:1});
+  send({t:'result.more',id:1,text:'x'.repeat(4001)});
+  send({t:'result.step',id:1,n:0});
+  assert.deepEqual(seen.map(m=>m.t),['turn.start',...papers.map(m=>m.t)]);
+});
 test('notes, numbers and captions leave the recorded targets readable at three scales',()=>{
   global.matchMedia=()=>({matches:false});
   const {Ink}=require('../ink.js'),{freeRect,overlaps,strokes}=require('../desktop/hand.mjs');

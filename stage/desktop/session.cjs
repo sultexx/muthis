@@ -21,6 +21,8 @@ const optional=(x,fn)=>x===undefined||fn(x);
 const bounded=n=>v=>integer(v)&&v>0&&v<=n;
 const block=n=>v=>typeof v==='string'&&[...v].length<=n;
 const line=bounded(1e6);
+const traceStep=p=>object(p)&&line(p.line)&&optional(p.out,block(200))&&
+  optional(p.vars,vars=>one(vars,pair=>Array.isArray(pair)&&pair.length===2&&block(40)(pair[0])&&block(80)(pair[1]),12));
 const cell=block(80);
 const paths=a=>one(a,p=>one(p,q=>one(q,n=>Number.isInteger(n)&&n>=-32768&&n<=32767,2)&&q.length===2,64)&&p.length>=2,40)&&a.length>0;
 function picture(data) {
@@ -31,18 +33,21 @@ function picture(data) {
     (p.toString('latin1',0,4)==='RIFF'&&p.toString('latin1',8,12)==='WEBP');
 }
 const bodies={
-  code:b=>optional(b.text,block(20000))&&optional(b.out,block(8000))&&optional(b.err,block(4000))&&
+  code:b=>optional(b.steps,a=>one(a,traceStep,200))&&optional(b.text,block(20000))&&optional(b.out,block(8000))&&optional(b.err,block(4000))&&
     optional(b.from,line)&&optional(b.marks,a=>one(a,line,40))&&optional(b.exit,x=>Number.isInteger(x)&&x>=-2147483648&&x<=2147483647),
   table:b=>optional(b.head,h=>one(h,cell,12))&&one(b.rows,r=>one(r,cell,12),60),
   image:b=>bounded(8192)(b.w)&&bounded(8192)(b.h)&&picture(b.data)&&optional(b.box,a=>Array.isArray(a)&&a.length===4&&
     a.every(n=>Number.isInteger(n)&&n>=-32768&&n<=32767)&&a[0]<=a[2]&&a[1]<=a[3])
 };
 function result(m){
-  return integer(m.id)&&cell(m.title)&&optional(m.note,block(200))&&optional(m.of,integer)&&optional(m.say,integer)&&
+  return integer(m.id)&&optional(m.open,x=>typeof x==='boolean')&&cell(m.title)&&optional(m.note,block(200))&&optional(m.of,integer)&&optional(m.say,integer)&&
     optional(m.ms,n=>integer(n)&&n<=3600000)&&['executed','calculated','extracted','generated','predicted','failed'].includes(m.origin)&&
     typeof m.kind==='string'&&Object.hasOwn(bodies,m.kind)&&object(m.body)&&bodies[m.kind](m.body);
 }
 const checks = {
+  guide:()=>true,
+  'result.more':m=>integer(m.id)&&optional(m.text,block(4000))&&optional(m.end,x=>typeof x==='boolean'),
+  'result.step':m=>integer(m.id)&&bounded(200)(m.n)&&optional(m.say,integer),
   feel:m=>['proud','sorry','greet','puzzled'].includes(m.value),
   result,
   'result.close':m=>optional(m.all,x=>typeof x==='boolean')&&optional(m.ids,a=>one(a,integer,16)),
@@ -84,7 +89,7 @@ class Session {
     this.write(JSON.stringify({ v: 1, turn, seq: ++this.sent, t, ...fields }));
   }
   start() {
-    this.send('hello', { scenes, parts:this.parts, can:['results','timed','trace'] });
+    this.send('hello', { scenes, parts:this.parts, can:['results','timed','trace','steps','live','guide'] });
     this.send('setting',{key:'voice',value:this.preferences.voice});
   }
   report(turn,fields,closed) {

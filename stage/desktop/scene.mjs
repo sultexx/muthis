@@ -377,6 +377,14 @@ addEventListener('resize', fit);
 const cues=new Cues(window.previewClock);
 stage.receive(m=>{
   cues.receive(m);
+  if(m.t==='result.more'){
+    const queued=[...cues.entries].find(e=>e.m.t==='result'&&e.m.id===m.id);
+    if(queued){
+      queued.m.body.text=((queued.m.body.text||'')+(m.text||'')).slice(0,20000);
+      if(m.end)queued.m.open=false;
+      return;
+    }
+  }
   if(m.t==='scene.set'&&m.set?.step||m.t==='result.step'||m.t==='result'){
     cues.wait(m,()=>receive({...m,say:undefined}));
   }else receive(m);

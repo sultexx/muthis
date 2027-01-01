@@ -34,6 +34,27 @@
 .paper th,.paper td {white-space:nowrap;text-align:right;border-bottom:1px solid #e1e8e5;padding:6px 12px}
 .paper th {position:sticky;top:0;background:#e3edea}
 .picture {margin:0 auto;position:relative}
+.page {max-height:60vh;min-height:0;overflow:auto;scrollbar-width:thin}
+.paper.walk {display:grid;grid-template-columns:minmax(0,1fr) minmax(118px,30%);direction:ltr;gap:0 12px}
+.walk .paperHead,.walk .origin,.walk .output,.walk .note,.walk .err{grid-column:1/-1}
+.walk .origin {direction:rtl}
+.walk .source,.variables {min-height:124px}
+.walk .current {background:#ffdb8273;box-shadow:inset 4px 0 #f2380a}
+.variables {font:15px/24px Consolas,monospace;max-height:378px;background:#e5efea;padding:8px 12px;
+ border-radius:7px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.variables .key {color:#12665f}
+.steps {display:flex;gap:6px;align-items:center;font-size:12px}
+.paper.walk .paperHead .steps button {font:bold 20px/18px Arial;background:#12272b;color:white;visibility:visible}
+.walk .output {min-height:48px}
+.live .source {min-height:min(30vh,220px)}
+.live .source code:last-child {min-width:1px}
+.guide {margin:0;padding:0;overflow:auto}
+.guide li {display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid #e1e8e5}
+.guide b {color:#097e75}
+@media (prefers-reduced-motion:no-preference){
+ .rewritten {display:inline-block;animation:writeValue .38s ease-out}
+ @keyframes writeValue{from{clip-path:inset(0 100% 0 0);color:#f2380a}to{clip-path:inset(0)}}
+}
 .picture img {width:100%;height:100%;object-fit:contain;display:block}
 .ring {position:absolute;border:3px solid #f2380a;outline:1px solid white;transform:rotate(-5deg) scale(1.1);border-radius:55% 45% 52% 48%;
  animation:circleBox .4s ease-out}

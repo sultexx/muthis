@@ -59,7 +59,7 @@ const nib=el('g',{visibility:'hidden','data-nib':''},pen);
 el('path',{d:'M0 0 L-5 -12 L0 -22 L5 -12 Z',fill:'#12272b',stroke:'white','stroke-width':2,'stroke-linejoin':'round'},nib);
 el('path',{d:'M0 -2 V-10 M-1 -11 h2',stroke:'white','stroke-width':1.5},nib);
 const timers = new Set();
-let tip;
+let tip,writingLine;
 let loading=false,avoidKey, mood, frame, dpr, clearCaption, expire, cursor, asleep, textRight=0;
 let last = clock.now(), activeUntil = last + 600, calm = reduce.matches;
 function project(m,coords){
@@ -359,10 +359,17 @@ function paint() {
   nib.setAttribute('visibility','hidden');
   if(stage.debug||preview)pen.dataset.steps=String([...marks.values()].filter(p=>p.message.step&&!(now<p.touch)).length);
   const show=reaction&&gesture(reaction.name,now-reaction.at,calm||settings.mood==='quiet',motion.x>innerWidth/2?1:-1);
-  const tool=showTools(now,dt,!!mark||!!focus,boxes);
+  const line=writingLine&&now<writingLine.until&&!calm?writingLine:null;
+  const tool=showTools(now,dt,!!mark||!!focus||!!line,boxes);
   if (mark) {
     gaze = write(mark,part,now,boxes);
     settled = false;
+  } else if(line){
+    const [l,,r]=line.box,p=clamp((now-line.start)/380,0,1);
+    const x=r+78<innerWidth?r+66:l-66;
+    motion.move({x,y:line.y,turn:0},dt,false);
+    aimNib([line.from+(line.to-line.from)*p,line.y-Math.sin(p*8*Math.PI)*1.6]);
+    gaze=[x>r?-10:10,1];settled=false;
   } else {
     tip=null;
     const goal = hold&&now<hold.until?hold:tool?.goal ?? rest(boxes);
@@ -372,7 +379,7 @@ function paint() {
   protection([...boxes,...occupied]);
   if (ink.dirty) redraw(now);
   me.scale=settings.size*(asleep ? .59 : anchor?.to==='away' ? .72 : 1);
-  me.set(mark||show?'pointing':tool?.shape ?? (marks.size?'pointing':loading?'build':asked&&mood==='idle'?'pointing':mood));
+  me.set(mark||show||line?'pointing':tool?.shape ?? (marks.size?'pointing':loading?'build':asked&&mood==='idle'?'pointing':mood));
   me.g.setAttribute('opacity',motion.alpha);
   const mode=mood!=='idle'&&settings.mood==='playful'?'natural':settings.mood;
   const look=awake.pose(motion,now,mode,mood==='listening',calm||asleep);
@@ -380,7 +387,7 @@ function paint() {
   const attention=asleep?'sleep':asked&&mood==='idle'?'waiting':mood;
   const dir=cursor?.x>motion.x?1:-1;
   const pose=mark?{gaze}:look;
-  if(!mark&&!focus){
+  if(!mark&&!focus&&!line){
     if(!tool)Object.assign(pose,expression(attention,now-stateSince,me.level,dir));
     if(show)Object.assign(pose,show);
     if(tool?.peek)Object.assign(pose,{turn:.18,gaze:[0,10]});
@@ -423,7 +430,7 @@ function reset(burst) {
   asleep = false;
   chip.hidden = true;
   caption.textContent = '';
-  marks.clear();tip=null;
+  marks.clear();tip=writingLine=null;
   lastWord=0;
   retiring.clear();
   if (burst) previousMark=null;
@@ -500,6 +507,11 @@ function receive(m) {
   if(activityFor(m)) return;
   cues.receive(m);
   if(m.t==='pictures'){pages(m.items);return;}
+  if(m.t==='writing'){
+    if(m.closed){if(writingLine?.id===m.id)writingLine=null;}
+    else writingLine={...m,start:clock.now(),until:clock.now()+480};
+    paint();return;
+  }
   if(m.t==='loading'){
     loading=m.on;
     activeUntil=clock.now()+420;paint();return;
